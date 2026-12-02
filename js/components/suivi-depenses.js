@@ -2006,8 +2006,36 @@ export function mount(store, navigate) {
           ${ligne('Solde affiché', a.total, true)}
         </div>
         ${el.dataset.auditSolde === 'tr' ? `<p class="text-[10px] text-gray-600 mt-3">Le Saveback n'apparaît pas ici : offert par Trade Republic, il n'entre jamais dans le solde.</p>` : ''}
-        <button type="button" id="btn-voir-journal" class="mt-3 text-[11px] text-gray-500 hover:text-accent-blue transition">📓 Journal des écritures de ce navigateur</button>`;
+        ${(() => {
+          const pts = (store.get('pointagesReel') || {})[el.dataset.auditSolde] || [];
+          if (!pts.length) return '';
+          return `<div class="mt-3"><p class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Pointages du réel</p>${pts.slice(-4).reverse().map(pt => `
+            <div class="flex items-center justify-between text-[11px] py-0.5 border-b border-dark-400/10">
+              <span class="text-gray-500">${new Date(pt.ts).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+              <span class="text-gray-400">réel ${formatCurrencyCents(pt.reel)}</span>
+              <span class="font-semibold ${Math.abs(pt.ecart) < 0.005 ? 'text-emerald-400' : 'text-red-400'}">${Math.abs(pt.ecart) < 0.005 ? '✓ exact' : (pt.ecart > 0 ? '+' : '') + formatCurrencyCents(pt.ecart)}</span>
+            </div>`).join('')}</div>`;
+        })()}
+        <div class="mt-3 flex items-center gap-4">
+          <button type="button" id="btn-pointer-reel" class="text-[11px] font-semibold text-accent-amber hover:brightness-110 transition">🎯 Pointer le réel</button>
+          <button type="button" id="btn-voir-journal" class="text-[11px] text-gray-500 hover:text-accent-blue transition">📓 Journal des écritures</button>
+        </div>`;
       openModal(`Détail du solde — ${a.banque}`, body, () => {});
+      document.getElementById('btn-pointer-reel')?.addEventListener('click', () => {
+        const cle = el.dataset.auditSolde;
+        promptModal(`Solde réel ${a.banque} (€)`, '', (val) => {
+          const reel = Math.round((parseFloat(String(val).replace(',', '.')) || 0) * 100) / 100;
+          if (!(reel > 0)) return;
+          const ecart = Math.round((reel - a.total) * 100) / 100;
+          const tous = store.get('pointagesReel') || {};
+          const liste = tous[cle] || [];
+          liste.push({ ts: new Date().toISOString(), reel, horizon: Math.round(a.total * 100) / 100, ecart });
+          while (liste.length > 60) liste.shift();
+          tous[cle] = liste;
+          store.set('pointagesReel', tous);
+          showToast(Math.abs(ecart) < 0.005 ? 'Pointage ✓ — exact au centime' : `Pointage enregistré — écart ${ecart > 0 ? '+' : ''}${ecart.toFixed(2).replace('.', ',')} € (réel − Horizon)`, Math.abs(ecart) < 0.005 ? 'success' : 'warning', 5000);
+        }, { label: 'Montant du relevé / de l\'appli', placeholder: 'Ex: 1109.38' });
+      });
       document.getElementById('btn-voir-journal')?.addEventListener('click', () => {
         const j = (store.getJournal ? store.getJournal() : []).slice().reverse().slice(0, 150);
         const lignes = j.map(e => `
