@@ -1735,15 +1735,25 @@ export function mount(store, navigate) {
           <div class="flex justify-between"><span class="text-gray-400">Total revenus</span><span class="text-emerald-400 font-medium">${formatCurrencyCents(totalRevenus)}</span></div>
           <div class="flex justify-between"><span class="text-gray-400">Total dépenses</span><span class="text-accent-red font-medium">${formatCurrencyCents(totalDepenses)}</span></div>
           <div class="border-t border-dark-400/30 my-1"></div>
-          <div class="flex justify-between"><span class="text-gray-400">Solde final ${bankNames.primary}</span><span class="text-gray-200 font-medium">${formatCurrencyCents(finalSoldeCIC)}</span></div>
-          <div class="flex justify-between"><span class="text-gray-400">Solde final ${bankNames.secondary}</span><span class="text-gray-200 font-medium">${formatCurrencyCents(finalSoldeTR)}</span></div>
-          ${extraBanks.map(bank => `<div class="flex justify-between"><span class="text-gray-400">Solde final ${bank.name}</span><span class="text-gray-200 font-medium">${formatCurrencyCents(extraFinals[bank.id])}</span></div>`).join('')}
+          <div class="flex justify-between items-center gap-2"><span class="text-gray-400">Solde final ${bankNames.primary}</span><input id="recal-cic" type="number" step="0.01" value="${finalSoldeCIC.toFixed(2)}" class="input-field w-28 text-right"></div>
+          <div class="flex justify-between items-center gap-2"><span class="text-gray-400">Solde final ${bankNames.secondary}</span><input id="recal-tr" type="number" step="0.01" value="${finalSoldeTR.toFixed(2)}" class="input-field w-28 text-right"></div>
+          ${extraBanks.map(bank => `<div class="flex justify-between items-center gap-2"><span class="text-gray-400">Solde final ${bank.name}</span><input id="recal-x-${bank.id}" type="number" step="0.01" value="${extraFinals[bank.id].toFixed(2)}" class="input-field w-28 text-right"></div>`).join('')}
         </div>
+        <p class="text-[11px] text-gray-500">Recalage au relevé : si un solde calculé diffère de ton vrai compte, corrige-le ici — le mois suivant repartira exactement du réel.</p>
         <p class="text-[11px] text-gray-500">Les soldes finaux deviendront les "soldes mois précédent" du mois suivant. ${retroactive ? `Seules les opérations datées jusqu'à fin ${label} seront archivées — celles du mois en cours sont conservées.` : 'Les opérations et coches seront remises à zéro.'}</p>
       </div>
     `;
 
     openModal('Clôturer le mois', body, () => {
+      // Recalage au relevé : la valeur saisie remplace le solde calculé
+      const lireRecal = (id, calc) => {
+        const v = parseFloat(document.getElementById(id)?.value);
+        return Number.isFinite(v) ? Math.round(v * 100) / 100 : calc;
+      };
+      const finalCICr = lireRecal('recal-cic', finalSoldeCIC);
+      const finalTRr = lireRecal('recal-tr', finalSoldeTR);
+      const extraFinalsR = {};
+      for (const bank of extraBanks) extraFinalsR[bank.id] = lireRecal('recal-x-' + bank.id, extraFinals[bank.id]);
       // Save archive — include full operations for later review
       const archives = store.get('archiveDepenses') || [];
       // Snapshot all sub-line values for archive review
@@ -1759,8 +1769,8 @@ export function mount(store, navigate) {
         totalRevenus,
         count: items.length,
         categories,
-        soldeFinalCIC: finalSoldeCIC,
-        soldeFinalTR: finalSoldeTR,
+        soldeFinalCIC: finalCICr,
+        soldeFinalTR: finalTRr,
         operations: JSON.parse(JSON.stringify(items)),
         revenus: JSON.parse(JSON.stringify(revenus)),
         cochees: [...cocheesThisMonth],
@@ -1807,7 +1817,7 @@ export function mount(store, navigate) {
         },
       };
       for (const bank of extraBanks) {
-        archiveEntry['soldeFinal_' + bank.id] = extraFinals[bank.id];
+        archiveEntry['soldeFinal_' + bank.id] = extraFinalsR[bank.id];
         archiveEntry.meta.extraPrev[bank.id] = Number(soldePrecedent[bank.id]) || 0;
         archiveEntry.meta.extraBase[bank.id] = Number(comptesCourants.find(c => c.id === 'cc-' + bank.id)?.solde) || 0;
         const extraObligStore = store.get('soldeObligatoire') || {};
@@ -1819,8 +1829,8 @@ export function mount(store, navigate) {
       // Set solde mois précédent — subtract baseSolde to avoid double-counting
       // (baseSolde is always re-added from actifs on each render)
       const newPrev = {
-        cic: finalSoldeCIC - baseSoldeCIC,
-        tr: finalSoldeTR - baseSoldeTR,
+        cic: finalCICr - baseSoldeCIC,
+        tr: finalTRr - baseSoldeTR,
         // Sans ces drapeaux, les migrations du render se rejouent et
         // re-soustraient la base des comptes courants (perte du montant de la base)
         _migrated: true,
@@ -1828,7 +1838,7 @@ export function mount(store, navigate) {
       };
       for (const bank of extraBanks) {
         const baseExtra = Number(comptesCourants.find(c => c.id === 'cc-' + bank.id)?.solde) || 0;
-        newPrev[bank.id] = extraFinals[bank.id] - baseExtra;
+        newPrev[bank.id] = extraFinalsR[bank.id] - baseExtra;
       }
       store.set('soldeMoisPrecedent', newPrev);
 
