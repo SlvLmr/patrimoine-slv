@@ -1,11 +1,13 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207e';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207f';
+import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
 const CACHE_COURS = 'patrimoine-slv-cours';
 const CACHE_HISTO = 'patrimoine-slv-histo';
+const CACHE_SERIES = 'patrimoine-slv-series';
 const TTL_COURS = 15 * 60 * 1000;      // 15 minutes
 const TTL_HISTO = 12 * 60 * 60 * 1000; // 12 heures
 
@@ -167,7 +169,7 @@ async function chargerHisto(isin) {
 
 function histoHtml(h, anneeCourante) {
   if (!h.annees.length) return `<p class="text-xs text-gray-500">Pas assez d'historique public pour cet ISIN.</p>`;
-  const derniers = h.annees.slice(-6);
+  const derniers = h.annees.slice(-10);
   const maxAbs = Math.max(...derniers.map(([, p]) => Math.abs(p)), 1);
   const barres = derniers.map(([annee, p]) => {
     const hauteur = Math.max(6, Math.round(Math.abs(p) / maxAbs * 80));
@@ -189,6 +191,161 @@ function histoHtml(h, anneeCourante) {
     <div class="flex items-end gap-2 overflow-x-auto pb-1" style="border-bottom:1px solid rgba(85,94,107,.35)">${barres}</div>
     ${cumul}
     <p class="text-[10px] text-gray-600 mt-1.5">Performance du support (cours publics, 31 déc. → 31 déc., en euros) — indépendante de tes versements.</p>`;
+}
+
+// ---------- reconstruction de MA performance (valeur vs investi) ----------
+// A partir des versements dates (apports + regle DCA) et des series de cours
+// quotidiennes, on rejoue le film : combien je detenais, ce que ca valait.
+function versementsDe(l) {
+  const vs = (l.apports || []).filter(a => a.date && Number(a.montant) > 0).map(a => ({ date: a.date, montant: Number(a.montant) }));
+  if (l.dca && Number(l.dca.montant) > 0 && /^\d{4}-\d{2}$/.test(l.dca.depuis || '')) {
+    const jour = Math.min(Math.max(Number(l.dca.jour) || 2, 1), 28);
+    const [y, m] = l.dca.depuis.split('-').map(Number);
+    let d = new Date(Date.UTC(y, m - 1, jour));
+    const now = new Date();
+    let n = 0;
+    while (d <= now && n < 1200) { vs.push({ date: d.toISOString().slice(0, 10), montant: Number(l.dca.montant) }); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, jour)); n++; }
+  }
+  return vs.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+async function chargerSerie(l, fromDate) {
+  const cle = cleCours(l);
+  const cache = lireCache(CACHE_SERIES);
+  const c = cache[cle];
+  if (c && c.from <= fromDate && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c.serie;
+  let serie;
+  if (l.regime === 'crypto') {
+    const jours = Math.min(Math.ceil((Date.now() - new Date(fromDate).getTime()) / 86400000) + 2, 1800);
+    const r = await fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(l.coinId)}/market_chart?vs_currency=eur&days=${jours}`);
+    const j = await r.json();
+    const m = {};
+    for (const p of (j.prices || [])) m[new Date(p[0]).toISOString().slice(0, 10)] = p[1];
+    serie = Object.entries(m).sort((a, b) => a[0].localeCompare(b[0]));
+  } else {
+    const r = await fetch(`${RELAIS}/api/histo?isin=${encodeURIComponent((l.isin || '').toUpperCase())}&from=${fromDate}`);
+    const j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error || 'historique indisponible');
+    serie = j.serie;
+  }
+  if (!serie || !serie.length) throw new Error('serie vide');
+  cache[cle] = { from: fromDate, serie, ts: Date.now() };
+  ecrireCache(CACHE_SERIES, cache);
+  return serie;
+}
+
+async function reconstituerHistorique(store) {
+  const lignes = store.get('perfLive')?.lignes || [];
+  const cache = lireCache(CACHE_COURS);
+  const eligibles = lignes.filter(l => (l.regime === 'auto' || l.regime === 'crypto') && valoriser(l, cache).ok);
+  if (!eligibles.length) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const unAnAvant = new Date(Date.now() - 370 * 86400000).toISOString().slice(0, 10);
+  const departsDates = eligibles.map(l => { const vs = versementsDe(l); return vs.length ? vs[0].date : null; }).filter(Boolean).sort();
+  const globalFrom = departsDates.length && departsDates[0] < unAnAvant ? departsDates[0] : unAnAvant;
+
+  const series = {};
+  await Promise.all(eligibles.map(async (l) => {
+    try { series[cleCours(l)] = await chargerSerie(l, globalFrom); } catch (e) { series[cleCours(l)] = null; }
+  }));
+
+  const jours = [];
+  for (let t = new Date(globalFrom + 'T00:00:00Z'); t <= new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1)) jours.push(t.toISOString().slice(0, 10));
+  const totV = new Array(jours.length).fill(0);
+  const totI = new Array(jours.length).fill(0);
+  let note = false, couvertes = 0;
+
+  for (const l of eligibles) {
+    const s = series[cleCours(l)];
+    if (!s || !s.length) continue;
+    couvertes++;
+    const prixMap = {};
+    for (const [d, v] of s) prixMap[d] = v;
+    let dernier = s[0][1];
+    const prixArr = jours.map(d => { if (prixMap[d] != null) dernier = prixMap[d]; return dernier; });
+    const vs = versementsDe(l);
+    if (vs.length) {
+      let qty = 0, vi = 0, k = 0;
+      const qtyArr = new Array(jours.length), invArr = new Array(jours.length);
+      for (let i = 0; i < jours.length; i++) {
+        while (k < vs.length && vs[k].date <= jours[i]) { qty += vs[k].montant / (prixArr[i] || 1); vi += vs[k].montant; k++; }
+        qtyArr[i] = qty; invArr[i] = vi;
+      }
+      // Calibration : si la quantite reelle est saisie, la courbe atterrit pile dessus
+      const f = (Number(l.quantite) > 0 && qty > 0) ? Number(l.quantite) / qty : 1;
+      for (let i = 0; i < jours.length; i++) { totV[i] += qtyArr[i] * f * prixArr[i]; totI[i] += invArr[i]; }
+    } else {
+      note = true;
+      const q = Number(l.quantite) || 0;
+      const inv = investiCalcule(l);
+      for (let i = 0; i < jours.length; i++) { totV[i] += q * prixArr[i]; totI[i] += inv; }
+    }
+  }
+  if (!couvertes) return null;
+  return { jours, totV, totI, note };
+}
+
+function gainPeriode(h, joursEnArriere) {
+  const n = h.jours.length;
+  if (n < 2) return null;
+  const cible = new Date(Date.now() - joursEnArriere * 86400000).toISOString().slice(0, 10);
+  if (h.jours[0] > cible) return null; // pas assez d'historique
+  let idx = h.jours.findIndex(d => d >= cible);
+  if (idx < 0) idx = 0;
+  return (h.totV[n - 1] - h.totV[idx]) - (h.totI[n - 1] - h.totI[idx]);
+}
+
+let _perfEnCours = false;
+async function majPerf(store) {
+  const zone = document.getElementById('pl-perf');
+  if (!zone || _perfEnCours) return;
+  _perfEnCours = true;
+  try {
+    const h = await reconstituerHistorique(store);
+    const zone2 = document.getElementById('pl-perf'); // le DOM a pu etre re-rendu
+    if (!h || !zone2) { zone2?.classList.add('hidden'); return; }
+    zone2.classList.remove('hidden');
+
+    // Pastilles de periodes
+    const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365]];
+    const chips = periodes.map(([lbl, j]) => {
+      const g = gainPeriode(h, j);
+      if (g == null) return `<span class="text-[10px] px-2 py-1 rounded-lg text-gray-600" style="background:rgba(240,238,233,.8)">${lbl} —</span>`;
+      const up = g >= 0;
+      return `<span class="text-[10px] px-2 py-1 rounded-lg font-semibold ${up ? 'text-accent-green' : 'text-red-400'}" style="background:${up ? 'rgba(47,107,79,.08)' : 'rgba(143,58,68,.08)'}">${lbl} ${up ? '▲' : '▼'} ${fmtSigne(g)}</span>`;
+    }).join('');
+    const elChips = document.getElementById('pl-periodes');
+    if (elChips) elChips.innerHTML = chips;
+    const note = document.getElementById('pl-perf-note');
+    if (note) note.classList.toggle('hidden', !h.note);
+
+    // Graphique : valeur (verte) vs investi (escalier pointille)
+    const pas = Math.max(1, Math.ceil(h.jours.length / 240));
+    const idxs = [];
+    for (let i = 0; i < h.jours.length; i += pas) idxs.push(i);
+    if (idxs[idxs.length - 1] !== h.jours.length - 1) idxs.push(h.jours.length - 1);
+    const labels = idxs.map(i => new Date(h.jours[i]).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }));
+    createChart('pl-chart-perf', {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Valeur', data: idxs.map(i => Math.round(h.totV[i] * 100) / 100), borderColor: '#2F6B4F', backgroundColor: 'rgba(47,107,79,.12)', borderWidth: 2, fill: true, tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
+          { label: 'Investi', data: idxs.map(i => Math.round(h.totI[i] * 100) / 100), borderColor: '#7C828C', borderDash: [5, 4], borderWidth: 1.5, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
+        ],
+      },
+      options: {
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#9AA0AA', font: { size: 9 }, maxTicksLimit: 8, maxRotation: 0 } },
+          y: { grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => v >= 1000 ? Math.round(v / 1000) + ' k€' : v + ' €' } },
+        },
+        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, color: '#39414C', font: { size: 10, family: 'Inter' }, padding: 10 } } },
+        interaction: { mode: 'index', intersect: false },
+      },
+    });
+  } finally {
+    _perfEnCours = false;
+  }
 }
 
 // ---------- rendu ----------
@@ -352,6 +509,14 @@ function contenuHtml(store) {
         <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi</div><div class="text-lg font-bold text-gray-300 tabular-nums">${formatCurrency(totI)}</div></div>
         <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Plus-value latente</div><div class="text-lg font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(pvAffiche)}${pvPct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pvPct)})</span>` : ''}</div></div>
         <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div></div>
+      </div>
+      <div id="pl-perf" class="px-5 py-4 border-b border-dark-400/30 hidden">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-2.5">
+          <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
+          <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
+        </div>
+        <div class="relative" style="height:200px"><canvas id="pl-chart-perf"></canvas></div>
+        <p id="pl-perf-note" class="text-[9.5px] text-gray-600 mt-1.5 hidden">Lignes sans versements datés : quantité supposée constante sur la période — date tes versements (✎) pour un historique exact.</p>
       </div>
       <div class="sm:hidden">${cartes}</div>
       <div class="overflow-x-auto hidden sm:block">
@@ -685,6 +850,8 @@ function cablerZone(store) {
     if (_histoOuverts.has(id)) _histoOuverts.delete(id); else _histoOuverts.add(id);
     rerendre(store);
   }));
+  // Bloc « Ma performance » (asynchrone : series de cours en cache 12 h)
+  majPerf(store);
   // Chargement paresseux des panneaux d'historique ouverts
   zone.querySelectorAll('[data-histo-corps]').forEach(async (el) => {
     const isin = el.dataset.histoCorps;
