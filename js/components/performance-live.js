@@ -1,0 +1,426 @@
+// Performance live — valorisation des placements au cours du jour (par ISIN)
+// Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
+// Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207a';
+
+const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
+const CACHE_COURS = 'patrimoine-slv-cours';
+const CACHE_HISTO = 'patrimoine-slv-histo';
+const TTL_COURS = 15 * 60 * 1000;      // 15 minutes
+const TTL_HISTO = 12 * 60 * 60 * 1000; // 12 heures
+
+const PLATEFORMES = ['Trade Republic', 'Linxea', 'Amundi', 'Autre'];
+const ENVELOPPES = ['PEA', 'AV', 'PEE', 'CTO', 'Crypto', 'Autre'];
+const REGIMES = [
+  { value: 'auto', label: 'Auto — cours public par ISIN (ETF, action)' },
+  { value: 'crypto', label: 'Auto — crypto (CoinGecko)' },
+  { value: 'annuel', label: 'Revalo annuelle — fonds euros' },
+  { value: 'manuel', label: 'VL manuelle — FCPE, support sans cours public' },
+];
+
+let _histoOuverts = new Set();
+let _refreshEnCours = false;
+
+// ---------- cache ----------
+function lireCache(key) { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; } }
+function ecrireCache(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* plein ou bloque */ } }
+function cleCours(l) { return l.regime === 'crypto' ? 'cg:' + (l.coinId || '').toLowerCase() : (l.isin || '').toUpperCase(); }
+
+// ---------- formats ----------
+function fmtPct(v, dec = 1) {
+  if (v == null || !isFinite(v)) return '—';
+  const s = v.toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return (v > 0 ? '+' : '') + s.replace('-', '−') + ' %';
+}
+function fmtSigne(v) {
+  if (v == null || !isFinite(v)) return '—';
+  const s = formatCurrency(Math.abs(v));
+  return v < 0 ? '−' + s : '+' + s;
+}
+function fmtQte(v) { return (Number(v) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 6 }); }
+function ilYA(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return "à l'instant";
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `il y a ${h} h` : `le ${new Date(ts).toLocaleDateString('fr-FR')}`;
+}
+
+// ---------- valorisation ----------
+function valoriser(l, cache) {
+  const investi = Number(l.investi) || 0;
+  if (l.regime === 'annuel') {
+    const valeur = Number(l.valeurActuelle) || 0;
+    return { valeur, investi, pv: valeur - investi, varJour: null, cours: null, ok: valeur > 0 };
+  }
+  if (l.regime === 'manuel') {
+    const vl = Number(l.vl) || 0;
+    const valeur = (Number(l.quantite) || 0) * vl;
+    return { valeur, investi, pv: valeur - investi, varJour: null, cours: vl, ok: vl > 0 };
+  }
+  const q = cache[cleCours(l)];
+  if (!q || !q.prix) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false };
+  const qty = Number(l.quantite) || 0;
+  const valeur = qty * q.prix;
+  const varJour = q.veille ? qty * (q.prix - q.veille) : null;
+  return { valeur, investi, pv: valeur - investi, varJour, cours: q.prix, varPct: q.varPct, date: q.date, ts: q.ts, ok: true };
+}
+
+// ---------- recuperation des cours ----------
+async function fetchQuote(l) {
+  if (l.regime === 'crypto') {
+    const id = (l.coinId || '').toLowerCase();
+    const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=eur&include_24hr_change=true`);
+    const j = await r.json();
+    const d = j[id];
+    if (!d || d.eur == null) throw new Error('crypto inconnue');
+    const pct = Number(d.eur_24h_change) || 0;
+    return { prix: d.eur, veille: d.eur / (1 + pct / 100), varPct: pct, date: new Date().toISOString().slice(0, 10), ts: Date.now() };
+  }
+  const r = await fetch(`${RELAIS}/api/quote?isin=${encodeURIComponent((l.isin || '').toUpperCase())}`);
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || 'source indisponible');
+  return { prix: j.prix, veille: j.veille, varPct: j.varPct, date: j.date, ts: Date.now() };
+}
+
+async function rafraichir(store, { force = false } = {}) {
+  if (_refreshEnCours) return;
+  const lignes = (store.get('perfLive')?.lignes || []).filter(l => (l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId));
+  if (!lignes.length) return;
+  const cache = lireCache(CACHE_COURS);
+  const aFaire = lignes.filter(l => {
+    const q = cache[cleCours(l)];
+    return force || !q || (Date.now() - (q.ts || 0)) > TTL_COURS;
+  });
+  if (!aFaire.length) return;
+  _refreshEnCours = true;
+  majPastille('maj');
+  const resultats = await Promise.allSettled(aFaire.map(l => fetchQuote(l)));
+  const frais = lireCache(CACHE_COURS);
+  let erreurs = 0;
+  resultats.forEach((res, i) => {
+    if (res.status === 'fulfilled') frais[cleCours(aFaire[i])] = res.value;
+    else erreurs++;
+  });
+  ecrireCache(CACHE_COURS, frais);
+  _refreshEnCours = false;
+  rerendre(store);
+  if (erreurs) showToast(`${erreurs} cours n'ont pas pu être récupérés — derniers cours connus affichés.`, 'warning', 5000);
+}
+
+// ---------- historique annuel par ISIN ----------
+async function chargerHisto(isin) {
+  const cache = lireCache(CACHE_HISTO);
+  const c = cache[isin];
+  if (c && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
+  const depuis = `${new Date().getFullYear() - 11}-12-01`;
+  const r = await fetch(`${RELAIS}/api/histo?isin=${encodeURIComponent(isin)}&from=${depuis}`);
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || 'historique indisponible');
+  // Cloture de chaque annee = derniere valeur connue de l'annee
+  const clotures = {};
+  for (const [date, val] of j.serie) clotures[date.slice(0, 4)] = val;
+  const anneeCourante = new Date().getFullYear();
+  const annees = [];
+  for (let a = anneeCourante - 10; a <= anneeCourante; a++) {
+    const fin = clotures[String(a)], base = clotures[String(a - 1)];
+    if (fin != null && base != null && base > 0) annees.push([a, (fin / base - 1) * 100]);
+  }
+  // Moyenne annualisee sur les 5 dernieres annees revolues
+  let cumul5 = null, moyenne5 = null;
+  const vFin = clotures[String(anneeCourante - 1)], vDebut = clotures[String(anneeCourante - 6)];
+  if (vFin != null && vDebut != null && vDebut > 0) {
+    cumul5 = (vFin / vDebut - 1) * 100;
+    moyenne5 = (Math.pow(vFin / vDebut, 1 / 5) - 1) * 100;
+  }
+  const histo = { annees, cumul5, moyenne5, ts: Date.now() };
+  cache[isin] = histo;
+  ecrireCache(CACHE_HISTO, cache);
+  return histo;
+}
+
+function histoHtml(h, anneeCourante) {
+  if (!h.annees.length) return `<p class="text-xs text-gray-500">Pas assez d'historique public pour cet ISIN.</p>`;
+  const derniers = h.annees.slice(-6);
+  const maxAbs = Math.max(...derniers.map(([, p]) => Math.abs(p)), 1);
+  const barres = derniers.map(([annee, p]) => {
+    const hauteur = Math.max(6, Math.round(Math.abs(p) / maxAbs * 80));
+    const up = p >= 0;
+    return `
+      <div class="flex flex-col items-center" style="width:64px">
+        <div class="flex flex-col justify-end" style="height:96px">
+          <div class="text-[11px] font-bold ${up ? 'text-accent-green' : 'text-red-400'} text-center mb-1">${fmtPct(p)}</div>
+          ${up ? `<div class="rounded-t mx-auto" style="width:30px;height:${hauteur}px;background:rgba(47,107,79,.75)"></div>` : ''}
+        </div>
+        <div style="height:30px">${up ? '' : `<div class="rounded-b mx-auto" style="width:30px;height:${Math.min(hauteur, 26)}px;background:rgba(143,58,68,.75)"></div>`}</div>
+        <div class="text-[10px] font-semibold text-gray-400 -mt-1">${annee}${annee === anneeCourante ? '<span class="block font-normal text-gray-600">en cours</span>' : ''}</div>
+      </div>`;
+  }).join('');
+  const cumul = (h.cumul5 != null)
+    ? `<p class="text-[11px] text-gray-500 mt-2">Sur 5 ans révolus : <span class="font-semibold" style="color:#947A36">${fmtPct(h.cumul5)} cumulés</span>, soit <span class="font-semibold" style="color:#947A36">${fmtPct(h.moyenne5)} par an</span> en moyenne.</p>`
+    : '';
+  return `
+    <div class="flex items-end gap-2 overflow-x-auto pb-1" style="border-bottom:1px solid rgba(85,94,107,.35)">${barres}</div>
+    ${cumul}
+    <p class="text-[10px] text-gray-600 mt-1.5">Performance du support (cours publics, 31 déc. → 31 déc., en euros) — indépendante de tes versements.</p>`;
+}
+
+// ---------- rendu ----------
+const BADGES = {
+  auto: '<span class="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-accent-green/10 text-accent-green">auto</span>',
+  crypto: '<span class="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-accent-green/10 text-accent-green">auto</span>',
+  annuel: '<span class="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-blue-500/10 text-accent-blue">revalo annuelle</span>',
+  manuel: '<span class="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400">vl manuelle</span>',
+};
+
+function ligneHtml(l, cache) {
+  const v = valoriser(l, cache);
+  const pvCls = v.pv == null ? 'text-gray-500' : (v.pv >= 0 ? 'text-accent-green' : 'text-red-400');
+  const pvPct = (v.pv != null && v.investi > 0) ? (v.pv / v.investi * 100) : null;
+  const sousTitre = l.regime === 'crypto' ? (l.coinId || '') : (l.isin || '');
+  const deplie = _histoOuverts.has(l.id);
+  const cliquable = l.regime === 'auto' && l.isin;
+  let coursCell = '—';
+  if (l.regime === 'manuel') coursCell = `${formatCurrency(v.cours || 0)}<div class="text-[9px] text-gray-600">VL du ${l.vlDate ? new Date(l.vlDate).toLocaleDateString('fr-FR') : '—'}</div>`;
+  else if (l.regime === 'annuel') coursCell = `—<div class="text-[9px] text-gray-600">saisie annuelle</div>`;
+  else if (v.ok) coursCell = `${formatCurrency(v.cours)}<div class="text-[9px] ${v.varPct >= 0 ? 'text-accent-green/80' : 'text-red-400/80'}">${fmtPct(v.varPct, 2)} auj.</div>`;
+  else coursCell = `<span class="text-amber-400 text-[10px]">cours indisponible</span>`;
+  return `
+    <tr class="border-b border-dark-400/20 hover:bg-dark-600/30 transition ${cliquable ? 'cursor-pointer' : ''}" data-ligne="${l.id}" ${cliquable ? `data-histo="${l.isin}"` : ''}>
+      <td class="py-2.5 pl-4 pr-2 text-left">
+        <div class="flex items-center gap-2">
+          ${cliquable ? `<span class="text-[9px] text-accent-blue transition-transform ${deplie ? 'rotate-90' : ''}" style="display:inline-block">▶</span>` : '<span class="w-2"></span>'}
+          <div>
+            <div class="flex items-center gap-2"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
+            <div class="text-[10px] text-gray-600">${sousTitre}${l.enveloppe ? ' · ' + l.enveloppe : ''}</div>
+          </div>
+        </div>
+      </td>
+      <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${l.regime === 'annuel' ? '—' : fmtQte(l.quantite)}</td>
+      <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${formatCurrency(v.investi)}</td>
+      <td class="py-2.5 px-2 text-right text-xs text-gray-300 tabular-nums">${coursCell}</td>
+      <td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${v.valeur != null ? formatCurrency(v.valeur) : '—'}</td>
+      <td class="py-2.5 px-2 text-right tabular-nums">
+        <div class="text-xs font-bold ${pvCls}">${v.pv != null ? fmtSigne(v.pv) : '—'}</div>
+        ${pvPct != null ? `<div class="text-[10px] ${pvCls} opacity-75">${fmtPct(pvPct)}</div>` : ''}
+      </td>
+      <td class="py-2.5 pl-1 pr-3 text-right w-8">
+        <button data-edit="${l.id}" class="text-gray-600 hover:text-gray-300 transition p-1" title="Modifier">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+        </button>
+      </td>
+    </tr>
+    ${deplie ? `<tr data-panneau="${l.id}"><td colspan="7" class="px-6 py-4" style="background:rgba(240,238,233,.5)"><div data-histo-corps="${l.isin}" class="text-xs text-gray-500">Chargement de l'historique…</div></td></tr>` : ''}`;
+}
+
+function contenuHtml(store) {
+  const lignes = store.get('perfLive')?.lignes || [];
+  const cache = lireCache(CACHE_COURS);
+
+  if (!lignes.length) {
+    return `
+      <div class="card-dark rounded-2xl p-10 border border-dark-400/30 text-center">
+        <div class="text-4xl mb-3">📈</div>
+        <h3 class="text-lg font-semibold text-gray-100 mb-2">Aucune ligne suivie pour l'instant</h3>
+        <p class="text-sm text-gray-500 max-w-md mx-auto mb-5">Ajoute chaque ligne de placement une seule fois (nom, ISIN, quantité détenue, montant investi) — ensuite Horizon récupère les cours tout seul, à chaque ouverture de cette page.</p>
+        <button data-add-ligne class="px-5 py-2.5 btn-or rounded-xl text-sm font-medium">+ Ajouter ma première ligne</button>
+      </div>`;
+  }
+
+  // Recap
+  let totV = 0, totI = 0, totJour = 0, aJour = true, sansCours = 0, tsMin = null;
+  for (const l of lignes) {
+    const v = valoriser(l, cache);
+    totI += v.investi;
+    if (v.valeur != null) totV += v.valeur; else { sansCours++; aJour = false; }
+    if (v.varJour != null) totJour += v.varJour;
+    if (v.ts) tsMin = tsMin == null ? v.ts : Math.min(tsMin, v.ts);
+  }
+  const investiValorise = lignes.reduce((s, l) => { const v = valoriser(l, cache); return v.valeur != null ? s + v.investi : s; }, 0);
+  const pvAffiche = totV - investiValorise;
+  const pvPct = investiValorise > 0 ? pvAffiche / investiValorise * 100 : null;
+
+  // Sections par plateforme
+  const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(lignes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
+  const sections = ordre.map(pf => {
+    const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
+    if (!ls.length) return '';
+    return `
+      <tr><td colspan="7" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${pf}</td></tr>
+      ${ls.map(l => ligneHtml(l, cache)).join('')}`;
+  }).join('');
+
+  return `
+    <div class="card-dark rounded-2xl border border-dark-400/30 overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-dark-400/30 flex items-center justify-between flex-wrap gap-2">
+        <div class="flex items-center gap-3">
+          <span id="pl-fraicheur" class="text-[11px] text-gray-500">${_refreshEnCours ? '⟳ mise à jour…' : (tsMin ? `<span class="text-accent-green">●</span> cours ${ilYA(tsMin)}` : 'cours non chargés')}${sansCours ? ` · <span class="text-amber-400">${sansCours} sans cours</span>` : ''}</span>
+        </div>
+        <div class="flex items-center gap-4">
+          <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70" style="color:#B9A05C">↻ Actualiser</button>
+          <button data-add-ligne class="text-[11.5px] font-semibold text-accent-green hover:opacity-70 transition">+ Ajouter une ligne</button>
+        </div>
+      </div>
+      <div class="px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div><div class="text-lg font-bold text-gray-100 tabular-nums">${formatCurrency(totV)}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi</div><div class="text-lg font-bold text-gray-300 tabular-nums">${formatCurrency(totI)}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Plus-value latente</div><div class="text-lg font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(pvAffiche)}${pvPct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pvPct)})</span>` : ''}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(totJour)}</div></div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full" style="min-width:680px">
+          <thead><tr class="border-b border-dark-400/40">
+            <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2">Ligne</th>
+            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Quantité</th>
+            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Investi</th>
+            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Cours</th>
+            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Valeur</th>
+            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">+/- value</th>
+            <th class="py-2 pl-1 pr-3"></th>
+          </tr></thead>
+          <tbody>${sections}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="mt-4 px-4 py-3 rounded-xl border border-dark-400/30 text-[11.5px] text-gray-500 leading-relaxed" style="background:rgba(240,238,233,.65)">
+      <span class="font-semibold text-gray-300">Tes valorisations saisies restent la référence d'Horizon.</span>
+      Cette page est informative : rien n'est modifié automatiquement dans tes placements, ta projection ou ta répartition.
+      Clique sur une ligne <span class="text-accent-blue">▶</span> pour voir sa performance annuelle des années passées.
+    </div>`;
+}
+
+function majPastille(etat) {
+  const el = document.getElementById('pl-fraicheur');
+  if (el && etat === 'maj') el.innerHTML = '⟳ mise à jour…';
+}
+
+function rerendre(store) {
+  const zone = document.getElementById('pl-zone');
+  if (!zone) return;
+  zone.innerHTML = contenuHtml(store);
+  cablerZone(store);
+}
+
+export function render(store) {
+  return `
+    <div class="space-y-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-gray-100 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 flex items-center justify-center">
+              <svg class="w-5 h-5 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+              </svg>
+            </div>
+            Performance live
+          </h2>
+          <p class="text-gray-500 text-sm mt-1">Tes placements au cours du jour — valeur réelle, plus-value, historique</p>
+        </div>
+      </div>
+      <div id="pl-zone">${contenuHtml(store)}</div>
+    </div>`;
+}
+
+// ---------- modal ajout / edition ----------
+function ouvrirModalLigne(store, ligne) {
+  const l = ligne || { regime: 'auto', plateforme: 'Trade Republic', enveloppe: 'PEA' };
+  const edition = !!ligne;
+  openModal(edition ? 'Modifier la ligne' : 'Ajouter une ligne', `
+    ${inputField('nom', 'Nom de la ligne', l.nom || '', 'text', 'placeholder="ETF S&P 500 (Acc)"')}
+    <div class="grid grid-cols-2 gap-3">
+      ${selectField('plateforme', 'Plateforme', PLATEFORMES, l.plateforme || 'Trade Republic')}
+      ${selectField('enveloppe', 'Enveloppe', ENVELOPPES, l.enveloppe || 'PEA')}
+    </div>
+    ${selectField('regime', 'Récupération du cours', REGIMES, l.regime || 'auto')}
+    <div data-champ="auto">${inputField('isin', 'ISIN', l.isin || '', 'text', 'placeholder="IE00B5BMR087" style="text-transform:uppercase"')}</div>
+    <div data-champ="crypto" class="hidden">${inputField('coinId', 'Identifiant CoinGecko', l.coinId || 'bitcoin', 'text', 'placeholder="bitcoin, ethereum…"')}</div>
+    <div class="grid grid-cols-2 gap-3">
+      <div data-champ="qte">${inputField('quantite', 'Quantité détenue', l.quantite ?? '', 'number', 'step="any" placeholder="24,18"')}</div>
+      ${inputField('investi', 'Montant investi (€)', l.investi ?? '', 'number', 'step="any" placeholder="12 460"')}
+    </div>
+    <div data-champ="manuel" class="hidden">${inputField('vl', 'VL actuelle (€)', l.vl ?? '', 'number', 'step="any"')}</div>
+    <div data-champ="annuel" class="hidden">${inputField('valeurActuelle', 'Valeur actuelle totale (€)', l.valeurActuelle ?? '', 'number', 'step="any"')}</div>
+    ${edition ? '<button id="pl-suppr" class="mt-1 text-xs text-red-400/80 hover:text-red-400 transition">Supprimer cette ligne</button>' : ''}
+  `, () => {
+    const body = document.getElementById('modal-body');
+    const d = getFormData(body);
+    if (!d.nom || !String(d.nom).trim()) { showModalError('Donne un nom à la ligne.'); return false; }
+    if (d.regime === 'auto' && !/^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/.test(String(d.isin || '').trim())) { showModalError('ISIN invalide (12 caractères, ex. IE00B5BMR087).'); return false; }
+    if (d.regime === 'crypto' && !String(d.coinId || '').trim()) { showModalError('Indique l\'identifiant CoinGecko (ex. bitcoin).'); return false; }
+    const perf = store.get('perfLive') || {};
+    const lignes = [...(perf.lignes || [])];
+    const nouvelle = {
+      id: l.id || 'pl' + Date.now(),
+      nom: String(d.nom).trim(),
+      plateforme: d.plateforme, enveloppe: d.enveloppe, regime: d.regime,
+      isin: d.regime === 'auto' ? String(d.isin).trim().toUpperCase() : (l.isin || ''),
+      coinId: d.regime === 'crypto' ? String(d.coinId).trim().toLowerCase() : '',
+      quantite: Number(d.quantite) || 0,
+      investi: Number(d.investi) || 0,
+      vl: d.regime === 'manuel' ? (Number(d.vl) || 0) : (l.vl || 0),
+      vlDate: d.regime === 'manuel' && Number(d.vl) !== Number(l.vl) ? new Date().toISOString() : (l.vlDate || (d.regime === 'manuel' ? new Date().toISOString() : '')),
+      valeurActuelle: d.regime === 'annuel' ? (Number(d.valeurActuelle) || 0) : (l.valeurActuelle || 0),
+    };
+    const idx = lignes.findIndex(x => x.id === nouvelle.id);
+    if (idx >= 0) lignes[idx] = nouvelle; else lignes.push(nouvelle);
+    store.set('perfLive', { ...perf, lignes });
+    rerendre(store);
+    rafraichir(store, { force: false });
+  });
+
+  // Affichage conditionnel des champs selon le regime
+  const body = document.getElementById('modal-body');
+  const applique = () => {
+    const regime = body.querySelector('[name="regime"]').value;
+    body.querySelector('[data-champ="auto"]').classList.toggle('hidden', regime !== 'auto');
+    body.querySelector('[data-champ="crypto"]').classList.toggle('hidden', regime !== 'crypto');
+    body.querySelector('[data-champ="manuel"]').classList.toggle('hidden', regime !== 'manuel');
+    body.querySelector('[data-champ="annuel"]').classList.toggle('hidden', regime !== 'annuel');
+    body.querySelector('[data-champ="qte"]').classList.toggle('hidden', regime === 'annuel');
+  };
+  body.querySelector('[name="regime"]').addEventListener('change', applique);
+  applique();
+
+  document.getElementById('pl-suppr')?.addEventListener('click', () => {
+    closeModal();
+    confirmModal('Supprimer la ligne', `« ${l.nom} » sera retirée du suivi (tes placements Horizon ne bougent pas).`, () => {
+      const perf = store.get('perfLive') || {};
+      store.set('perfLive', { ...perf, lignes: (perf.lignes || []).filter(x => x.id !== l.id) });
+      rerendre(store);
+    });
+  });
+}
+
+// ---------- cablage ----------
+function cablerZone(store) {
+  const zone = document.getElementById('pl-zone');
+  if (!zone) return;
+  zone.querySelectorAll('[data-add-ligne]').forEach(b => b.addEventListener('click', () => ouvrirModalLigne(store, null)));
+  zone.querySelector('[data-refresh]')?.addEventListener('click', () => rafraichir(store, { force: true }));
+  zone.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const l = (store.get('perfLive')?.lignes || []).find(x => x.id === b.dataset.edit);
+    if (l) ouvrirModalLigne(store, l);
+  }));
+  zone.querySelectorAll('tr[data-histo]').forEach(tr => tr.addEventListener('click', () => {
+    const id = tr.dataset.ligne;
+    if (_histoOuverts.has(id)) _histoOuverts.delete(id); else _histoOuverts.add(id);
+    rerendre(store);
+  }));
+  // Chargement paresseux des panneaux d'historique ouverts
+  zone.querySelectorAll('[data-histo-corps]').forEach(async (el) => {
+    const isin = el.dataset.histoCorps;
+    try {
+      const h = await chargerHisto(isin);
+      el.innerHTML = histoHtml(h, new Date().getFullYear());
+    } catch (e) {
+      el.innerHTML = `<span class="text-amber-400 text-[11px]">Historique indisponible pour le moment (${e.message}).</span>`;
+    }
+  });
+}
+
+export function mount(store) {
+  _histoOuverts = new Set();
+  cablerZone(store);
+  rafraichir(store, { force: false });
+}

@@ -1,26 +1,27 @@
-import { Store } from './store.js?v=20261128p';
+import { Store } from './store.js?v=20261207a';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261128p';
-import * as Projection from './components/projection.js?v=20261128p';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261202b';
-import * as PortefeuilleLive from './components/portefeuille-live.js?v=20261128p';
-import * as Contrats from './components/contrats.js?v=20261128p';
-import * as Liberte from './components/liberte.js?v=20261128p';
-import * as Conseiller from './components/conseiller.js?v=20261128p';
-import * as Compte from './components/compte.js?v=20261128p';
-import * as Repartition from './components/repartition.js?v=20261128p';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261128p';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261128p';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261128p';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261128p';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261128p';
-import * as Hypotheses from './components/hypotheses.js?v=20261128p';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261128p';
-import * as F1 from './components/f1.js?v=20261128p';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261128p';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261128p';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261207a';
+import * as Projection from './components/projection.js?v=20261207a';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261207a';
+import * as PortefeuilleLive from './components/portefeuille-live.js?v=20261207a';
+import * as PerformanceLive from './components/performance-live.js?v=20261207a';
+import * as Contrats from './components/contrats.js?v=20261207a';
+import * as Liberte from './components/liberte.js?v=20261207a';
+import * as Conseiller from './components/conseiller.js?v=20261207a';
+import * as Compte from './components/compte.js?v=20261207a';
+import * as Repartition from './components/repartition.js?v=20261207a';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261207a';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261207a';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261207a';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261207a';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261207a';
+import * as Hypotheses from './components/hypotheses.js?v=20261207a';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261207a';
+import * as F1 from './components/f1.js?v=20261207a';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261207a';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261207a';
 
 // Auto-configure Google Drive Client ID
 setClientId('594473713679-k6olf2a2ig455b7b6ilpjgq9anoircao.apps.googleusercontent.com');
@@ -33,6 +34,7 @@ const routes = {
   'suivi-depenses': SuiviDepenses,
   contrats: Contrats,
   'portefeuille-live': PortefeuilleLive,
+  'performance-live': PerformanceLive,
   projection: Projection,
   repartition: Repartition,
   compte: Compte,
@@ -59,6 +61,7 @@ const navItems = [
   { id: '_title_investissement', sectionTitle: 'Investissement' },
   { id: 'projection', label: 'Projection', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
   { id: 'portefeuille-live', label: 'Portefeuille', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
+  { id: 'performance-live', label: 'Performance live', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
   { id: 'repartition', label: 'Répartition', icon: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z' },
   { id: '_title_demain', sectionTitle: 'Demain' },
   { id: 'hypotheses', label: 'Transmission', icon: 'M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7' },
