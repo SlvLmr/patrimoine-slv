@@ -5,9 +5,9 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261207c';
+import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261207d';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261207c';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261207d';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -21,8 +21,8 @@ const SEG_COLORS = {
 
 const PREFS_KEY = 'patrimoine-slv-prefs-patrimoine';
 function lirePrefs() {
-  try { return { immo: false, epargne: true, ...(JSON.parse(localStorage.getItem(PREFS_KEY)) || {}) }; }
-  catch (e) { return { immo: false, epargne: true }; }
+  try { return { immo: false, epargne: true, enfantsInv: false, ...(JSON.parse(localStorage.getItem(PREFS_KEY)) || {}) }; }
+  catch (e) { return { immo: false, epargne: true, enfantsInv: false }; }
 }
 function ecrirePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* no-op */ } }
 
@@ -186,6 +186,10 @@ function chapitre1Html(store, d, prefs) {
     ${sRow(env, d.totalEnv(env), { chef: true })}
     ${(d.parEnv[env] || []).slice().sort((a, b) => valPlac(b) - valPlac(a)).map(p => sRow(p.nom || 'Placement', valPlac(p))).join('')}
   `).join('') + (d.enfants.length ? `
+    <label class="flex items-center gap-2 pt-2 pb-1 mt-1 text-[11px] text-gray-400 cursor-pointer border-t border-dark-400/25">
+      <input type="checkbox" id="pat-coche-enfants" ${prefs.enfantsInv ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">
+      Inclure les enfants <span class="tabular-nums" style="color:#947A36">(${formatCurrency(d.totalEnfants)})</span>
+    </label>` : '') + (d.enfants.length && prefs.enfantsInv ? `
     ${sRow(`Enfants (${d.enfants.length})`, d.totalEnfants, { chef: true, couleur: 'text-[#947A36]' })}
     ${d.enfants.map(e => `
       <details class="pl-4 py-0.5">
@@ -216,7 +220,7 @@ function chapitre1Html(store, d, prefs) {
     </div>
     <div class="space-y-2.5 mt-3">
       ${classeCarte('liq', '💶', 'rgba(58,86,122,.1)', 'Liquidités', d.totalCC + d.totalEpargne, corpsLiq, { ouvert: true })}
-      ${classeCarte('inv', '📈', 'rgba(185,160,92,.14)', 'Investissements', d.totalPlac + d.totalEnfants, corpsInv, {
+      ${classeCarte('inv', '📈', 'rgba(185,160,92,.14)', 'Investissements', d.totalPlac + (prefs.enfantsInv ? d.totalEnfants : 0), corpsInv, {
         ouvert: true,
         sousTitre: d.totalApports > 0 ? `${formatCurrency(d.totalApports)} d'apports · <span class="${gains >= 0 ? 'text-accent-green' : 'text-red-400'} font-semibold">${gains >= 0 ? '+' : '−'}${formatCurrency(Math.abs(gains))} de gains</span>` : '',
       })}
@@ -362,8 +366,18 @@ export function mount(store, navigate) {
     const el = document.getElementById('pat-barre');
     if (el) el.innerHTML = barreHtml(d, prefs);
   };
-  document.getElementById('pat-coche-immo')?.addEventListener('change', (e) => { prefs = { ...prefs, immo: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
-  document.getElementById('pat-coche-epargne')?.addEventListener('change', (e) => { prefs = { ...prefs, epargne: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
+  function rerendreChap1() {
+    const sec = document.getElementById('pat-possede');
+    if (!sec) return;
+    sec.innerHTML = chapitre1Html(store, donneesJour(store), prefs);
+    cablerChap1();
+  }
+  function cablerChap1() {
+    document.getElementById('pat-coche-immo')?.addEventListener('change', (e) => { prefs = { ...prefs, immo: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
+    document.getElementById('pat-coche-epargne')?.addEventListener('change', (e) => { prefs = { ...prefs, epargne: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
+    document.getElementById('pat-coche-enfants')?.addEventListener('change', (e) => { prefs = { ...prefs, enfantsInv: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); });
+  }
+  cablerChap1();
 
   // ---- ancres ----
   document.querySelectorAll('#pat-ancres [data-ancre]').forEach(b => b.addEventListener('click', () => {
@@ -621,7 +635,7 @@ export function mount(store, navigate) {
     groupKeys = snapshots.groupKeys || [];
     placements = store.get('actifs.placements') || [];
     construireCourbe();
-    recalcBarre();
+    rerendreChap1();
     majAnnee(idxCourant);
   }
 
