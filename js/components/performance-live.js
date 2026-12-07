@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207f';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207g';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -303,7 +303,21 @@ async function majPerf(store) {
   try {
     const h = await reconstituerHistorique(store);
     const zone2 = document.getElementById('pl-perf'); // le DOM a pu etre re-rendu
-    if (!h || !zone2) { zone2?.classList.add('hidden'); return; }
+    if (!zone2) return;
+    if (!h) {
+      // Pas encore de ligne valorisable : au lieu de disparaitre, on explique quoi faire
+      const lignesTot = store.get('perfLive')?.lignes || [];
+      if (lignesTot.some(l => l.regime === 'auto' || l.regime === 'crypto')) {
+        zone2.classList.remove('hidden');
+        zone2.innerHTML = `
+          <p class="text-[11.5px] text-gray-500 leading-relaxed">📈 <span class="font-semibold text-gray-300">Ta courbe de performance et tes gains (jour, 7 j, 1 mois, 6 mois, 1 an) apparaîtront ici</span>
+          dès qu'au moins une ligne à cours automatique aura sa <span class="text-amber-400 font-semibold">quantité renseignée (✎)</span> —
+          et avec tes versements datés, l'historique sera exact depuis le premier jour.</p>`;
+      } else {
+        zone2.classList.add('hidden');
+      }
+      return;
+    }
     zone2.classList.remove('hidden');
 
     // Pastilles de periodes
