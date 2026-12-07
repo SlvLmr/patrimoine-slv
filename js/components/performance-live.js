@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207b';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
 const CACHE_COURS = 'patrimoine-slv-cours';
@@ -46,9 +46,28 @@ function ilYA(ts) {
   return h < 24 ? `il y a ${h} h` : `le ${new Date(ts).toLocaleDateString('fr-FR')}`;
 }
 
+// ---------- investi : versements dates + regle DCA, sinon montant saisi ----------
+function occurrencesDca(dca, jusquA = new Date()) {
+  // Nombre de prelevements passes d'un DCA {montant, jour, depuis:'YYYY-MM'}
+  if (!dca || !(Number(dca.montant) > 0) || !/^\d{4}-\d{2}$/.test(dca.depuis || '')) return 0;
+  const jour = Math.min(Math.max(Number(dca.jour) || 2, 1), 28);
+  const [y, m] = dca.depuis.split('-').map(Number);
+  let d = new Date(y, m - 1, jour);
+  let n = 0;
+  while (d <= jusquA && n < 1200) { n++; d = new Date(d.getFullYear(), d.getMonth() + 1, jour); }
+  return n;
+}
+function investiCalcule(l) {
+  const apports = (l.apports || []).filter(a => Number(a.montant) > 0);
+  const nDca = occurrencesDca(l.dca);
+  if (!apports.length && !nDca) return Number(l.investi) || 0;
+  const total = apports.reduce((s, a) => s + Number(a.montant), 0) + nDca * (Number(l.dca?.montant) || 0);
+  return Math.round(total * 100) / 100;
+}
+
 // ---------- valorisation ----------
 function valoriser(l, cache) {
-  const investi = Number(l.investi) || 0;
+  const investi = investiCalcule(l);
   if (l.regime === 'annuel') {
     const valeur = Number(l.valeurActuelle) || 0;
     return { valeur, investi, pv: valeur - investi, varJour: null, cours: null, ok: valeur > 0 };
@@ -223,7 +242,10 @@ function contenuHtml(store) {
         <div class="text-4xl mb-3">📈</div>
         <h3 class="text-lg font-semibold text-gray-100 mb-2">Aucune ligne suivie pour l'instant</h3>
         <p class="text-sm text-gray-500 max-w-md mx-auto mb-5">Ajoute chaque ligne de placement une seule fois (nom, ISIN, quantité détenue, montant investi) — ensuite Horizon récupère les cours tout seul, à chaque ouverture de cette page.</p>
-        <button data-add-ligne class="px-5 py-2.5 btn-or rounded-xl text-sm font-medium">+ Ajouter ma première ligne</button>
+        <div class="flex items-center justify-center gap-3 flex-wrap">
+          <button data-import class="px-5 py-2.5 btn-or rounded-xl text-sm font-medium">⬇ Importer mes placements de Projection</button>
+          <button data-add-ligne class="px-4 py-2.5 rounded-xl text-sm font-medium text-accent-green bg-accent-green/10 hover:bg-accent-green/20 transition">+ Ajouter à la main</button>
+        </div>
       </div>`;
   }
 
@@ -258,6 +280,7 @@ function contenuHtml(store) {
         </div>
         <div class="flex items-center gap-4">
           <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70" style="color:#B9A05C">↻ Actualiser</button>
+          <button data-import class="text-[11.5px] font-semibold text-accent-blue hover:opacity-70 transition">⬇ Importer</button>
           <button data-add-ligne class="text-[11.5px] font-semibold text-accent-green hover:opacity-70 transition">+ Ajouter une ligne</button>
         </div>
       </div>
@@ -321,6 +344,145 @@ export function render(store) {
     </div>`;
 }
 
+// ---------- versements dates (sous-formulaire du modal) ----------
+function nombre(v) { return Math.round((parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0) * 100) / 100; }
+
+function ligneApportHtml(a = {}) {
+  return `
+    <div class="flex items-center gap-2" data-apport>
+      <input type="date" data-ap-date value="${a.date || ''}" class="flex-1 px-2 py-1.5 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-xs">
+      <input type="text" inputmode="decimal" data-ap-montant value="${a.montant ?? ''}" placeholder="Montant €" class="w-24 px-2 py-1.5 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-xs text-right">
+      <button type="button" data-ap-suppr class="text-gray-600 hover:text-red-400 transition text-sm leading-none px-1">×</button>
+    </div>`;
+}
+
+function lireVersements(body) {
+  const apports = [...body.querySelectorAll('[data-apport]')].map(r => ({
+    date: r.querySelector('[data-ap-date]').value,
+    montant: nombre(r.querySelector('[data-ap-montant]').value),
+  })).filter(a => a.date && a.montant > 0).sort((x, y) => x.date.localeCompare(y.date));
+  let dca = null;
+  if (body.querySelector('#pl-dca-actif')?.checked) {
+    dca = {
+      montant: nombre(body.querySelector('#pl-dca-montant')?.value),
+      jour: Math.min(Math.max(Number(body.querySelector('#pl-dca-jour')?.value) || 2, 1), 28),
+      depuis: body.querySelector('#pl-dca-depuis')?.value || '',
+    };
+    if (!(dca.montant > 0)) return { erreur: 'Indique le montant du DCA mensuel (ou décoche-le).' };
+    if (!/^\d{4}-\d{2}$/.test(dca.depuis)) return { erreur: 'Indique depuis quand ton DCA tourne (mois « Depuis »).' };
+  }
+  return { apports, dca };
+}
+
+function cablerVersements(body, l) {
+  const zone = body.querySelector('#pl-apports');
+  if (!zone) return;
+  zone.innerHTML = (l.apports || []).map(a => ligneApportHtml(a)).join('');
+
+  const recalc = () => {
+    const { apports, dca, erreur } = lireVersements(body);
+    const champInvesti = body.querySelector('#field-investi');
+    const note = body.querySelector('#pl-investi-note');
+    const aDesVersements = !erreur && (apports.length > 0 || (dca && dca.montant > 0));
+    if (aDesVersements) {
+      const simul = { apports, dca };
+      const total = investiCalcule(simul);
+      if (champInvesti) { champInvesti.value = total; champInvesti.disabled = true; champInvesti.classList.add('opacity-60'); }
+      if (note) {
+        const nDca = occurrencesDca(dca);
+        note.textContent = `Investi calculé automatiquement : ${formatCurrency(total)} (${apports.length} versement${apports.length > 1 ? 's' : ''}${nDca ? ` + ${nDca} DCA de ${formatCurrency(dca.montant)}` : ''}).`;
+        note.classList.remove('hidden');
+      }
+    } else {
+      if (champInvesti) { champInvesti.disabled = false; champInvesti.classList.remove('opacity-60'); }
+      if (note) note.classList.add('hidden');
+    }
+  };
+
+  const cablerLigne = (row) => {
+    row.querySelector('[data-ap-suppr]').addEventListener('click', () => { row.remove(); recalc(); });
+    row.querySelectorAll('input').forEach(i => i.addEventListener('input', recalc));
+  };
+  zone.querySelectorAll('[data-apport]').forEach(cablerLigne);
+
+  body.querySelector('#pl-add-apport')?.addEventListener('click', () => {
+    zone.insertAdjacentHTML('beforeend', ligneApportHtml({ date: new Date().toISOString().slice(0, 10) }));
+    const row = zone.lastElementChild;
+    cablerLigne(row);
+    row.querySelector('[data-ap-montant]').focus();
+    recalc();
+  });
+
+  const dcaActif = body.querySelector('#pl-dca-actif');
+  dcaActif?.addEventListener('change', () => {
+    body.querySelector('#pl-dca-champs').classList.toggle('hidden', !dcaActif.checked);
+    recalc();
+  });
+  ['#pl-dca-montant', '#pl-dca-jour', '#pl-dca-depuis'].forEach(sel => body.querySelector(sel)?.addEventListener('input', recalc));
+  recalc();
+}
+
+// ---------- import depuis les placements (Projection / Repartition) ----------
+const ISIN_RX = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
+function normEnveloppe(p) {
+  const e = (p.enveloppe || '').toUpperCase();
+  if (e.startsWith('PEA')) return 'PEA';
+  if (e.startsWith('CTO')) return 'CTO';
+  if (e === 'AV') return 'AV';
+  if (e === 'PEE') return 'PEE';
+  if (e === 'CRYPTO' || (p.categorie || '') === 'Crypto') return 'Crypto';
+  return 'Autre';
+}
+function devinePlateforme(env) { return env === 'AV' ? 'Linxea' : env === 'PEE' ? 'Amundi' : 'Trade Republic'; }
+
+function ouvrirModalImport(store) {
+  const placements = store.get('actifs.placements') || [];
+  const lignes = store.get('perfLive')?.lignes || [];
+  const dejaIsin = new Set(lignes.map(x => (x.isin || '').toUpperCase()).filter(Boolean));
+  const candidats = placements.map(p => {
+    const isin = String(p.isin || p.ticker || '').trim().toUpperCase();
+    const valide = ISIN_RX.test(isin);
+    return { p, isin, valide, deja: valide && dejaIsin.has(isin), investi: Number(p.apport) || Number(p.valeur) || 0 };
+  });
+  if (!candidats.length) { showToast('Aucun placement trouvé dans Projection.', 'info', 4000); return; }
+
+  const rows = candidats.map((c, i) => `
+    <label class="flex items-center gap-3 px-3 py-2 rounded-lg ${c.valide && !c.deja ? 'hover:bg-dark-600/40 cursor-pointer' : 'opacity-50'} transition">
+      <input type="checkbox" data-imp="${i}" ${c.valide && !c.deja ? 'checked' : 'disabled'} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">
+      <div class="flex-1 min-w-0">
+        <div class="text-xs font-semibold text-gray-200 truncate">${c.p.nom || 'Placement'}</div>
+        <div class="text-[10px] text-gray-600">${c.valide ? c.isin : 'sans ISIN — à créer manuellement'} · ${normEnveloppe(c.p)}${Number(c.p.dcaMensuel) > 0 ? ` · DCA ${formatCurrency(Number(c.p.dcaMensuel))}/mois à dater` : ''}</div>
+      </div>
+      <div class="text-xs text-gray-400 tabular-nums">${formatCurrency(c.investi)}</div>
+      ${c.deja ? '<span class="text-[9px] text-accent-green font-semibold uppercase">déjà suivi</span>' : ''}
+    </label>`).join('');
+
+  openModal('Importer depuis Projection', `
+    <p class="text-xs text-gray-500 mb-3">Les placements avec un ISIN valide sont pré-cochés. L'investi est repris de tes apports saisis — il te restera à renseigner les <span class="text-gray-300 font-medium">quantités</span> (et à dater tes versements pour l'historique).</p>
+    <div class="space-y-0.5 -mx-1">${rows}</div>
+  `, () => {
+    const body = document.getElementById('modal-body');
+    const choisis = [...body.querySelectorAll('[data-imp]:checked')].map(cb => candidats[Number(cb.dataset.imp)]);
+    if (!choisis.length) { showModalError('Coche au moins un placement (ou Annuler).'); return false; }
+    const perf = store.get('perfLive') || {};
+    const nouvelles = [...(perf.lignes || [])];
+    for (const c of choisis) {
+      const env = normEnveloppe(c.p);
+      nouvelles.push({
+        id: 'pl' + Date.now() + Math.random().toString(36).slice(2, 6),
+        nom: c.p.nom || 'Placement', plateforme: devinePlateforme(env), enveloppe: env,
+        regime: 'auto', isin: c.isin, coinId: '',
+        quantite: 0, investi: c.investi, apports: [], dca: null,
+        vl: 0, vlDate: '', valeurActuelle: 0,
+      });
+    }
+    store.set('perfLive', { ...perf, lignes: nouvelles });
+    rerendre(store);
+    rafraichir(store, { force: false });
+    showToast(`${choisis.length} ligne${choisis.length > 1 ? 's' : ''} importée${choisis.length > 1 ? 's' : ''} — complète les quantités ✎`, 'success', 6000);
+  });
+}
+
 // ---------- modal ajout / edition ----------
 function ouvrirModalLigne(store, ligne) {
   const l = ligne || { regime: 'auto', plateforme: 'Trade Republic', enveloppe: 'PEA' };
@@ -338,6 +500,26 @@ function ouvrirModalLigne(store, ligne) {
       <div data-champ="qte">${inputField('quantite', 'Quantité détenue', l.quantite ?? '', 'number', 'step="any" placeholder="24,18"')}</div>
       ${inputField('investi', 'Montant investi (€)', l.investi ?? '', 'number', 'step="any" placeholder="12 460"')}
     </div>
+    <div class="mb-4 rounded-xl border border-dark-400/30 p-3" style="background:rgba(240,238,233,.5)">
+      <div class="flex items-center justify-between mb-1">
+        <p class="text-xs font-semibold text-gray-300">Versements datés <span class="text-gray-600 font-normal">(recommandé)</span></p>
+        <button type="button" id="pl-add-apport" class="text-[11px] font-semibold text-accent-green hover:opacity-70 transition">+ versement</button>
+      </div>
+      <p class="text-[10px] text-gray-500 mb-2">Date chaque apport (et ton DCA) : l'investi se calcule tout seul, et ça permettra de reconstruire ton historique de performance.</p>
+      <div id="pl-apports" class="space-y-1.5"></div>
+      <div class="mt-3 pt-2.5 border-t border-dark-400/25">
+        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+          <input type="checkbox" id="pl-dca-actif" class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900" ${l.dca && Number(l.dca.montant) > 0 ? 'checked' : ''}>
+          DCA mensuel récurrent
+        </label>
+        <div id="pl-dca-champs" class="grid grid-cols-3 gap-2 mt-2 ${l.dca && Number(l.dca.montant) > 0 ? '' : 'hidden'}">
+          <div><label class="block text-[10px] text-gray-500 mb-1">Montant (€)</label><input type="text" inputmode="decimal" id="pl-dca-montant" value="${l.dca?.montant ?? ''}" placeholder="346,35" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
+          <div><label class="block text-[10px] text-gray-500 mb-1">Jour du mois</label><input type="number" min="1" max="28" id="pl-dca-jour" value="${l.dca?.jour ?? 2}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
+          <div><label class="block text-[10px] text-gray-500 mb-1">Depuis</label><input type="month" id="pl-dca-depuis" value="${l.dca?.depuis ?? ''}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
+        </div>
+      </div>
+      <p id="pl-investi-note" class="text-[10px] mt-2 hidden" style="color:#947A36"></p>
+    </div>
     <div data-champ="manuel" class="hidden">${inputField('vl', 'VL actuelle (€)', l.vl ?? '', 'number', 'step="any"')}</div>
     <div data-champ="annuel" class="hidden">${inputField('valeurActuelle', 'Valeur actuelle totale (€)', l.valeurActuelle ?? '', 'number', 'step="any"')}</div>
     ${edition ? '<button id="pl-suppr" class="mt-1 text-xs text-red-400/80 hover:text-red-400 transition">Supprimer cette ligne</button>' : ''}
@@ -347,6 +529,8 @@ function ouvrirModalLigne(store, ligne) {
     if (!d.nom || !String(d.nom).trim()) { showModalError('Donne un nom à la ligne.'); return false; }
     if (d.regime === 'auto' && !/^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/.test(String(d.isin || '').trim())) { showModalError('ISIN invalide (12 caractères, ex. IE00B5BMR087).'); return false; }
     if (d.regime === 'crypto' && !String(d.coinId || '').trim()) { showModalError('Indique l\'identifiant CoinGecko (ex. bitcoin).'); return false; }
+    const { apports, dca, erreur } = lireVersements(body);
+    if (erreur) { showModalError(erreur); return false; }
     const perf = store.get('perfLive') || {};
     const lignes = [...(perf.lignes || [])];
     const nouvelle = {
@@ -357,6 +541,7 @@ function ouvrirModalLigne(store, ligne) {
       coinId: d.regime === 'crypto' ? String(d.coinId).trim().toLowerCase() : '',
       quantite: Number(d.quantite) || 0,
       investi: Number(d.investi) || 0,
+      apports, dca,
       vl: d.regime === 'manuel' ? (Number(d.vl) || 0) : (l.vl || 0),
       vlDate: d.regime === 'manuel' && Number(d.vl) !== Number(l.vl) ? new Date().toISOString() : (l.vlDate || (d.regime === 'manuel' ? new Date().toISOString() : '')),
       valeurActuelle: d.regime === 'annuel' ? (Number(d.valeurActuelle) || 0) : (l.valeurActuelle || 0),
@@ -370,6 +555,7 @@ function ouvrirModalLigne(store, ligne) {
 
   // Affichage conditionnel des champs selon le regime
   const body = document.getElementById('modal-body');
+  cablerVersements(body, l);
   const applique = () => {
     const regime = body.querySelector('[name="regime"]').value;
     body.querySelector('[data-champ="auto"]').classList.toggle('hidden', regime !== 'auto');
@@ -396,6 +582,7 @@ function cablerZone(store) {
   const zone = document.getElementById('pl-zone');
   if (!zone) return;
   zone.querySelectorAll('[data-add-ligne]').forEach(b => b.addEventListener('click', () => ouvrirModalLigne(store, null)));
+  zone.querySelectorAll('[data-import]').forEach(b => b.addEventListener('click', () => ouvrirModalImport(store)));
   zone.querySelector('[data-refresh]')?.addEventListener('click', () => rafraichir(store, { force: true }));
   zone.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', (e) => {
     e.stopPropagation();
