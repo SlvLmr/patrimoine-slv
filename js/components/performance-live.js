@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207d';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207e';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
 const CACHE_COURS = 'patrimoine-slv-cours';
@@ -66,20 +66,27 @@ function investiCalcule(l) {
 }
 
 // ---------- valorisation ----------
+// Une ligne incomplete (quantite ou valeur manquante) ne vaut pas « 0 € et
+// −100 % » : elle est marquee « à completer » et sort des totaux.
 function valoriser(l, cache) {
   const investi = investiCalcule(l);
   if (l.regime === 'annuel') {
     const valeur = Number(l.valeurActuelle) || 0;
-    return { valeur, investi, pv: valeur - investi, varJour: null, cours: null, ok: valeur > 0 };
+    if (!(valeur > 0)) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false, manque: 'valeur' };
+    return { valeur, investi, pv: valeur - investi, varJour: null, cours: null, ok: true };
   }
   if (l.regime === 'manuel') {
     const vl = Number(l.vl) || 0;
-    const valeur = (Number(l.quantite) || 0) * vl;
-    return { valeur, investi, pv: valeur - investi, varJour: null, cours: vl, ok: vl > 0 };
+    const qty = Number(l.quantite) || 0;
+    if (!(vl > 0)) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false, manque: 'vl' };
+    if (!(qty > 0)) return { valeur: null, investi, pv: null, varJour: null, cours: vl, ok: false, manque: 'quantite' };
+    const valeur = qty * vl;
+    return { valeur, investi, pv: valeur - investi, varJour: null, cours: vl, ok: true };
   }
   const q = cache[cleCours(l)];
-  if (!q || !q.prix) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false };
+  if (!q || !q.prix) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false, manque: 'cours' };
   const qty = Number(l.quantite) || 0;
+  if (!(qty > 0)) return { valeur: null, investi, pv: null, varJour: null, cours: q.prix, varPct: q.varPct, ts: q.ts, ok: false, manque: 'quantite' };
   const valeur = qty * q.prix;
   const varJour = q.veille ? qty * (q.prix - q.veille) : null;
   return { valeur, investi, pv: valeur - investi, varJour, cours: q.prix, varPct: q.varPct, date: q.date, ts: q.ts, ok: true };
@@ -192,18 +199,39 @@ const BADGES = {
   manuel: '<span class="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400">vl manuelle</span>',
 };
 
-function ligneHtml(l, cache) {
+// Pastille de variation du jour : ▲ 0,62 % / ▼ 0,79 %
+function pastilleVar(pct) {
+  if (pct == null || !isFinite(pct)) return '';
+  const up = pct >= 0;
+  const s = Math.abs(pct).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `<span class="inline-flex items-center gap-0.5 text-[9.5px] font-bold px-1.5 py-[1px] rounded-md ${up ? 'text-accent-green' : 'text-red-400'}" style="background:${up ? 'rgba(47,107,79,.1)' : 'rgba(143,58,68,.12)'}">${up ? '▲' : '▼'} ${s} %</span>`;
+}
+function flechePv(v) { return v == null ? '' : v >= 0 ? '▲ ' : '▼ '; }
+const MANQUE_TXT = { quantite: 'quantité à renseigner', vl: 'VL à saisir', valeur: 'valeur à saisir', cours: 'cours indisponible' };
+
+function infosLigne(l, cache) {
   const v = valoriser(l, cache);
-  const pvCls = v.pv == null ? 'text-gray-500' : (v.pv >= 0 ? 'text-accent-green' : 'text-red-400');
-  const pvPct = (v.pv != null && v.investi > 0) ? (v.pv / v.investi * 100) : null;
-  const sousTitre = l.regime === 'crypto' ? (l.coinId || '') : (l.isin || '');
-  const deplie = _histoOuverts.has(l.id);
-  const cliquable = l.regime === 'auto' && l.isin;
-  let coursCell = '—';
-  if (l.regime === 'manuel') coursCell = `${formatCurrency(v.cours || 0)}<div class="text-[9px] text-gray-600">VL du ${l.vlDate ? new Date(l.vlDate).toLocaleDateString('fr-FR') : '—'}</div>`;
-  else if (l.regime === 'annuel') coursCell = `—<div class="text-[9px] text-gray-600">saisie annuelle</div>`;
-  else if (v.ok) coursCell = `${formatCurrency(v.cours)}<div class="text-[9px] ${v.varPct >= 0 ? 'text-accent-green/80' : 'text-red-400/80'}">${fmtPct(v.varPct, 2)} auj.</div>`;
-  else coursCell = `<span class="text-amber-400 text-[10px]">cours indisponible</span>`;
+  return {
+    v,
+    pvCls: v.pv == null ? 'text-gray-500' : (v.pv >= 0 ? 'text-accent-green' : 'text-red-400'),
+    pvPct: (v.pv != null && v.investi > 0) ? (v.pv / v.investi * 100) : null,
+    sousTitre: (l.regime === 'crypto' ? (l.coinId || '') : (l.isin || '')) + (l.enveloppe ? ((l.isin || l.coinId) ? ' · ' : '') + l.enveloppe : ''),
+    cliquable: l.regime === 'auto' && l.isin,
+    deplie: _histoOuverts.has(l.id),
+    aCompleter: !v.ok && v.manque !== 'cours',
+  };
+}
+
+function coursHtml(l, v) {
+  if (l.regime === 'manuel') return v.cours ? `${formatCurrency(v.cours)} <span class="text-[9px] text-gray-600">VL du ${l.vlDate ? new Date(l.vlDate).toLocaleDateString('fr-FR') : '—'}</span>` : '<span class="text-gray-600">VL à saisir</span>';
+  if (l.regime === 'annuel') return '<span class="text-gray-600">saisie annuelle</span>';
+  if (v.cours != null) return `${formatCurrency(v.cours)} ${pastilleVar(v.varPct)}`;
+  return `<span class="text-amber-400">cours indisponible</span>`;
+}
+
+function ligneHtml(l, cache) {
+  const { v, pvCls, pvPct, sousTitre, cliquable, deplie } = infosLigne(l, cache);
+  const incomplet = !v.ok;
   return `
     <tr class="border-b border-dark-400/20 hover:bg-dark-600/30 transition ${cliquable ? 'cursor-pointer' : ''}" data-ligne="${l.id}" ${cliquable ? `data-histo="${l.isin}"` : ''}>
       <td class="py-2.5 pl-4 pr-2 text-left">
@@ -211,18 +239,20 @@ function ligneHtml(l, cache) {
           ${cliquable ? `<span class="text-[9px] text-accent-blue transition-transform ${deplie ? 'rotate-90' : ''}" style="display:inline-block">▶</span>` : '<span class="w-2"></span>'}
           <div>
             <div class="flex items-center gap-2"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
-            <div class="text-[10px] text-gray-600">${sousTitre}${l.enveloppe ? ' · ' + l.enveloppe : ''}</div>
+            <div class="text-[10px] text-gray-600">${sousTitre}</div>
           </div>
         </div>
       </td>
-      <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${l.regime === 'annuel' ? '—' : fmtQte(l.quantite)}</td>
+      <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${l.regime === 'annuel' ? '—' : (Number(l.quantite) > 0 ? fmtQte(l.quantite) : '—')}</td>
       <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${formatCurrency(v.investi)}</td>
-      <td class="py-2.5 px-2 text-right text-xs text-gray-300 tabular-nums">${coursCell}</td>
-      <td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${v.valeur != null ? formatCurrency(v.valeur) : '—'}</td>
-      <td class="py-2.5 px-2 text-right tabular-nums">
-        <div class="text-xs font-bold ${pvCls}">${v.pv != null ? fmtSigne(v.pv) : '—'}</div>
+      <td class="py-2.5 px-2 text-right text-xs text-gray-300 tabular-nums whitespace-nowrap">${coursHtml(l, v)}</td>
+      ${incomplet
+        ? `<td colspan="2" class="py-2.5 px-2 text-right"><button data-edit="${l.id}" class="text-[11px] font-semibold text-amber-400 hover:opacity-70 transition">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button></td>`
+        : `<td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</td>
+      <td class="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
+        <div class="text-xs font-bold ${pvCls}">${flechePv(v.pv)}${fmtSigne(v.pv)}</div>
         ${pvPct != null ? `<div class="text-[10px] ${pvCls} opacity-75">${fmtPct(pvPct)}</div>` : ''}
-      </td>
+      </td>`}
       <td class="py-2.5 pl-1 pr-3 text-right w-8">
         <button data-edit="${l.id}" class="text-gray-600 hover:text-gray-300 transition p-1" title="Modifier">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -230,6 +260,30 @@ function ligneHtml(l, cache) {
       </td>
     </tr>
     ${deplie ? `<tr data-panneau="${l.id}"><td colspan="7" class="px-6 py-4" style="background:rgba(240,238,233,.5)"><div data-histo-corps="${l.isin}" class="text-xs text-gray-500">Chargement de l'historique…</div></td></tr>` : ''}`;
+}
+
+// Carte mobile : lecture en deux lignes, sans tableau
+function carteHtml(l, cache) {
+  const { v, pvCls, pvPct, sousTitre, cliquable, deplie } = infosLigne(l, cache);
+  const droite = v.ok
+    ? `<div class="text-[15px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</div>
+       <div class="text-[11px] font-bold ${pvCls} tabular-nums">${flechePv(v.pv)}${fmtSigne(v.pv)}${pvPct != null ? ` <span class="font-semibold opacity-75">· ${fmtPct(pvPct)}</span>` : ''}</div>`
+    : `<button data-edit="${l.id}" class="text-[11px] font-semibold ${v.manque === 'cours' ? 'text-amber-400' : 'text-amber-400'}">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button>`;
+  return `
+    <div class="px-4 py-3 ${cliquable ? 'cursor-pointer active:bg-dark-600/30' : ''}" data-ligne="${l.id}" ${cliquable ? `data-histo="${l.isin}"` : ''}>
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
+          <div class="text-[10px] text-gray-600 truncate">${sousTitre}</div>
+        </div>
+        <div class="text-right flex-shrink-0">${droite}</div>
+      </div>
+      <div class="flex items-center justify-between mt-1.5 text-[11px] text-gray-500 tabular-nums">
+        <span class="whitespace-nowrap">${coursHtml(l, v)}</span>
+        <span>${l.regime === 'annuel' ? '' : (Number(l.quantite) > 0 ? `${fmtQte(l.quantite)} × · ` : '')}investi ${formatCurrency(v.investi)}</span>
+      </div>
+    </div>
+    ${deplie ? `<div class="px-4 py-3" style="background:rgba(240,238,233,.5)"><div data-histo-corps="${l.isin}" class="text-xs text-gray-500">Chargement de l'historique…</div></div>` : ''}`;
 }
 
 function contenuHtml(store) {
@@ -249,18 +303,20 @@ function contenuHtml(store) {
       </div>`;
   }
 
-  // Recap
-  let totV = 0, totI = 0, totJour = 0, aJour = true, sansCours = 0, tsMin = null;
+  // Recap — uniquement sur les lignes completes ; les autres sont « à completer »
+  let totV = 0, totI = 0, totJour = 0, aCompleter = 0, sansCours = 0, tsMin = null;
   for (const l of lignes) {
     const v = valoriser(l, cache);
-    totI += v.investi;
-    if (v.valeur != null) totV += v.valeur; else { sansCours++; aJour = false; }
-    if (v.varJour != null) totJour += v.varJour;
+    if (v.ok) {
+      totV += v.valeur;
+      totI += v.investi;
+      if (v.varJour != null) totJour += v.varJour;
+    } else if (v.manque === 'cours') sansCours++;
+    else aCompleter++;
     if (v.ts) tsMin = tsMin == null ? v.ts : Math.min(tsMin, v.ts);
   }
-  const investiValorise = lignes.reduce((s, l) => { const v = valoriser(l, cache); return v.valeur != null ? s + v.investi : s; }, 0);
-  const pvAffiche = totV - investiValorise;
-  const pvPct = investiValorise > 0 ? pvAffiche / investiValorise * 100 : null;
+  const pvAffiche = totV - totI;
+  const pvPct = totI > 0 ? pvAffiche / totI * 100 : null;
 
   // Sections par plateforme
   const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(lignes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
@@ -271,12 +327,19 @@ function contenuHtml(store) {
       <tr><td colspan="7" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${pf}</td></tr>
       ${ls.map(l => ligneHtml(l, cache)).join('')}`;
   }).join('');
+  const cartes = ordre.map(pf => {
+    const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
+    if (!ls.length) return '';
+    return `
+      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${pf}</div>
+      <div class="divide-y divide-dark-400/15">${ls.map(l => carteHtml(l, cache)).join('')}</div>`;
+  }).join('');
 
   return `
     <div class="card-dark rounded-2xl border border-dark-400/30 overflow-hidden">
       <div class="px-5 py-3.5 border-b border-dark-400/30 flex items-center justify-between flex-wrap gap-2">
         <div class="flex items-center gap-3">
-          <span id="pl-fraicheur" class="text-[11px] text-gray-500">${_refreshEnCours ? '⟳ mise à jour…' : (tsMin ? `<span class="text-accent-green">●</span> cours ${ilYA(tsMin)}` : 'cours non chargés')}${sansCours ? ` · <span class="text-amber-400">${sansCours} sans cours</span>` : ''}</span>
+          <span id="pl-fraicheur" class="text-[11px] text-gray-500">${_refreshEnCours ? '⟳ mise à jour…' : (tsMin ? `<span class="text-accent-green">●</span> cours ${ilYA(tsMin)}` : 'cours non chargés')}${sansCours ? ` · <span class="text-amber-400">${sansCours} sans cours</span>` : ''}${aCompleter ? ` · <span class="text-amber-400">✎ ${aCompleter} ligne${aCompleter > 1 ? 's' : ''} à compléter</span>` : ''}</span>
         </div>
         <div class="flex items-center gap-4">
           <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70" style="color:#B9A05C">↻ Actualiser</button>
@@ -288,9 +351,10 @@ function contenuHtml(store) {
         <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div><div class="text-lg font-bold text-gray-100 tabular-nums">${formatCurrency(totV)}</div></div>
         <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi</div><div class="text-lg font-bold text-gray-300 tabular-nums">${formatCurrency(totI)}</div></div>
         <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Plus-value latente</div><div class="text-lg font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(pvAffiche)}${pvPct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pvPct)})</span>` : ''}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(totJour)}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div></div>
       </div>
-      <div class="overflow-x-auto">
+      <div class="sm:hidden">${cartes}</div>
+      <div class="overflow-x-auto hidden sm:block">
         <table class="w-full" style="min-width:680px">
           <thead><tr class="border-b border-dark-400/40">
             <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2">Ligne</th>
@@ -308,7 +372,7 @@ function contenuHtml(store) {
     <div class="mt-4 px-4 py-3 rounded-xl border border-dark-400/30 text-[11.5px] text-gray-500 leading-relaxed" style="background:rgba(240,238,233,.65)">
       <span class="font-semibold text-gray-300">Tes valorisations saisies restent la référence d'Horizon.</span>
       Cette page est informative : rien n'est modifié automatiquement dans tes placements, ta projection ou ta répartition.
-      Clique sur une ligne <span class="text-accent-blue">▶</span> pour voir sa performance annuelle des années passées.
+      Touche une ligne à cours automatique pour dérouler sa performance annuelle des années passées.
     </div>`;
 }
 
@@ -616,7 +680,7 @@ function cablerZone(store) {
     const l = (store.get('perfLive')?.lignes || []).find(x => x.id === b.dataset.edit);
     if (l) ouvrirModalLigne(store, l);
   }));
-  zone.querySelectorAll('tr[data-histo]').forEach(tr => tr.addEventListener('click', () => {
+  zone.querySelectorAll('[data-histo]').forEach(tr => tr.addEventListener('click', () => {
     const id = tr.dataset.ligne;
     if (_histoOuverts.has(id)) _histoOuverts.delete(id); else _histoOuverts.add(id);
     rerendre(store);
