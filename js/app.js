@@ -1,27 +1,26 @@
-import { Store } from './store.js?v=20261207b';
+import { Store } from './store.js?v=20261207c';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261207b';
-import * as Projection from './components/projection.js?v=20261207b';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261207b';
-import * as PortefeuilleLive from './components/portefeuille-live.js?v=20261207b';
-import * as PerformanceLive from './components/performance-live.js?v=20261207b';
-import * as Contrats from './components/contrats.js?v=20261207b';
-import * as Liberte from './components/liberte.js?v=20261207b';
-import * as Conseiller from './components/conseiller.js?v=20261207b';
-import * as Compte from './components/compte.js?v=20261207b';
-import * as Repartition from './components/repartition.js?v=20261207b';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261207b';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261207b';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261207b';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261207b';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261207b';
-import * as Hypotheses from './components/hypotheses.js?v=20261207b';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261207b';
-import * as F1 from './components/f1.js?v=20261207b';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261207b';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261207b';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261207c';
+import * as Projection from './components/projection.js?v=20261207c';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261207c';
+import * as Patrimoine from './components/patrimoine.js?v=20261207c';
+import * as PerformanceLive from './components/performance-live.js?v=20261207c';
+import * as Contrats from './components/contrats.js?v=20261207c';
+import * as Liberte from './components/liberte.js?v=20261207c';
+import * as Conseiller from './components/conseiller.js?v=20261207c';
+import * as Compte from './components/compte.js?v=20261207c';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261207c';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261207c';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261207c';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261207c';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261207c';
+import * as Hypotheses from './components/hypotheses.js?v=20261207c';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261207c';
+import * as F1 from './components/f1.js?v=20261207c';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261207c';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261207c';
 
 // Auto-configure Google Drive Client ID
 setClientId('594473713679-k6olf2a2ig455b7b6ilpjgq9anoircao.apps.googleusercontent.com');
@@ -33,10 +32,9 @@ const routes = {
   'revenus-depenses': RevenusDepenses,
   'suivi-depenses': SuiviDepenses,
   contrats: Contrats,
-  'portefeuille-live': PortefeuilleLive,
+  patrimoine: Patrimoine,
   'performance-live': PerformanceLive,
   projection: Projection,
-  repartition: Repartition,
   compte: Compte,
   'simulateur-fire': SimulateurFire,
   'simulateur-credit': SimulateurCredit,
@@ -60,9 +58,8 @@ const navItems = [
   { id: 'contrats', label: 'Contrats & garanties', icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
   { id: '_title_investissement', sectionTitle: 'Investissement' },
   { id: 'projection', label: 'Projection', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
-  { id: 'portefeuille-live', label: 'Portefeuille', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
+  { id: 'patrimoine', label: 'Patrimoine', icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z' },
   { id: 'performance-live', label: 'Performance live', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
-  { id: 'repartition', label: 'Répartition', icon: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z' },
   { id: '_title_demain', sectionTitle: 'Demain' },
   { id: 'hypotheses', label: 'Transmission', icon: 'M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7' },
   { id: 'liberte', label: 'Liberté financière', icon: 'M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z' },
@@ -220,6 +217,7 @@ function renderPage() {
   // Redirect legacy routes
   if (hash === 'actifs' || hash === 'passifs' || hash === 'heritage') { hash = 'projection'; window.location.hash = 'projection'; return; }
   if (hash === 'dashboard') { hash = 'revenus-depenses'; window.location.hash = 'revenus-depenses'; return; }
+  if (hash === 'portefeuille-live' || hash === 'repartition') { hash = 'patrimoine'; window.location.hash = 'patrimoine'; return; }
   if (hash === 'enfants' || hash === 'fiscalite' || hash === 'objectifs' || hash === 'strategie') { hash = 'projection'; window.location.hash = 'projection'; return; }
   if (hash === 'projection-enfants') { hash = 'projection'; window.location.hash = 'projection'; store.set('_projTab', 'child-0'); return; }
   const component = routes[hash] || routes['suivi-depenses'];

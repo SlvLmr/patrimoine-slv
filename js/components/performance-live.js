@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261207c';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
 const CACHE_COURS = 'patrimoine-slv-cours';
@@ -434,31 +434,55 @@ function normEnveloppe(p) {
   return 'Autre';
 }
 function devinePlateforme(env) { return env === 'AV' ? 'Linxea' : env === 'PEE' ? 'Amundi' : 'Trade Republic'; }
+function devineCoin(nom) {
+  const n = (nom || '').toLowerCase();
+  if (/bitcoin|btc/.test(n)) return 'bitcoin';
+  if (/ethereum|\beth\b/.test(n)) return 'ethereum';
+  if (/solana|\bsol\b/.test(n)) return 'solana';
+  if (/xrp|ripple/.test(n)) return 'ripple';
+  return 'bitcoin';
+}
+
+// Quel regime pour un placement importe ? auto (ISIN), crypto, annuel (AV sans
+// cours) ou manuel (PEE, lignes sans ISIN) — tout est importable, rien de grise.
+function regimeImport(c) {
+  const env = normEnveloppe(c.p);
+  if (env === 'Crypto') return { regime: 'crypto', detail: 'cours auto CoinGecko' };
+  if (c.valide) return { regime: 'auto', detail: c.isin };
+  if (env === 'AV') return { regime: 'annuel', detail: 'sans ISIN → revalo annuelle' };
+  return { regime: 'manuel', detail: 'sans ISIN → VL manuelle (ISIN ajoutable dans la fiche)' };
+}
 
 function ouvrirModalImport(store) {
   const placements = store.get('actifs.placements') || [];
   const lignes = store.get('perfLive')?.lignes || [];
   const dejaIsin = new Set(lignes.map(x => (x.isin || '').toUpperCase()).filter(Boolean));
+  const dejaNom = new Set(lignes.map(x => (x.nom || '').trim().toLowerCase()).filter(Boolean));
   const candidats = placements.map(p => {
     const isin = String(p.isin || p.ticker || '').trim().toUpperCase();
     const valide = ISIN_RX.test(isin);
-    return { p, isin, valide, deja: valide && dejaIsin.has(isin), investi: Number(p.apport) || Number(p.valeur) || 0 };
+    const c = { p, isin, valide, investi: Number(p.apport) || Number(p.valeur) || 0 };
+    const r = regimeImport(c);
+    c.regime = r.regime; c.detail = r.detail;
+    c.deja = (valide && dejaIsin.has(isin)) || dejaNom.has((p.nom || '').trim().toLowerCase());
+    return c;
   });
   if (!candidats.length) { showToast('Aucun placement trouvé dans Projection.', 'info', 4000); return; }
 
+  const BADGE_REG = { auto: 'AUTO', crypto: 'CRYPTO', annuel: 'REVALO', manuel: 'VL MANUELLE' };
   const rows = candidats.map((c, i) => `
-    <label class="flex items-center gap-3 px-3 py-2 rounded-lg ${c.valide && !c.deja ? 'hover:bg-dark-600/40 cursor-pointer' : 'opacity-50'} transition">
-      <input type="checkbox" data-imp="${i}" ${c.valide && !c.deja ? 'checked' : 'disabled'} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">
+    <label class="flex items-center gap-3 px-3 py-2 rounded-lg ${c.deja ? 'opacity-50' : 'hover:bg-dark-600/40 cursor-pointer'} transition">
+      <input type="checkbox" data-imp="${i}" ${c.deja ? 'disabled' : (c.regime === 'auto' || c.regime === 'crypto') ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">
       <div class="flex-1 min-w-0">
-        <div class="text-xs font-semibold text-gray-200 truncate">${c.p.nom || 'Placement'}</div>
-        <div class="text-[10px] text-gray-600">${c.valide ? c.isin : 'sans ISIN — à créer manuellement'} · ${normEnveloppe(c.p)}${Number(c.p.dcaMensuel) > 0 ? ` · DCA ${formatCurrency(Number(c.p.dcaMensuel))}/mois à dater` : ''}</div>
+        <div class="text-xs font-semibold text-gray-200 truncate">${c.p.nom || 'Placement'} <span class="text-[8px] font-bold tracking-wider px-1.5 py-0.5 rounded-full ${c.regime === 'auto' || c.regime === 'crypto' ? 'bg-accent-green/10 text-accent-green' : c.regime === 'annuel' ? 'bg-blue-500/10 text-accent-blue' : 'bg-amber-500/10 text-amber-400'}">${BADGE_REG[c.regime]}</span></div>
+        <div class="text-[10px] text-gray-600">${c.detail} · ${normEnveloppe(c.p)}${Number(c.p.dcaMensuel) > 0 ? ` · DCA ${formatCurrency(Number(c.p.dcaMensuel))}/mois à dater` : ''}</div>
       </div>
       <div class="text-xs text-gray-400 tabular-nums">${formatCurrency(c.investi)}</div>
       ${c.deja ? '<span class="text-[9px] text-accent-green font-semibold uppercase">déjà suivi</span>' : ''}
     </label>`).join('');
 
   openModal('Importer depuis Projection', `
-    <p class="text-xs text-gray-500 mb-3">Les placements avec un ISIN valide sont pré-cochés. L'investi est repris de tes apports saisis — il te restera à renseigner les <span class="text-gray-300 font-medium">quantités</span> (et à dater tes versements pour l'historique).</p>
+    <p class="text-xs text-gray-500 mb-3">Tout est importable : chaque ligne arrive dans le bon régime (cours auto par ISIN, crypto via CoinGecko, revalo annuelle ou VL manuelle). Il te restera à renseigner les <span class="text-gray-300 font-medium">quantités</span> — et à dater tes versements pour l'historique.</p>
     <div class="space-y-0.5 -mx-1">${rows}</div>
   `, () => {
     const body = document.getElementById('modal-body');
@@ -471,9 +495,12 @@ function ouvrirModalImport(store) {
       nouvelles.push({
         id: 'pl' + Date.now() + Math.random().toString(36).slice(2, 6),
         nom: c.p.nom || 'Placement', plateforme: devinePlateforme(env), enveloppe: env,
-        regime: 'auto', isin: c.isin, coinId: '',
+        regime: c.regime,
+        isin: c.regime === 'auto' ? c.isin : '',
+        coinId: c.regime === 'crypto' ? devineCoin(c.p.nom) : '',
         quantite: 0, investi: c.investi, apports: [], dca: null,
-        vl: 0, vlDate: '', valeurActuelle: 0,
+        vl: 0, vlDate: '',
+        valeurActuelle: c.regime === 'annuel' ? (Number(c.p.valeur) || c.investi) : 0,
       });
     }
     store.set('perfLive', { ...perf, lignes: nouvelles });
