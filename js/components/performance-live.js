@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208z';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -530,23 +530,42 @@ function afficherPerf(store) {
       if (!area || !xs || !marques.length) return;
       const c = chart.ctx;
       c.save();
+      // Les traits d'abord
+      c.strokeStyle = 'rgba(148,122,54,.45)';
+      c.lineWidth = 1;
+      c.setLineDash([2, 4]);
       for (const m of marques) {
         const px = xs.getPixelForValue(m.pos);
         if (px < area.left - 1 || px > area.right + 1) continue;
-        c.strokeStyle = 'rgba(148,122,54,.45)';
-        c.lineWidth = 1;
-        c.setLineDash([2, 4]);
         c.beginPath();
         c.moveTo(px, area.top);
         c.lineTo(px, area.bottom);
         c.stroke();
-        c.setLineDash([]);
+      }
+      // Puis les montants : horizontaux, centres sur le trait, en quinconce
+      // sur deux rangees pour ne pas se chevaucher ; si ca ne rentre toujours
+      // pas (mobile tres serre), on n'ecrit rien — l'infobulle a le montant.
+      c.setLineDash([]);
+      c.font = '600 9px Inter';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const rangs = [-Infinity, -Infinity]; // bord droit occupe par rangee
+      for (const m of marques) {
+        const px = xs.getPixelForValue(m.pos);
+        if (px < area.left - 1 || px > area.right + 1) continue;
+        const txt = '+' + Math.round(m.montant).toLocaleString('fr-FR') + ' €';
+        const w = c.measureText(txt).width + 8;
+        const g = px - w / 2, d = px + w / 2;
+        let r = rangs[0] < g ? 0 : rangs[1] < g ? 1 : -1;
+        if (r < 0) continue;
+        rangs[r] = d + 4;
+        const cy = area.top + 8 + r * 13;
+        c.fillStyle = 'rgba(252,251,249,.92)';
+        c.beginPath();
+        c.roundRect(g, cy - 6.5, w, 13, 6.5);
+        c.fill();
         c.fillStyle = '#947A36';
-        c.font = '600 8px Inter';
-        c.setTransform(1, 0, 0, 1, px - 3, area.top + 3);
-        c.rotate(Math.PI / 2);
-        c.fillText('+' + Math.round(m.montant).toLocaleString('fr-FR') + ' €', 0, 0);
-        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.fillText(txt, px, cy + 0.5);
       }
       c.restore();
     },
