@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208f';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208g';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -54,6 +54,9 @@ function occurrencesDca(dca, jusquA = new Date()) {
   if (!dca || !(Number(dca.montant) > 0) || !/^\d{4}-\d{2}$/.test(dca.depuis || '')) return 0;
   const jour = Math.min(Math.max(Number(dca.jour) || 2, 1), 28);
   const [y, m] = dca.depuis.split('-').map(Number);
+  // Garde-fou : une annee absurde (saisie « 0002 »…) ne doit jamais generer
+  // 1200 mensualites fantomes
+  if (y < 2000 || y > new Date().getFullYear() + 1) return 0;
   let d = new Date(y, m - 1, jour);
   let n = 0;
   while (d <= jusquA && n < 1200) { n++; d = new Date(d.getFullYear(), d.getMonth() + 1, jour); }
@@ -617,6 +620,8 @@ function lireVersements(body) {
     };
     if (!(dca.montant > 0)) return { erreur: 'Indique le montant du DCA mensuel (ou décoche-le).' };
     if (!/^\d{4}-\d{2}$/.test(dca.depuis)) return { erreur: 'Indique depuis quand ton DCA tourne (mois « Depuis »).' };
+    const anneeDca = Number(dca.depuis.slice(0, 4));
+    if (anneeDca < 2000 || anneeDca > new Date().getFullYear() + 1) return { erreur: `Le mois « Depuis » du DCA est invalide (année ${dca.depuis.slice(0, 4)}) — choisis un mois réel.` };
   }
   return { apports, dca };
 }
@@ -630,7 +635,12 @@ function cablerVersements(body, l) {
     const { apports, dca, erreur } = lireVersements(body);
     const champInvesti = body.querySelector('#field-investi');
     const note = body.querySelector('#pl-investi-note');
-    const aDesVersements = !erreur && (apports.length > 0 || (dca && dca.montant > 0));
+    if (erreur) {
+      if (champInvesti) { champInvesti.disabled = false; champInvesti.classList.remove('opacity-60'); }
+      if (note) { note.textContent = `⚠ ${erreur}`; note.classList.remove('hidden'); }
+      return;
+    }
+    const aDesVersements = (apports.length > 0 || (dca && dca.montant > 0));
     if (aDesVersements) {
       const simul = { apports, dca };
       const total = investiCalcule(simul);
@@ -832,7 +842,7 @@ function ouvrirModalLigne(store, ligne) {
         <div id="pl-dca-champs" class="grid grid-cols-3 gap-2 mt-2 ${l.dca && Number(l.dca.montant) > 0 ? '' : 'hidden'}">
           <div><label class="block text-[10px] text-gray-500 mb-1">Montant (€)</label><input type="text" inputmode="decimal" id="pl-dca-montant" value="${l.dca?.montant ?? ''}" placeholder="346,35" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
           <div><label class="block text-[10px] text-gray-500 mb-1">Jour du mois</label><input type="number" min="1" max="28" id="pl-dca-jour" value="${l.dca?.jour ?? 2}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
-          <div><label class="block text-[10px] text-gray-500 mb-1">Depuis</label><input type="month" id="pl-dca-depuis" value="${l.dca?.depuis ?? ''}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
+          <div><label class="block text-[10px] text-gray-500 mb-1">Depuis</label><input type="month" id="pl-dca-depuis" value="${l.dca?.depuis ?? ''}" min="2015-01" max="${new Date().toISOString().slice(0, 7)}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
         </div>
       </div>
       <p id="pl-investi-note" class="text-[10px] mt-2 hidden" style="color:#947A36"></p>
