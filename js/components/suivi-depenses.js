@@ -1,4 +1,4 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208c';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208d';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -1779,7 +1779,7 @@ export function mount(store, navigate) {
         <label class="block text-sm font-medium text-gray-300 mb-1.5">Vers</label>
         <select name="dst" id="field-dst" class="${selectClasses}">${buildOptions()}</select>
       </div>
-      <p class="text-[11px] text-gray-500">Entre deux banques : deux opérations "Virement" sont créées (débit / crédit). Entre pockets d'une même banque : seuls les pockets sont ajustés, le solde de la banque ne bouge pas.</p>
+      <p class="text-[11px] text-gray-500">Le transfert crée deux lignes dans le mois (débit / crédit). Entre pockets d'une même banque, les deux lignes s'annulent : le solde de la banque ne bouge pas, seuls les pockets sont ajustés.</p>
     `;
     openModal('Transférer de l\'argent', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
@@ -1795,16 +1795,22 @@ export function mount(store, navigate) {
       // Ajustements de pockets (montant positif = débit, négatif = crédit)
       if (src.pocket) deductFromPocket(store, bankNames, src.bank, src.pocket, montant);
       if (dst.pocket) deductFromPocket(store, bankNames, dst.bank, dst.pocket, -montant);
-      // Banques différentes : matérialiser le mouvement par deux opérations
-      if (src.bank !== dst.bank) {
-        const mkId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const items = store.get('suiviDepenses') || [];
-        items.unshift({ id: mkId(), date: data.date, description: data.description || `Transfert vers ${dst.bank}`, categorie: 'Virement', montant, compte: src.bank });
-        store.set('suiviDepenses', items);
-        const revenus = store.get('suiviRevenus') || [];
-        revenus.unshift({ id: mkId(), type: 'revenu', date: data.date, description: data.description || `Transfert depuis ${src.bank}`, categorie: 'Virement', montant, compte: dst.bank });
-        store.set('suiviRevenus', revenus);
-      }
+      // Le transfert apparait TOUJOURS dans les lignes du mois : une paire
+      // debit/credit. Entre pockets d'une meme banque, les deux lignes
+      // s'annulent — le solde de la banque ne bouge pas d'un centime.
+      const mkId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const pkLabel = (bank, pid) => {
+        if (!pid) return bank;
+        const pk = getBankPockets(store, bankNames, bank).find(p => p.id === pid);
+        return pk ? pk.label.replace(/^Pocket\s+/i, '') : bank;
+      };
+      const desc = data.description || `Transfert ${pkLabel(src.bank, src.pocket)} → ${pkLabel(dst.bank, dst.pocket)}`;
+      const items = store.get('suiviDepenses') || [];
+      items.unshift({ id: mkId(), date: data.date, description: desc, categorie: 'Virement', montant, compte: src.bank });
+      store.set('suiviDepenses', items);
+      const revenus = store.get('suiviRevenus') || [];
+      revenus.unshift({ id: mkId(), type: 'revenu', date: data.date, description: desc, categorie: 'Virement', montant, compte: dst.bank });
+      store.set('suiviRevenus', revenus);
       showToast('Transfert effectué ✓', 'success', 2500);
       navigate('suivi-depenses');
     });
