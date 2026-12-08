@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208l';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208m';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -643,11 +643,36 @@ function ligneApportHtml(a = {}) {
     </div>`;
 }
 
+// Parse un texte colle : une ligne par versement, « JJ/MM/AAAA montant » ou
+// « AAAA-MM-JJ montant » (virgule ou point, espaces toleres dans le montant).
+function parseColle(texte) {
+  const resultat = [];
+  for (const brut of String(texte || '').split('\n')) {
+    const ligne = brut.trim();
+    if (!ligne) continue;
+    let date = null;
+    let m = ligne.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if (m) date = `${m[3]}-${m[2]}-${m[1]}`;
+    else { m = ligne.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) date = m[0]; }
+    if (!date) continue;
+    const apresDate = ligne.slice(ligne.indexOf(m[0]) + m[0].length);
+    const mnt = apresDate.match(/-?\d[\d\s  ]*(?:[.,]\d{1,2})?/);
+    if (!mnt) continue;
+    const montant = Math.round(parseFloat(mnt[0].replace(/[\s  ]/g, '').replace(',', '.')) * 100) / 100;
+    if (montant > 0) resultat.push({ date, montant });
+  }
+  return resultat;
+}
+
 function lireVersements(body) {
-  const apports = [...body.querySelectorAll('[data-apport]')].map(r => ({
+  const lignes = [...body.querySelectorAll('[data-apport]')].map(r => ({
     date: r.querySelector('[data-ap-date]').value,
     montant: nombre(r.querySelector('[data-ap-montant]').value),
-  })).filter(a => a.date && a.montant > 0).sort((x, y) => x.date.localeCompare(y.date));
+  }));
+  // Le texte encore present dans la zone de collage compte AUSSI : oublier
+  // « ✓ Ajouter ces versements » ne fait plus perdre la saisie.
+  const colle = parseColle(body.querySelector('#pl-coller-texte')?.value);
+  const apports = [...lignes, ...colle].filter(a => a.date && a.montant > 0).sort((x, y) => x.date.localeCompare(y.date));
   return { apports };
 }
 
@@ -694,34 +719,23 @@ function cablerVersements(body, l) {
     body.querySelector('#pl-coller-texte')?.focus();
   });
   body.querySelector('#pl-coller-ok')?.addEventListener('click', () => {
-    const texte = body.querySelector('#pl-coller-texte')?.value || '';
-    let ajoutes = 0;
-    for (const brut of texte.split('\n')) {
-      const ligne = brut.trim();
-      if (!ligne) continue;
-      let date = null;
-      let m = ligne.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-      if (m) date = `${m[3]}-${m[2]}-${m[1]}`;
-      else { m = ligne.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) date = m[0]; }
-      if (!date) continue;
-      const apresDate = ligne.slice(ligne.indexOf(m[0]) + m[0].length);
-      const mnt = apresDate.match(/-?\d[\d\s]*(?:[.,]\d{1,2})?/);
-      if (!mnt) continue;
-      const montant = Math.round(parseFloat(mnt[0].replace(/\s/g, '').replace(',', '.')) * 100) / 100;
-      if (!(montant > 0)) continue;
-      zone.insertAdjacentHTML('beforeend', ligneApportHtml({ date, montant }));
+    const verses = parseColle(body.querySelector('#pl-coller-texte')?.value);
+    for (const v of verses) {
+      zone.insertAdjacentHTML('beforeend', ligneApportHtml(v));
       cablerLigne(zone.lastElementChild);
-      ajoutes++;
     }
-    if (ajoutes) {
+    if (verses.length) {
       body.querySelector('#pl-coller-texte').value = '';
       body.querySelector('#pl-coller-zone').classList.add('hidden');
-      showToast(`${ajoutes} versement${ajoutes > 1 ? 's' : ''} ajouté${ajoutes > 1 ? 's' : ''} ✓ — vérifie la liste puis Confirmer`, 'success', 4000);
+      showToast(`${verses.length} versement${verses.length > 1 ? 's' : ''} ajouté${verses.length > 1 ? 's' : ''} ✓ — vérifie la liste puis Confirmer`, 'success', 4000);
     } else {
       showToast('Aucune ligne reconnue — format attendu : 02/12/2026 346,35 (une ligne par versement)', 'warning', 6000);
     }
     recalc();
   });
+  // La note et l'investi se mettent a jour PENDANT le collage, meme sans
+  // toucher « ✓ Ajouter ces versements » : le texte colle compte deja.
+  body.querySelector('#pl-coller-texte')?.addEventListener('input', recalc);
 
   recalc();
 }
