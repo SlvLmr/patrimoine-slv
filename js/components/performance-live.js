@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208n';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208o';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -377,16 +377,25 @@ function afficherPerf(store) {
     data: {
       labels,
       datasets: [
-        { label: _perfSel === 'tous' ? 'Valeur (investi + gains)' : `${serie.nom} — valeur`, data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', backgroundColor: 'rgba(47,107,79,.12)', borderWidth: 2, fill: true, tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
-        { label: 'Investi', data: idxs.map(i => Math.round(serie.i[i] * 100) / 100), borderColor: '#7C828C', borderDash: [5, 4], borderWidth: 1.5, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
+        // La zone entre les deux courbes EST le gain : verte au-dessus de
+        // l'investi, rouge en dessous — c'est elle qui rend la perf lisible.
+        { label: _perfSel === 'tous' ? 'Valeur (investi + gains)' : `${serie.nom} — valeur`, data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', borderWidth: 2.5, fill: { target: 1, above: 'rgba(47,107,79,.22)', below: 'rgba(143,58,68,.25)' }, tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
+        { label: 'Investi', data: idxs.map(i => Math.round(serie.i[i] * 100) / 100), borderColor: '#555E6B', borderDash: [6, 4], borderWidth: 2, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
       ],
     },
     options: {
       scales: {
         x: { grid: { display: false }, ticks: { color: '#9AA0AA', font: { size: 9 }, maxTicksLimit: 8, maxRotation: 0 } },
-        y: { grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => v >= 1000 ? Math.round(v / 1000) + ' k€' : v + ' €' } },
+        y: { min: 0, grace: '10%', grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => v >= 1000 ? (Math.round(v / 100) / 10).toLocaleString('fr-FR') + ' k€' : Math.round(v) + ' €' } },
       },
-      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, color: '#39414C', font: { size: 10, family: 'Inter' }, padding: 10 } } },
+      plugins: {
+        legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, color: '#39414C', font: { size: 10, family: 'Inter' }, padding: 10 } },
+        tooltip: { callbacks: { footer: (items) => {
+          if (items.length < 2) return '';
+          const ecart = items[0].parsed.y - items[1].parsed.y;
+          return `Gain : ${ecart >= 0 ? '+' : '−'}${Math.abs(ecart).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+        } } },
+      },
       interaction: { mode: 'index', intersect: false },
     },
   });
