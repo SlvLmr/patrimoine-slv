@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208s';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208t';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -333,6 +333,8 @@ function majRecap(store) {
   if (elPct) { vert(elPct, pv >= 0); elPct.textContent = pct != null ? fmtPct(pct, 2) : ''; }
   const cartePv = document.getElementById('pl-recap-pv-carte');
   if (cartePv) cartePv.style.background = pv >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)';
+  const sepPv = document.getElementById('pl-recap-pv-sep');
+  if (sepPv) sepPv.style.background = pv >= 0 ? 'rgba(47,107,79,.4)' : 'rgba(143,58,68,.4)';
   const elJ = document.getElementById('pl-recap-jour');
   if (elJ) { vert(elJ, jour >= 0); elJ.innerHTML = `${jour >= 0 ? '▲' : '▼'} ${fmtTuileSigne(jour)}`; }
   const carteJour = document.getElementById('pl-recap-jour-carte');
@@ -631,7 +633,7 @@ function contenuHtml(store) {
           <button data-add-ligne class="text-[11.5px] font-semibold text-accent-green hover:opacity-70 transition">+ Ajouter une ligne</button>
         </div>
       </div>
-      <div class="px-4 sm:px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div class="px-4 sm:px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_0.9fr] gap-2.5">
         <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
           <div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div>
           <div id="pl-recap-valeur" class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${fmtTuile(totV)}</div>
@@ -643,8 +645,11 @@ function contenuHtml(store) {
         </div>
         <div id="pl-recap-pv-carte" class="rounded-xl px-4 py-3" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 mb-0.5">Plus-value${gainsRealises > 0 ? '' : ' latente'}</div>
-          <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pvAffiche)}</div>
-          <div id="pl-recap-pv-pct" class="text-[11px] font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 tabular-nums">${pvPct != null ? fmtPct(pvPct, 2) : ''}</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:1.4rem;line-height:1.3">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pvAffiche)}</div>
+            <div id="pl-recap-pv-sep" class="w-px self-stretch" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.4)' : 'rgba(143,58,68,.4)'}"></div>
+            <div id="pl-recap-pv-pct" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:1.2rem;line-height:1.3">${pvPct != null ? fmtPct(pvPct, 2) : ''}</div>
+          </div>
         </div>
         <div id="pl-recap-jour-carte" class="rounded-xl px-4 py-3" style="background:${totJour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Aujourd'hui</div>

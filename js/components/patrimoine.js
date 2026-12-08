@@ -5,9 +5,9 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261208s';
+import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261208t';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261208s';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261208t';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
