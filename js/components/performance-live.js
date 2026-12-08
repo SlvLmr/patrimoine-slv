@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208m';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208n';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -292,8 +292,48 @@ let _perfEnCours = false;
 let _perfH = null;        // dernier historique reconstruit
 let _perfSel = 'tous';    // 'tous' ou l'id d'une ligne
 
+// Le recap du haut (Valeur / Investi / PV / Variation du jour) suit la
+// selection du bloc « Ma performance » : un produit choisi = ses chiffres.
+function majRecap(store) {
+  const elV = document.getElementById('pl-recap-valeur');
+  if (!elV) return;
+  const cache = lireCache(CACHE_COURS);
+  const lignes = store.get('perfLive')?.lignes || [];
+  let v = 0, i = 0, jour = 0, nom = null;
+  if (_perfSel !== 'tous') {
+    const l = lignes.find(x => x.id === _perfSel);
+    if (l) {
+      const r = valoriser(l, cache);
+      if (r.ok) { v = r.valeur; i = r.investi; jour = r.varJour || 0; nom = l.nom; }
+    }
+  }
+  if (nom == null) {
+    for (const l of lignes) {
+      const r = valoriser(l, cache);
+      if (r.ok) { v += r.valeur; i += r.investi; if (r.varJour != null) jour += r.varJour; }
+    }
+  }
+  const pv = v - i;
+  const pct = i > 0 ? pv / i * 100 : null;
+  const titre = document.getElementById('pl-recap-titre');
+  if (titre) titre.textContent = nom ? `Valeur — ${nom}` : 'Valeur totale';
+  elV.textContent = formatCurrency(v);
+  const elI = document.getElementById('pl-recap-investi');
+  if (elI) elI.textContent = formatCurrency(i);
+  const elPv = document.getElementById('pl-recap-pv');
+  if (elPv) {
+    elPv.className = `text-lg font-bold ${pv >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums`;
+    elPv.innerHTML = `${fmtSigne(pv)}${pct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pct)})</span>` : ''}`;
+  }
+  const elJ = document.getElementById('pl-recap-jour');
+  if (elJ) {
+    elJ.className = `text-base font-bold ${jour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums`;
+    elJ.innerHTML = `${jour >= 0 ? '▲ ' : '▼ '}${fmtSigne(jour)}`;
+  }
+}
+
 // Affiche pastilles + graphique pour la selection courante (Tous / un produit)
-function afficherPerf() {
+function afficherPerf(store) {
   const h = _perfH;
   if (!h) return;
   if (_perfSel !== 'tous' && !h.parLigne[_perfSel]) _perfSel = 'tous';
@@ -306,8 +346,9 @@ function afficherPerf() {
     selEl.innerHTML = items.map(([id, nom]) => `
       <button data-perf-sel="${id}" class="text-[10.5px] font-semibold px-3 py-1 rounded-full border transition whitespace-nowrap"
         style="${id === _perfSel ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F' : 'background:rgba(252,251,249,.92);color:#555E6B;border-color:rgba(173,170,161,.55)'}">${nom}</button>`).join('');
-    selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => { _perfSel = b.dataset.perfSel; afficherPerf(); }));
+    selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => { _perfSel = b.dataset.perfSel; afficherPerf(store); }));
   }
+  majRecap(store);
 
   // Pastilles : du jour, periodes, et globale (depuis le debut)
   const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365], ['Début', Infinity]];
@@ -379,7 +420,7 @@ async function majPerf(store) {
     if (note) note.classList.toggle('hidden', !h.note);
 
     _perfH = h;
-    afficherPerf();
+    afficherPerf(store);
   } finally {
     _perfEnCours = false;
   }
@@ -562,10 +603,10 @@ function contenuHtml(store) {
         </div>
       </div>
       <div class="px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div><div class="text-lg font-bold text-gray-100 tabular-nums">${formatCurrency(totV)}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi</div><div class="text-lg font-bold text-gray-300 tabular-nums">${formatCurrency(totI)}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Plus-value latente</div><div class="text-lg font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(pvAffiche)}${pvPct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pvPct)})</span>` : ''}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div></div>
+        <div><div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div><div id="pl-recap-valeur" class="text-lg font-bold text-gray-100 tabular-nums">${formatCurrency(totV)}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi</div><div id="pl-recap-investi" class="text-lg font-bold text-gray-300 tabular-nums">${formatCurrency(totI)}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Plus-value latente</div><div id="pl-recap-pv" class="text-lg font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(pvAffiche)}${pvPct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pvPct)})</span>` : ''}</div></div>
+        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div id="pl-recap-jour" class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div></div>
       </div>
       <div id="pl-perf" class="px-5 py-4 border-b border-dark-400/30 hidden">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-2.5">
