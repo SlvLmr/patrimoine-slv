@@ -1,4 +1,4 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208d';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208e';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -598,7 +598,13 @@ function getBankPockets(store, bankNames, bankName) {
       (allPockets[bank.id] || []).forEach(p => pockets.push({ id: p.id, label: p.label }));
     }
   }
-  return pockets;
+  // Solde actuel de chaque pocket, pour l'afficher dans les selecteurs
+  return pockets.map(p => ({ ...p, solde: soldePocket(store, bankNames, bankName, p.id) }));
+}
+
+// Libelle d'option de selecteur : « Pocket Enfants · 91,55 € »
+function optionPocket(p) {
+  return `${p.label}${p.solde != null ? ` · ${formatCurrencyCents(p.solde)}` : ''}`;
 }
 
 function deductFromPocket(store, bankNames, bankName, pocketId, amount) {
@@ -758,12 +764,15 @@ function wireSplitPockets(store, bankNames, prefill = []) {
   const single = body?.querySelector('#pocket-selector-wrap');
   if (!zone || !rowsEl || !toggle) return;
   const compteActuel = () => body.querySelector('input[name="compte"]:checked')?.value || bankNames.secondary;
-  const optionsHtml = (sel) => '<option value="aucun">— pocket —</option>' + getBankPockets(store, bankNames, compteActuel()).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${p.label}</option>`).join('');
+  const optionsHtml = (sel) => '<option value="aucun">— pocket —</option>' + getBankPockets(store, bankNames, compteActuel()).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${optionPocket(p)}</option>`).join('');
   const nombre = (v) => parseFloat(String(v ?? '').replace(',', '.')) || 0;
-  const majReste = () => {
+  const resteCourant = () => {
     const total = nombre(body.querySelector('[name="montant"]')?.value);
     const somme = [...rowsEl.querySelectorAll('[data-split-row] input')].reduce((s, i) => s + nombre(i.value), 0);
-    const reste = Math.round((total - somme) * 100) / 100;
+    return { total, somme, reste: Math.round((total - somme) * 100) / 100 };
+  };
+  const majReste = () => {
+    const { total, somme, reste } = resteCourant();
     const el = body.querySelector('#pocket-split-reste');
     if (el) el.innerHTML = `Réparti : <b class="text-gray-300">${formatCurrencyCents(somme)}</b> sur ${formatCurrencyCents(total)} — ${reste < 0 ? `<span class="text-red-400 font-semibold">dépassement de ${formatCurrencyCents(-reste)}</span>` : `reste ${formatCurrencyCents(reste)} hors pocket`}`;
   };
@@ -797,13 +806,18 @@ function wireSplitPockets(store, bankNames, prefill = []) {
     toggle.classList.remove('hidden');
     single?.classList.remove('hidden');
   });
-  body.querySelector('#pocket-split-add')?.addEventListener('click', () => { ajouterRow(); majReste(); });
+  // « + pocket » pre-remplit la nouvelle ligne avec la difference restante
+  body.querySelector('#pocket-split-add')?.addEventListener('click', () => {
+    const { reste } = resteCourant();
+    ajouterRow(reste > 0 ? { montant: reste } : {});
+    majReste();
+  });
   body.querySelector('[name="montant"]')?.addEventListener('input', majReste);
   if (prefill.length) ouvrir(prefill);
 }
 
 function pocketSelectHtml(pockets, selected = 'aucun', label = 'Déduire du pocket') {
-  const opts = pockets.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${p.label}</option>`).join('');
+  const opts = pockets.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${optionPocket(p)}</option>`).join('');
   return `
     <div class="mb-4" id="pocket-selector-wrap">
       <label class="block text-sm font-medium text-gray-300 mb-1.5">${label}</label>
@@ -821,7 +835,7 @@ function setupPocketBankSync(store, bankNames) {
   radios.forEach(r => {
     r.addEventListener('change', () => {
       const pockets = getBankPockets(store, bankNames, r.value);
-      const opts = pockets.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+      const opts = pockets.map(p => `<option value="${p.id}">${optionPocket(p)}</option>`).join('');
       const sel = document.getElementById('pocket-select');
       if (sel) sel.innerHTML = '<option value="aucun">Aucun</option>' + opts;
       // Les selects de la repartition multi-pockets suivent aussi la banque
@@ -1762,7 +1776,7 @@ export function mount(store, navigate) {
       for (const b of COMPTES) {
         const pk = getBankPockets(store, bankNames, b);
         if (pk.length > 0) {
-          html += `<optgroup label="Pockets — ${b}">${pk.map(p => `<option value="pocket::${b}::${p.id}" ${`pocket::${b}::${p.id}` === selected ? 'selected' : ''}>${p.label}</option>`).join('')}</optgroup>`;
+          html += `<optgroup label="Pockets — ${b}">${pk.map(p => `<option value="pocket::${b}::${p.id}" ${`pocket::${b}::${p.id}` === selected ? 'selected' : ''}>${optionPocket(p)}</option>`).join('')}</optgroup>`;
         }
       }
       return html;
