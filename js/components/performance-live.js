@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208e';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208f';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -451,7 +451,11 @@ function carteHtml(l, cache) {
       </div>
       <div class="flex items-center justify-between mt-1.5 text-[11px] text-gray-500 tabular-nums">
         <span class="whitespace-nowrap">${coursHtml(l, v)}</span>
-        <span>${l.regime === 'annuel' ? '' : (Number(l.quantite) > 0 ? `${fmtQte(l.quantite)} × · ` : '')}investi ${formatCurrency(v.investi)}</span>
+        <span class="flex items-center gap-1.5">${l.regime === 'annuel' ? '' : (Number(l.quantite) > 0 ? `${fmtQte(l.quantite)} × · ` : '')}investi ${formatCurrency(v.investi)}
+          <button data-edit="${l.id}" class="text-gray-600 hover:text-gray-300 transition p-0.5" title="Modifier">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+          </button>
+        </span>
       </div>
     </div>
     ${deplie ? `<div class="px-4 py-3" style="background:rgba(240,238,233,.5)"><div data-histo-corps="${l.isin}" class="text-xs text-gray-500">Chargement de l'historique…</div></div>` : ''}`;
@@ -656,6 +660,42 @@ function cablerVersements(body, l) {
     recalc();
   });
 
+  // Collage d'un historique : une ligne par versement, « JJ/MM/AAAA montant »
+  // ou « AAAA-MM-JJ montant » (virgule ou point), le reste de la ligne est ignore.
+  body.querySelector('#pl-coller-toggle')?.addEventListener('click', () => {
+    body.querySelector('#pl-coller-zone')?.classList.toggle('hidden');
+    body.querySelector('#pl-coller-texte')?.focus();
+  });
+  body.querySelector('#pl-coller-ok')?.addEventListener('click', () => {
+    const texte = body.querySelector('#pl-coller-texte')?.value || '';
+    let ajoutes = 0;
+    for (const brut of texte.split('\n')) {
+      const ligne = brut.trim();
+      if (!ligne) continue;
+      let date = null;
+      let m = ligne.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      if (m) date = `${m[3]}-${m[2]}-${m[1]}`;
+      else { m = ligne.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) date = m[0]; }
+      if (!date) continue;
+      const apresDate = ligne.slice(ligne.indexOf(m[0]) + m[0].length);
+      const mnt = apresDate.match(/-?\d[\d\s]*(?:[.,]\d{1,2})?/);
+      if (!mnt) continue;
+      const montant = Math.round(parseFloat(mnt[0].replace(/\s/g, '').replace(',', '.')) * 100) / 100;
+      if (!(montant > 0)) continue;
+      zone.insertAdjacentHTML('beforeend', ligneApportHtml({ date, montant }));
+      cablerLigne(zone.lastElementChild);
+      ajoutes++;
+    }
+    if (ajoutes) {
+      body.querySelector('#pl-coller-texte').value = '';
+      body.querySelector('#pl-coller-zone').classList.add('hidden');
+      showToast(`${ajoutes} versement${ajoutes > 1 ? 's' : ''} ajouté${ajoutes > 1 ? 's' : ''} ✓ — vérifie la liste puis Confirmer`, 'success', 4000);
+    } else {
+      showToast('Aucune ligne reconnue — format attendu : 02/12/2026 346,35 (une ligne par versement)', 'warning', 6000);
+    }
+    recalc();
+  });
+
   const dcaActif = body.querySelector('#pl-dca-actif');
   dcaActif?.addEventListener('change', () => {
     body.querySelector('#pl-dca-champs').classList.toggle('hidden', !dcaActif.checked);
@@ -773,9 +813,16 @@ function ouvrirModalLigne(store, ligne) {
     <div class="mb-4 rounded-xl border border-dark-400/30 p-3" style="background:rgba(240,238,233,.5)">
       <div class="flex items-center justify-between mb-1">
         <p class="text-xs font-semibold text-gray-300">Versements datés <span class="text-gray-600 font-normal">(recommandé)</span></p>
-        <button type="button" id="pl-add-apport" class="text-[11px] font-semibold text-accent-green hover:opacity-70 transition">+ versement</button>
+        <div class="flex items-center gap-3">
+          <button type="button" id="pl-coller-toggle" class="text-[11px] font-semibold text-accent-blue hover:opacity-70 transition">📋 coller un historique</button>
+          <button type="button" id="pl-add-apport" class="text-[11px] font-semibold text-accent-green hover:opacity-70 transition">+ versement</button>
+        </div>
       </div>
       <p class="text-[10px] text-gray-500 mb-2">Date chaque apport (et ton DCA) : l'investi se calcule tout seul, et ça permettra de reconstruire ton historique de performance.</p>
+      <div id="pl-coller-zone" class="hidden mb-2">
+        <textarea id="pl-coller-texte" rows="5" placeholder="Une ligne par versement :&#10;02/04/2026 371,87&#10;08/04/2026 3294,47&#10;04/05/2026 374,80" class="w-full px-2.5 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-xs font-mono"></textarea>
+        <button type="button" id="pl-coller-ok" class="mt-1 text-[11px] font-semibold text-accent-green hover:opacity-70 transition">✓ Ajouter ces versements</button>
+      </div>
       <div id="pl-apports" class="space-y-1.5"></div>
       <div class="mt-3 pt-2.5 border-t border-dark-400/25">
         <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
