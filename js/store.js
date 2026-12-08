@@ -1,5 +1,5 @@
 import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast } from './utils.js?v=20261208j';
+import { showToast } from './utils.js?v=20261208k';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -17,7 +17,7 @@ const DEVICE_ID = sessionStorage.getItem('_slv_device') || (() => {
 // locale (action utilisateur) ou distante (synchro d'un autre appareil), pour
 // prendre en flagrant délit un écrasement par un instantané périmé.
 const JOURNAL_KEY = 'patrimoine-slv-journal';
-const JOURNAL_WATCH = ['soldeMoisPrecedent', 'trFeatures', 'actifs', 'suiviDepenses', 'suiviRevenus', 'trRecurringConfirmed', 'cicMensuellesCochees', 'cicApportsCoches', 'extraMensuellesCochees', 'extraApportsCoches', 'archiveDepenses'];
+const JOURNAL_WATCH = ['soldeMoisPrecedent', 'trFeatures', 'actifs', 'suiviDepenses', 'suiviRevenus', 'trRecurringConfirmed', 'cicMensuellesCochees', 'cicApportsCoches', 'extraMensuellesCochees', 'extraApportsCoches', 'archiveDepenses', 'perfLive'];
 function _journalResume(state, key) {
   try {
     const v = state?.[key];
@@ -51,6 +51,7 @@ let _metaSyncedThisSession = false;
 // Save queue: tracks whether local data is ahead of cloud
 let _hasPendingSave = false;
 let _cloudSaveTimer = null;
+let _lastLocalSaveAt = null; // horodatage de la derniere sauvegarde locale (garde anti-ecrasement)
 let _cloudRetryTimer = null;
 
 // Real-time sync
@@ -243,6 +244,7 @@ function loadState(profileId) {
 function saveState(profileId, state) {
   try {
     localStorage.setItem(getStorageKey(profileId), JSON.stringify(state));
+    _lastLocalSaveAt = new Date().toISOString();
     const user = getCurrentUser();
     if (user) {
       // Debounce cloud saves: wait 500ms for rapid successive changes
@@ -954,6 +956,21 @@ const Store = {
 
       // Ignore if user switched to a different profile since subscription
       if (this._profileId !== subscribedProfileId) return;
+
+      // Garde 1 — des modifications locales attendent d'etre poussees (debounce
+      // ou envoi en cours) : ne JAMAIS les ecraser par un instantane distant.
+      // Notre push partira et fera foi ; l'autre appareil recevra notre etat.
+      if (_cloudSaveTimer || _cloudSyncPending > 0) {
+        _journalLog('distant', 'ignoré', 'instantané distant ignoré : sauvegarde locale en attente');
+        return;
+      }
+
+      // Garde 2 — instantane plus vieux (ou egal) que notre derniere sauvegarde
+      // locale : c'est un echo perime d'un autre appareil, on l'ignore.
+      if (_lastLocalSaveAt && docData.updatedAt && docData.updatedAt <= _lastLocalSaveAt) {
+        _journalLog('distant', 'ignoré', `instantané distant périmé (${docData.updatedAt} ≤ ${_lastLocalSaveAt})`);
+        return;
+      }
 
       try {
         const remoteState = JSON.parse(docData.data);
