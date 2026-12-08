@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208g';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208h';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -256,6 +256,7 @@ async function reconstituerHistorique(store) {
   for (let t = new Date(globalFrom + 'T00:00:00Z'); t <= new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1)) jours.push(t.toISOString().slice(0, 10));
   const totV = new Array(jours.length).fill(0);
   const totI = new Array(jours.length).fill(0);
+  const parLigne = {};
   let note = false, couvertes = 0;
 
   for (const l of eligibles) {
@@ -267,38 +268,107 @@ async function reconstituerHistorique(store) {
     let dernier = s[0][1];
     const prixArr = jours.map(d => { if (prixMap[d] != null) dernier = prixMap[d]; return dernier; });
     const vs = versementsDe(l);
+    const vArr = new Array(jours.length), iArr = new Array(jours.length);
     if (vs.length) {
       let qty = 0, vi = 0, k = 0;
-      const qtyArr = new Array(jours.length), invArr = new Array(jours.length);
+      const qtyArr = new Array(jours.length);
       for (let i = 0; i < jours.length; i++) {
         while (k < vs.length && vs[k].date <= jours[i]) { qty += vs[k].montant / (prixArr[i] || 1); vi += vs[k].montant; k++; }
-        qtyArr[i] = qty; invArr[i] = vi;
+        qtyArr[i] = qty; iArr[i] = vi;
       }
       // Calibration : si la quantite reelle est saisie, la courbe atterrit pile dessus
       const f = (Number(l.quantite) > 0 && qty > 0) ? Number(l.quantite) / qty : 1;
-      for (let i = 0; i < jours.length; i++) { totV[i] += qtyArr[i] * f * prixArr[i]; totI[i] += invArr[i]; }
+      for (let i = 0; i < jours.length; i++) vArr[i] = qtyArr[i] * f * prixArr[i];
     } else {
       note = true;
       const q = Number(l.quantite) || 0;
       const inv = investiCalcule(l);
-      for (let i = 0; i < jours.length; i++) { totV[i] += q * prixArr[i]; totI[i] += inv; }
+      for (let i = 0; i < jours.length; i++) { vArr[i] = q * prixArr[i]; iArr[i] = inv; }
     }
+    parLigne[l.id] = { nom: l.nom || 'Ligne', v: vArr, i: iArr };
+    for (let i = 0; i < jours.length; i++) { totV[i] += vArr[i]; totI[i] += iArr[i]; }
   }
   if (!couvertes) return null;
-  return { jours, totV, totI, note };
+  return { jours, totV, totI, parLigne, note };
 }
 
-function gainPeriode(h, joursEnArriere) {
-  const n = h.jours.length;
+// Gain sur une periode (Infinity = depuis le debut) pour une paire de series v/i
+function gainPeriode(jours, v, i, joursEnArriere) {
+  const n = jours.length;
   if (n < 2) return null;
-  const cible = new Date(Date.now() - joursEnArriere * 86400000).toISOString().slice(0, 10);
-  if (h.jours[0] > cible) return null; // pas assez d'historique
-  let idx = h.jours.findIndex(d => d >= cible);
-  if (idx < 0) idx = 0;
-  return (h.totV[n - 1] - h.totV[idx]) - (h.totI[n - 1] - h.totI[idx]);
+  let idx = 0;
+  if (joursEnArriere !== Infinity) {
+    const cible = new Date(Date.now() - joursEnArriere * 86400000).toISOString().slice(0, 10);
+    if (jours[0] > cible) return null; // pas assez d'historique
+    idx = jours.findIndex(d => d >= cible);
+    if (idx < 0) idx = 0;
+  }
+  return (v[n - 1] - v[idx]) - (i[n - 1] - i[idx]);
 }
 
 let _perfEnCours = false;
+let _perfH = null;        // dernier historique reconstruit
+let _perfSel = 'tous';    // 'tous' ou l'id d'une ligne
+
+// Affiche pastilles + graphique pour la selection courante (Tous / un produit)
+function afficherPerf() {
+  const h = _perfH;
+  if (!h) return;
+  if (_perfSel !== 'tous' && !h.parLigne[_perfSel]) _perfSel = 'tous';
+  const serie = _perfSel === 'tous' ? { v: h.totV, i: h.totI } : h.parLigne[_perfSel];
+
+  // Selecteur produit
+  const selEl = document.getElementById('pl-perf-sel');
+  if (selEl) {
+    const items = [['tous', 'Tous'], ...Object.entries(h.parLigne).map(([id, x]) => [id, x.nom])];
+    selEl.innerHTML = items.map(([id, nom]) => `
+      <button data-perf-sel="${id}" class="text-[10.5px] font-semibold px-3 py-1 rounded-full border transition whitespace-nowrap"
+        style="${id === _perfSel ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F' : 'background:rgba(252,251,249,.92);color:#555E6B;border-color:rgba(173,170,161,.55)'}">${nom}</button>`).join('');
+    selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => { _perfSel = b.dataset.perfSel; afficherPerf(); }));
+  }
+
+  // Pastilles : du jour, periodes, et globale (depuis le debut)
+  const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365], ['Début', Infinity]];
+  const chips = periodes.map(([lbl, j]) => {
+    const g = gainPeriode(h.jours, serie.v, serie.i, j);
+    if (g == null) return `<span class="text-[10px] px-2 py-1 rounded-lg text-gray-600" style="background:rgba(240,238,233,.8)">${lbl} —</span>`;
+    const up = g >= 0;
+    return `<span class="text-[10px] px-2 py-1 rounded-lg font-semibold ${up ? 'text-accent-green' : 'text-red-400'}" style="background:${up ? 'rgba(47,107,79,.08)' : 'rgba(143,58,68,.08)'}">${lbl} ${up ? '▲' : '▼'} ${fmtSigne(g)}</span>`;
+  }).join('');
+  const elChips = document.getElementById('pl-periodes');
+  if (elChips) elChips.innerHTML = chips;
+
+  // Graphique : position actuelle (investi + gains) vs investi seul.
+  // On demarre au premier jour ou la serie existe (pas de plat a zero avant).
+  let debut = serie.v.findIndex((x, i2) => x > 0 || serie.i[i2] > 0);
+  if (debut < 0) debut = 0;
+  debut = Math.max(0, debut - 1);
+  const nUtil = h.jours.length - debut;
+  const pas = Math.max(1, Math.ceil(nUtil / 240));
+  const idxs = [];
+  for (let i = debut; i < h.jours.length; i += pas) idxs.push(i);
+  if (idxs[idxs.length - 1] !== h.jours.length - 1) idxs.push(h.jours.length - 1);
+  const labels = idxs.map(i => new Date(h.jours[i]).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }));
+  createChart('pl-chart-perf', {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: _perfSel === 'tous' ? 'Valeur (investi + gains)' : `${serie.nom} — valeur`, data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', backgroundColor: 'rgba(47,107,79,.12)', borderWidth: 2, fill: true, tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
+        { label: 'Investi', data: idxs.map(i => Math.round(serie.i[i] * 100) / 100), borderColor: '#7C828C', borderDash: [5, 4], borderWidth: 1.5, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
+      ],
+    },
+    options: {
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#9AA0AA', font: { size: 9 }, maxTicksLimit: 8, maxRotation: 0 } },
+        y: { grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => v >= 1000 ? Math.round(v / 1000) + ' k€' : v + ' €' } },
+      },
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, color: '#39414C', font: { size: 10, family: 'Inter' }, padding: 10 } } },
+      interaction: { mode: 'index', intersect: false },
+    },
+  });
+}
+
 async function majPerf(store) {
   const zone = document.getElementById('pl-perf');
   if (!zone || _perfEnCours) return;
@@ -323,43 +393,11 @@ async function majPerf(store) {
     }
     zone2.classList.remove('hidden');
 
-    // Pastilles de periodes
-    const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365]];
-    const chips = periodes.map(([lbl, j]) => {
-      const g = gainPeriode(h, j);
-      if (g == null) return `<span class="text-[10px] px-2 py-1 rounded-lg text-gray-600" style="background:rgba(240,238,233,.8)">${lbl} —</span>`;
-      const up = g >= 0;
-      return `<span class="text-[10px] px-2 py-1 rounded-lg font-semibold ${up ? 'text-accent-green' : 'text-red-400'}" style="background:${up ? 'rgba(47,107,79,.08)' : 'rgba(143,58,68,.08)'}">${lbl} ${up ? '▲' : '▼'} ${fmtSigne(g)}</span>`;
-    }).join('');
-    const elChips = document.getElementById('pl-periodes');
-    if (elChips) elChips.innerHTML = chips;
     const note = document.getElementById('pl-perf-note');
     if (note) note.classList.toggle('hidden', !h.note);
 
-    // Graphique : valeur (verte) vs investi (escalier pointille)
-    const pas = Math.max(1, Math.ceil(h.jours.length / 240));
-    const idxs = [];
-    for (let i = 0; i < h.jours.length; i += pas) idxs.push(i);
-    if (idxs[idxs.length - 1] !== h.jours.length - 1) idxs.push(h.jours.length - 1);
-    const labels = idxs.map(i => new Date(h.jours[i]).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }));
-    createChart('pl-chart-perf', {
-      type: 'line',
-      data: {
-        labels,
-        datasets: [
-          { label: 'Valeur', data: idxs.map(i => Math.round(h.totV[i] * 100) / 100), borderColor: '#2F6B4F', backgroundColor: 'rgba(47,107,79,.12)', borderWidth: 2, fill: true, tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
-          { label: 'Investi', data: idxs.map(i => Math.round(h.totI[i] * 100) / 100), borderColor: '#7C828C', borderDash: [5, 4], borderWidth: 1.5, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
-        ],
-      },
-      options: {
-        scales: {
-          x: { grid: { display: false }, ticks: { color: '#9AA0AA', font: { size: 9 }, maxTicksLimit: 8, maxRotation: 0 } },
-          y: { grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => v >= 1000 ? Math.round(v / 1000) + ' k€' : v + ' €' } },
-        },
-        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, color: '#39414C', font: { size: 10, family: 'Inter' }, padding: 10 } } },
-        interaction: { mode: 'index', intersect: false },
-      },
-    });
+    _perfH = h;
+    afficherPerf();
   } finally {
     _perfEnCours = false;
   }
@@ -536,6 +574,7 @@ function contenuHtml(store) {
           <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
           <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
         </div>
+        <div id="pl-perf-sel" class="flex gap-1.5 overflow-x-auto pb-1 mb-1.5"></div>
         <div class="relative" style="height:200px"><canvas id="pl-chart-perf"></canvas></div>
         <p id="pl-perf-note" class="text-[9.5px] text-gray-600 mt-1.5 hidden">Lignes sans versements datés : quantité supposée constante sur la période — date tes versements (✎) pour un historique exact.</p>
       </div>
