@@ -1,4 +1,4 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208b';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208c';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -2066,20 +2066,27 @@ export function mount(store, navigate) {
         </div>
       </div>
       ${pocketSelectHtml(revPockets, 'aucun', 'Ajouter au pocket')}
+      ${pocketSplitZoneHtml()}
     `;
     openModal('Ajouter un revenu', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
       if (!(Number(data.montant) > 0)) { showModalError('Indique un montant supérieur à 0.'); return false; }
       data.compte = document.querySelector('input[name="compte"]:checked')?.value || bankNames.primary;
       const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
+      const split = lireSplitPockets(document.getElementById('modal-body'));
+      if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
       const revenus = store.get('suiviRevenus') || [];
-      revenus.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pocket: pocketId !== 'aucun' ? pocketId : undefined, ...data });
+      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+      if (split && split.length) op.pockets = split;
+      else if (pocketId !== 'aucun') op.pocket = pocketId;
+      revenus.unshift(op);
       store.set('suiviRevenus', revenus);
-      if (pocketId !== 'aucun') deductFromPocket(store, bankNames, data.compte, pocketId, -(Number(data.montant) || 0));
+      appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(op), -1); // credit
       showToast('Revenu ajouté ✓', 'success', 2000);
       navigate('suivi-depenses');
     });
     setupPocketBankSync(store, bankNames);
+    wireSplitPockets(store, bankNames);
     wireCategoryManager(document.getElementById('app-modal'), store, 'revenus');
   });
 
@@ -2823,18 +2830,19 @@ export function mount(store, navigate) {
           </div>
         </div>
         ${pocketSelectHtml(editRevPockets, rev.pocket || 'aucun', 'Ajouter au pocket')}
+        ${pocketSplitZoneHtml()}
       `;
       openModal('Modifier l\'opération', body, () => {
         const data = getFormData(document.getElementById('modal-body'));
         data.compte = document.querySelector('input[name="compte"]:checked')?.value || rev.compte;
         const newAff = document.querySelector('input[name="affectation"]:checked')?.value || 'revenu';
         const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
-        const oldPocket = rev.pocket;
-        const oldMontant = Number(rev.montant) || 0;
+        const split = lireSplitPockets(document.getElementById('modal-body'));
+        if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
         const oldCompte = rev.compte || bankNames.primary;
 
-        // Reverse old pocket credit
-        if (oldPocket) deductFromPocket(store, bankNames, oldCompte, oldPocket, oldMontant);
+        // Annule l'ancien credit (un ou plusieurs pockets)
+        appliquerPocketsOp(store, bankNames, oldCompte, pocketsDeOp(rev), 1);
 
         // If switched away from revenu → move to suiviDepenses
         if (newAff !== 'revenu') {
@@ -2844,18 +2852,27 @@ export function mount(store, navigate) {
           else if (newAff === 'ndf') data.categorie = 'NDF';
           else if (newAff === 'autre') data.categorie = 'Autre';
           const items = store.get('suiviDepenses') || [];
-          items.unshift({ id: rev.id, date: data.date, description: data.description, montant: data.montant, compte: data.compte, categorie: data.categorie, pocket: pocketId !== 'aucun' ? pocketId : undefined });
+          const nouvelle = { id: rev.id, date: data.date, description: data.description, montant: data.montant, compte: data.compte, categorie: data.categorie };
+          if (split && split.length) nouvelle.pockets = split;
+          else if (pocketId !== 'aucun') nouvelle.pocket = pocketId;
+          items.unshift(nouvelle);
           store.set('suiviDepenses', items);
-          if (pocketId !== 'aucun') deductFromPocket(store, bankNames, data.compte, pocketId, data.montant);
+          const alerte = avertissementPockets(store, bankNames, data.compte, pocketsDeOp(nouvelle), Number(data.montant));
+          appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(nouvelle), 1);
+          if (alerte) showToast(`⚠ ${alerte}`, 'warning', 7000);
         } else {
-          data.pocket = pocketId !== 'aucun' ? pocketId : undefined;
+          if (split && split.length) { data.pockets = split; data.pocket = undefined; }
+          else { data.pockets = undefined; data.pocket = pocketId !== 'aucun' ? pocketId : undefined; }
           Object.assign(rev, data);
+          if (rev.pocket === undefined) delete rev.pocket;
+          if (rev.pockets === undefined) delete rev.pockets;
           store.set('suiviRevenus', revenus);
-          if (data.pocket) deductFromPocket(store, bankNames, data.compte, data.pocket, -(Number(data.montant) || 0));
+          appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(rev), -1); // credit
         }
         navigate('suivi-depenses');
       });
       setupPocketBankSync(store, bankNames);
+      wireSplitPockets(store, bankNames, (rev.pockets && rev.pockets.length) ? pocketsDeOp(rev) : []);
       wireCategoryManager(document.getElementById('app-modal'), store, 'revenus');
     });
   });
@@ -3748,6 +3765,7 @@ export function mount(store, navigate) {
         </div>
       </div>
       ${pocketSelectHtml(virPockets)}
+      ${pocketSplitZoneHtml()}
     `;
     openModal('Ajouter un virement', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
@@ -3755,14 +3773,22 @@ export function mount(store, navigate) {
       data.categorie = 'Virement';
       if (!(Number(data.montant) > 0)) { showModalError('Indique un montant supérieur à 0.'); return false; }
       const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
+      const split = lireSplitPockets(document.getElementById('modal-body'));
+      if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
       const items = store.get('suiviDepenses') || [];
-      items.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pocket: pocketId !== 'aucun' ? pocketId : undefined, ...data });
+      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+      if (split && split.length) op.pockets = split;
+      else if (pocketId !== 'aucun') op.pocket = pocketId;
+      items.unshift(op);
       store.set('suiviDepenses', items);
-      deductFromPocket(store, bankNames, data.compte, pocketId, data.montant);
-      showToast('Virement ajouté ✓', 'success', 2000);
+      const alerte = avertissementPockets(store, bankNames, data.compte, pocketsDeOp(op), Number(data.montant));
+      appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(op), 1);
+      if (alerte) showToast(`Virement ajouté ✓ — ⚠ ${alerte}`, 'warning', 7000);
+      else showToast('Virement ajouté ✓', 'success', 2000);
       navigate('suivi-depenses');
     });
     setupPocketBankSync(store, bankNames);
+    wireSplitPockets(store, bankNames);
   });
 
   // Add Investissement (shortcut)
@@ -3785,6 +3811,7 @@ export function mount(store, navigate) {
         </div>
       </div>
       ${pocketSelectHtml(invPockets)}
+      ${pocketSplitZoneHtml()}
     `;
     openModal('Ajouter un investissement', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
@@ -3792,14 +3819,22 @@ export function mount(store, navigate) {
       data.categorie = 'Investissement';
       if (!(Number(data.montant) > 0)) { showModalError('Indique un montant supérieur à 0.'); return false; }
       const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
+      const split = lireSplitPockets(document.getElementById('modal-body'));
+      if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
       const items = store.get('suiviDepenses') || [];
-      items.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pocket: pocketId !== 'aucun' ? pocketId : undefined, ...data });
+      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+      if (split && split.length) op.pockets = split;
+      else if (pocketId !== 'aucun') op.pocket = pocketId;
+      items.unshift(op);
       store.set('suiviDepenses', items);
-      deductFromPocket(store, bankNames, data.compte, pocketId, data.montant);
-      showToast('Investissement ajouté ✓', 'success', 2000);
+      const alerte = avertissementPockets(store, bankNames, data.compte, pocketsDeOp(op), Number(data.montant));
+      appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(op), 1);
+      if (alerte) showToast(`Investissement ajouté ✓ — ⚠ ${alerte}`, 'warning', 7000);
+      else showToast('Investissement ajouté ✓', 'success', 2000);
       navigate('suivi-depenses');
     });
     setupPocketBankSync(store, bankNames);
+    wireSplitPockets(store, bankNames);
   });
 
   // Add NDF (shortcut)
@@ -3823,6 +3858,7 @@ export function mount(store, navigate) {
       </div>
       ${paiementFieldHtml('cb')}
       ${pocketSelectHtml(ndfPockets)}
+      ${pocketSplitZoneHtml()}
     `;
     openModal('Ajouter une NDF', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
@@ -3831,8 +3867,12 @@ export function mount(store, navigate) {
       data.categorie = 'NDF';
       if (!(Number(data.montant) > 0)) { showModalError('Indique un montant supérieur à 0.'); return false; }
       const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
+      const split = lireSplitPockets(document.getElementById('modal-body'));
+      if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
       const items = store.get('suiviDepenses') || [];
-      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pocket: pocketId !== 'aucun' ? pocketId : undefined, ...data };
+      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+      if (split && split.length) op.pockets = split;
+      else if (pocketId !== 'aucun') op.pocket = pocketId;
       // Une NDF payée par CB sur Trade Republic est éligible Saveback/Round-up
       // NDF CB sur Trade Republic : Saveback uniquement, pas de Round-up
       // (une NDF est remboursée, elle ne déclenche pas d'arrondi investi)
@@ -3842,11 +3882,14 @@ export function mount(store, navigate) {
       }
       items.unshift(op);
       store.set('suiviDepenses', items);
-      deductFromPocket(store, bankNames, data.compte, pocketId, data.montant);
-      showToast(op.sb ? `NDF ajoutée ✓ · Saveback +${op.sb.toFixed(2).replace('.', ',')} €` : 'NDF ajoutée ✓', 'success', 2500);
+      const alerte = avertissementPockets(store, bankNames, data.compte, pocketsDeOp(op), Number(data.montant));
+      appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(op), 1);
+      if (alerte) showToast(`NDF ajoutée ✓ — ⚠ ${alerte}`, 'warning', 7000);
+      else showToast(op.sb ? `NDF ajoutée ✓ · Saveback +${op.sb.toFixed(2).replace('.', ',')} €` : 'NDF ajoutée ✓', 'success', 2500);
       navigate('suivi-depenses');
     });
     setupPocketBankSync(store, bankNames);
+    wireSplitPockets(store, bankNames);
   });
 
   document.querySelectorAll('[data-del-expense]').forEach(btn => {
@@ -3866,7 +3909,7 @@ export function mount(store, navigate) {
       const id = btn.dataset.delRevenu;
       const revenus = store.get('suiviRevenus') || [];
       const rev = revenus.find(r => r.id === id);
-      if (rev && rev.pocket) deductFromPocket(store, bankNames, rev.compte || bankNames.primary, rev.pocket, Number(rev.montant) || 0);
+      if (rev) appliquerPocketsOp(store, bankNames, rev.compte || bankNames.primary, pocketsDeOp(rev), 1);
       store.set('suiviRevenus', revenus.filter(r => r.id !== id));
       navigate('suivi-depenses');
     });
