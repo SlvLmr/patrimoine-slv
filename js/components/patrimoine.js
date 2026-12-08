@@ -5,9 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261208v';
+import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261208w';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261208v';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261208w';
+// L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
+// reutilise tel quel comme inventaire du chapitre « Ce que je possede »
+import * as Organigramme from './portefeuille-live.js?v=20261208w';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -211,30 +214,22 @@ function chapitre1Html(store, d, prefs) {
         </div>
       </details>`).join('')}` : '');
 
+  // (corpsLiq / corpsInv conserves pour un eventuel retour aux accordeons)
+  void corpsLiq; void corpsInv; void gains;
+
   return `
-    <div class="card-dark rounded-2xl overflow-hidden">
-      <div class="flex items-start justify-between px-5 sm:px-6 pt-5 flex-wrap gap-3">
-        <div>
-          <p class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">Patrimoine net</p>
-          <p class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:2.1rem;line-height:1.15">${formatCurrency(d.patrimoineNet)}</p>
-          <p class="text-xs text-gray-500 mt-0.5 tabular-nums">Actifs ${formatCurrency(d.totalActifs)}${d.totalDette > 0 ? ` · Dettes <span class="text-red-400">−${formatCurrency(d.totalDette)}</span>` : ''}</p>
-        </div>
-        <div class="flex items-center gap-4 text-[11px] text-gray-400 pt-1">
+    <div class="card-dark rounded-2xl overflow-hidden mb-3">
+      <div class="flex items-start justify-between px-5 sm:px-6 pt-4 flex-wrap gap-3">
+        <p class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">Répartition</p>
+        <div class="flex items-center gap-4 text-[11px] text-gray-400">
           <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="pat-coche-immo" ${prefs.immo ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">Immobilier inclus</label>
           <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="pat-coche-epargne" ${prefs.epargne ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">Épargne incluse</label>
         </div>
       </div>
       <div id="pat-barre">${barreHtml(d, prefs)}</div>
     </div>
-    <div class="space-y-2.5 mt-3">
-      ${classeCarte('liq', '💶', 'rgba(58,86,122,.1)', 'Liquidités', d.totalCC + d.totalEpargne, corpsLiq, { ouvert: true })}
-      ${classeCarte('inv', '📈', 'rgba(185,160,92,.14)', 'Investissements', d.totalPlac + (prefs.enfantsInv ? d.totalEnfants : 0), corpsInv, {
-        ouvert: true,
-        sousTitre: d.totalApports > 0 ? `${formatCurrency(d.totalApports)} d'apports · <span class="${gains >= 0 ? 'text-accent-green' : 'text-red-400'} font-semibold">${gains >= 0 ? '+' : '−'}${formatCurrency(Math.abs(gains))} de gains</span>` : '',
-      })}
-      ${d.immobilier.length ? classeCarte('immo', '🏠', 'rgba(168,90,46,.12)', 'Immobilier', d.totalImmo, d.immobilier.map(i => sRow(i.nom, Number(i.valeurActuelle) || 0)).join('')) : ''}
-      ${d.emprunts.length ? classeCarte('dette', '🏦', 'rgba(143,58,68,.1)', 'Dettes', -d.totalDette, d.emprunts.map(e => sRow(e.nom || 'Emprunt', -(Number(e.capitalRestant) || 0), { couleur: 'text-red-400' })).join(''), { couleurTotal: 'text-red-400' }) : ''}
-    </div>`;
+    <!-- L'organigramme hierarchique de l'ancien Portefeuille, tel quel -->
+    <div id="pat-arbre">${Organigramme.render(store)}</div>`;
 }
 
 // ---------- chapitre 2 : DCA ----------
@@ -379,6 +374,7 @@ export function mount(store, navigate) {
     if (!sec) return;
     sec.innerHTML = chapitre1Html(store, donneesJour(store), prefs);
     cablerChap1();
+    Organigramme.mount(); // redessine les connecteurs de l'organigramme
   }
   function cablerChap1() {
     document.getElementById('pat-coche-immo')?.addEventListener('change', (e) => { prefs = { ...prefs, immo: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
@@ -386,6 +382,7 @@ export function mount(store, navigate) {
     document.getElementById('pat-coche-enfants')?.addEventListener('change', (e) => { prefs = { ...prefs, enfantsInv: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); });
   }
   cablerChap1();
+  Organigramme.mount(); // connecteurs de l'organigramme du chapitre 1
 
   // ---- ancres ----
   document.querySelectorAll('#pat-ancres [data-ancre]').forEach(b => b.addEventListener('click', () => {

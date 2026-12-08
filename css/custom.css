@@ -1041,3 +1041,6 @@ body .hover\:text-gray-300:hover { color: #2A313B; }
 .pat-lien.pat-lien-fin::before { height: .8rem; }
 .pat-lien.pat-lien-bloc::after { top: .95rem; }
 .pat-lien.pat-lien-bloc.pat-lien-fin::before { height: .95rem; }
+
+/* ── Patrimoine : l'organigramme reutilise masque son propre en-tete de page ── */
+#pat-arbre > .space-y-0 > .mb-4:first-child { display: none; }
