@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208h';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208i';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -534,20 +534,36 @@ function contenuHtml(store) {
   const pvAffiche = totV - totI;
   const pvPct = totI > 0 ? pvAffiche / totI * 100 : null;
 
-  // Sections par plateforme
+  // Sections par plateforme, avec sous-total et detail par enveloppe
+  // (pour comparer d'un coup d'oeil avec le total affiche par chaque appli)
+  const enTeteSection = (pf, ls) => {
+    const parEnv = {};
+    let tot = 0;
+    for (const l of ls) {
+      const v = valoriser(l, cache);
+      if (!v.ok) continue;
+      tot += v.valeur;
+      const env = l.enveloppe || 'Autre';
+      parEnv[env] = (parEnv[env] || 0) + v.valeur;
+    }
+    if (!(tot > 0)) return pf;
+    const envs = Object.entries(parEnv).sort((a, b) => b[1] - a[1]);
+    const detail = envs.length > 1 ? ` <span class="font-semibold normal-case tracking-normal text-gray-600">(${envs.map(([e, v]) => `${e} ${formatCurrency(v)}`).join(' · ')})</span>` : '';
+    return `<span class="flex items-center justify-between gap-2 flex-wrap"><span>${pf}</span><span class="font-bold normal-case tracking-normal text-gray-400 tabular-nums">${formatCurrency(tot)}${detail}</span></span>`;
+  };
   const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(lignes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
   const sections = ordre.map(pf => {
     const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
     if (!ls.length) return '';
     return `
-      <tr><td colspan="7" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${pf}</td></tr>
+      <tr><td colspan="7" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${enTeteSection(pf, ls)}</td></tr>
       ${ls.map(l => ligneHtml(l, cache)).join('')}`;
   }).join('');
   const cartes = ordre.map(pf => {
     const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
     if (!ls.length) return '';
     return `
-      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${pf}</div>
+      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${enTeteSection(pf, ls)}</div>
       <div class="divide-y divide-dark-400/15">${ls.map(l => carteHtml(l, cache)).join('')}</div>`;
   }).join('');
 
