@@ -1,4 +1,4 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208a';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208b';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -678,6 +678,51 @@ function etiquetteOp(store, bankNames, op) {
     } catch (e) { /* pocket supprime depuis */ }
   }
   return op.categorie || '';
+}
+
+// Solde actuel d'un pocket (lecture seule, miroir de deductFromPocket)
+function soldePocket(store, bankNames, bankName, pocketId) {
+  if (!pocketId || pocketId === 'aucun') return null;
+  if (bankName === bankNames.primary) {
+    if (pocketId === 'oblig-cic') return Number((store.get('soldeObligatoire') || {}).cic) || 0;
+    const p = ((store.get('budgetPockets') || {}).cic || []).find(x => x.id === pocketId);
+    return p ? Number(p.amount) || 0 : null;
+  }
+  if (bankName === bankNames.secondary) {
+    const params = store.get('parametres') || {};
+    if (pocketId === 'quotidien') return Number(params.budgetQuotidien) || 0;
+    if (pocketId === 'ndf') return Number(params.budgetNDF) || 0;
+    if (pocketId === 'pea') return Number((store.get('restantPEA') || {}).tr) || 0;
+    if (pocketId === 'invest') return Number((store.get('restantInvestissement') || {}).tr) || 0;
+    const p = ((store.get('budgetPockets') || {}).tr || []).find(x => x.id === pocketId);
+    return p ? Number(p.amount) || 0 : null;
+  }
+  const bank = (bankNames.extra || []).find(b => b.name === bankName);
+  if (!bank) return null;
+  if (pocketId === `oblig-${bank.id}`) return Number((store.get('soldeObligatoire') || {})[bank.id]) || 0;
+  const p = ((store.get('budgetPockets') || {})[bank.id] || []).find(x => x.id === pocketId);
+  return p ? Number(p.amount) || 0 : null;
+}
+
+// Avertissement (jamais un refus) : pockets qui passeraient sous zero, ou
+// repartition superieure a la depense. A appeler AVANT d'appliquer la deduction.
+function avertissementPockets(store, bankNames, compte, liste, montantOp) {
+  const parPocket = {};
+  for (const p of liste) parPocket[p.id] = (parPocket[p.id] || 0) + (Number(p.montant) || 0);
+  const alertes = [];
+  const pks = getBankPockets(store, bankNames, compte);
+  for (const [id, mt] of Object.entries(parPocket)) {
+    const avant = soldePocket(store, bankNames, compte, id);
+    if (avant == null) continue;
+    const apres = Math.round((avant - mt) * 100) / 100;
+    if (apres < 0) {
+      const nom = (pks.find(k => k.id === id)?.label || 'Pocket').replace(/^Pocket\s+/i, '');
+      alertes.push(`${nom} passe à ${formatCurrencyCents(apres)}`);
+    }
+  }
+  const somme = liste.reduce((s, p) => s + (Number(p.montant) || 0), 0);
+  if (montantOp != null && somme - montantOp > 0.004) alertes.push(`répartition (${formatCurrencyCents(somme)}) supérieure à la dépense`);
+  return alertes.length ? `Attention, plafond dépassé : ${alertes.join(' · ')}` : '';
 }
 
 function pocketSplitZoneHtml() {
@@ -2623,11 +2668,7 @@ export function mount(store, navigate) {
       data.paiement = document.querySelector('input[name="paiement"]:checked')?.value || 'cb';
       const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
       const split = lireSplitPockets(document.getElementById('modal-body'));
-      if (split) {
-        if (!split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
-        const somme = split.reduce((s, p) => s + p.montant, 0);
-        if (somme - Number(data.montant) > 0.004) { showModalError('La répartition dépasse le montant de la dépense.'); return false; }
-      }
+      if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
       const items = store.get('suiviDepenses') || [];
       const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
       if (split && split.length) op.pockets = split;
@@ -2644,9 +2685,11 @@ export function mount(store, navigate) {
       }
       items.unshift(op);
       store.set('suiviDepenses', items);
+      const alerte = avertissementPockets(store, bankNames, data.compte, pocketsDeOp(op), Number(data.montant));
       appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(op), 1);
       const bonus = [op.sb ? `Saveback +${op.sb.toFixed(2).replace('.', ',')} €` : '', op.ru ? `Round-up ${op.ru.toFixed(2).replace('.', ',')} € investis` : ''].filter(Boolean).join(' · ');
-      showToast(bonus ? `Dépense ajoutée ✓ · ${bonus}` : 'Dépense ajoutée ✓', 'success', 2500);
+      if (alerte) showToast(`Dépense ajoutée ✓ — ⚠ ${alerte}`, 'warning', 7000);
+      else showToast(bonus ? `Dépense ajoutée ✓ · ${bonus}` : 'Dépense ajoutée ✓', 'success', 2500);
       navigate('suivi-depenses');
     });
     setupPocketBankSync(store, bankNames);
@@ -2694,11 +2737,7 @@ export function mount(store, navigate) {
         const newAff = document.querySelector('input[name="affectation"]:checked')?.value || curAff;
         const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
         const split = lireSplitPockets(document.getElementById('modal-body'));
-        if (split && newAff !== 'revenu') {
-          if (!split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
-          const somme = split.reduce((s, p) => s + p.montant, 0);
-          if (somme - Number(data.montant) > 0.004) { showModalError('La répartition dépasse le montant de la dépense.'); return false; }
-        }
+        if (split && !split.length && newAff !== 'revenu') { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
         const oldCompte = item.compte || bankNames.secondary;
 
         // Annule l'ancienne deduction (un ou plusieurs pockets)
@@ -2742,7 +2781,9 @@ export function mount(store, navigate) {
           if (item.pockets === undefined) delete item.pockets;
           store.set('suiviDepenses', items);
           // Applique la nouvelle deduction (un ou plusieurs pockets)
+          const alerte = avertissementPockets(store, bankNames, data.compte, pocketsDeOp(item), Number(item.montant));
           appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(item), 1);
+          if (alerte) showToast(`⚠ ${alerte}`, 'warning', 7000);
         }
         navigate('suivi-depenses');
       });
