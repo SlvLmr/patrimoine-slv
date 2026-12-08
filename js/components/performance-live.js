@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208q';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208r';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -40,6 +40,10 @@ function fmtSigne(v) {
   return v < 0 ? '−' + s : '+' + s;
 }
 function fmtQte(v) { return (Number(v) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 6 }); }
+// Pour les gros chiffres en Fraunces : espace de milliers normal (l'espace
+// fine insecable y est quasi invisible et colle les chiffres)
+function fmtTuile(v) { return formatCurrency(v).replace(/[  ]/g, ' '); }
+function fmtTuileSigne(v) { return fmtSigne(v).replace(/[  ]/g, ' '); }
 function ilYA(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return "à l'instant";
@@ -319,18 +323,18 @@ function majRecap(store) {
   const pct = i > 0 ? pv / i * 100 : null;
   const titre = document.getElementById('pl-recap-titre');
   if (titre) titre.textContent = nom ? `Valeur — ${nom}` : 'Valeur totale';
-  elV.textContent = formatCurrency(v);
+  elV.textContent = fmtTuile(v);
   const elI = document.getElementById('pl-recap-investi');
-  if (elI) elI.textContent = formatCurrency(i);
+  if (elI) elI.textContent = fmtTuile(i);
   const vert = (el, ok) => { if (el) { el.classList.toggle('text-accent-green', ok); el.classList.toggle('text-red-400', !ok); } };
   const elPv = document.getElementById('pl-recap-pv');
-  if (elPv) { vert(elPv, pv >= 0); elPv.innerHTML = `${pv >= 0 ? '▲' : '▼'} ${fmtSigne(pv)}`; }
+  if (elPv) { vert(elPv, pv >= 0); elPv.innerHTML = `${pv >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pv)}`; }
   const elPct = document.getElementById('pl-recap-pv-pct');
   if (elPct) { vert(elPct, pv >= 0); elPct.textContent = pct != null ? fmtPct(pct) : ''; }
   const cartePv = document.getElementById('pl-recap-pv-carte');
   if (cartePv) cartePv.style.background = pv >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)';
   const elJ = document.getElementById('pl-recap-jour');
-  if (elJ) { vert(elJ, jour >= 0); elJ.innerHTML = `${jour >= 0 ? '▲ ' : '▼ '}${fmtSigne(jour)}`; }
+  if (elJ) { vert(elJ, jour >= 0); elJ.innerHTML = `${jour >= 0 ? '▲' : '▼'} ${fmtTuileSigne(jour)}`; }
   const carteJour = document.getElementById('pl-recap-jour-carte');
   if (carteJour) carteJour.style.background = jour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)';
 }
@@ -347,8 +351,8 @@ function afficherPerf(store) {
   if (selEl) {
     const items = [['tous', 'Tous'], ...Object.entries(h.parLigne).map(([id, x]) => [id, x.nom])];
     selEl.innerHTML = items.map(([id, nom]) => `
-      <button data-perf-sel="${id}" class="text-[10.5px] font-semibold px-3 py-1 rounded-full border transition whitespace-nowrap"
-        style="${id === _perfSel ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F' : 'background:rgba(252,251,249,.92);color:#555E6B;border-color:rgba(173,170,161,.55)'}">${nom}</button>`).join('');
+      <button data-perf-sel="${id}" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap"
+        style="${id === _perfSel ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F;box-shadow:0 2px 6px rgba(31,58,95,.25)' : 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'}">${nom}</button>`).join('');
     selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => { _perfSel = b.dataset.perfSel; afficherPerf(store); }));
   }
   majRecap(store);
@@ -360,9 +364,14 @@ function afficherPerf(store) {
   const chips = periodes.map(([lbl, j]) => {
     let g = gainPeriode(h.jours, serie.v, serie.i, j);
     if (g != null && j === Infinity) g += gainsRealises;
-    if (g == null) return `<span class="text-[10px] px-2 py-1 rounded-lg text-gray-600" style="background:rgba(240,238,233,.8)">${lbl} —</span>`;
-    const up = g >= 0;
-    return `<span class="text-[10px] px-2 py-1 rounded-lg font-semibold ${up ? 'text-accent-green' : 'text-red-400'}" style="background:${up ? 'rgba(47,107,79,.08)' : 'rgba(143,58,68,.08)'}">${lbl} ${up ? '▲' : '▼'} ${fmtSigne(g)}</span>`;
+    const up = g != null && g >= 0;
+    const coul = g == null ? 'text-gray-600' : up ? 'text-accent-green' : 'text-red-400';
+    const fond = g == null ? 'rgba(240,238,233,.8)' : up ? 'rgba(47,107,79,.08)' : 'rgba(143,58,68,.10)';
+    return `
+      <span class="inline-flex flex-col items-center px-3 py-1 rounded-lg" style="background:${fond}">
+        <span class="text-[8px] uppercase tracking-wider font-semibold text-gray-500 leading-tight">${lbl}</span>
+        <span class="text-[11.5px] font-bold ${coul} tabular-nums leading-tight">${g == null ? '—' : `${up ? '▲' : '▼'} ${fmtSigne(g)}`}</span>
+      </span>`;
   }).join('');
   const elChips = document.getElementById('pl-periodes');
   if (elChips) elChips.innerHTML = chips;
@@ -624,22 +633,22 @@ function contenuHtml(store) {
       </div>
       <div class="px-4 sm:px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
-          <div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500">Valeur totale</div>
-          <div id="pl-recap-valeur" class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${formatCurrency(totV)}</div>
+          <div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div>
+          <div id="pl-recap-valeur" class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${fmtTuile(totV)}</div>
         </div>
         <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
-          <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500">Investi <button data-gains-realises class="text-accent-blue normal-case tracking-normal" title="Gains réalisés réinvestis">✎</button></div>
-          <div id="pl-recap-investi" class="text-xl font-bold text-gray-200 tabular-nums" style="line-height:1.5">${formatCurrency(totNet)}</div>
-          ${gainsRealises > 0 ? `<div id="pl-recap-investi-note" class="text-[9px] text-gray-600 tabular-nums -mt-0.5">+ ${formatCurrency(gainsRealises)} de gains réinvestis</div>` : '<div id="pl-recap-investi-note" class="hidden"></div>'}
+          <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi <button data-gains-realises class="text-accent-blue normal-case tracking-normal text-[11px] px-1" title="Gains réalisés réinvestis">✎</button></div>
+          <div id="pl-recap-investi" class="font-bold text-gray-200 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${fmtTuile(totNet)}</div>
+          ${gainsRealises > 0 ? `<div id="pl-recap-investi-note" class="text-[9px] text-gray-600 tabular-nums">+ ${formatCurrency(gainsRealises)} de gains réinvestis</div>` : '<div id="pl-recap-investi-note" class="hidden"></div>'}
         </div>
         <div id="pl-recap-pv-carte" class="rounded-xl px-4 py-3" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)'}">
-          <div class="text-[9px] uppercase tracking-widest font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80">Plus-value${gainsRealises > 0 ? '' : ' latente'}</div>
-          <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtSigne(pvAffiche)}</div>
-          <div id="pl-recap-pv-pct" class="text-[11px] font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 tabular-nums -mt-0.5">${pvPct != null ? fmtPct(pvPct) : ''}</div>
+          <div class="text-[9px] uppercase tracking-widest font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 mb-0.5">Plus-value${gainsRealises > 0 ? '' : ' latente'}</div>
+          <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pvAffiche)}</div>
+          <div id="pl-recap-pv-pct" class="text-[11px] font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 tabular-nums">${pvPct != null ? fmtPct(pvPct) : ''}</div>
         </div>
         <div id="pl-recap-jour-carte" class="rounded-xl px-4 py-3" style="background:${totJour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)'}">
-          <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500">Aujourd'hui</div>
-          <div id="pl-recap-jour" class="text-xl font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="line-height:1.5">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div>
+          <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Aujourd'hui</div>
+          <div id="pl-recap-jour" class="font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${totJour >= 0 ? '▲' : '▼'} ${fmtTuileSigne(totJour)}</div>
         </div>
       </div>
       <div id="pl-perf" class="px-5 py-4 border-b border-dark-400/30 hidden">
