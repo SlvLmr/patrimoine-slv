@@ -1,26 +1,26 @@
-import { Store } from './store.js?v=20261208k';
+import { Store } from './store.js?v=20261208l';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261208k';
-import * as Projection from './components/projection.js?v=20261208k';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261208k';
-import * as Patrimoine from './components/patrimoine.js?v=20261208k';
-import * as PerformanceLive from './components/performance-live.js?v=20261208k';
-import * as Contrats from './components/contrats.js?v=20261208k';
-import * as Liberte from './components/liberte.js?v=20261208k';
-import * as Conseiller from './components/conseiller.js?v=20261208k';
-import * as Compte from './components/compte.js?v=20261208k';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261208k';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261208k';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261208k';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261208k';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261208k';
-import * as Hypotheses from './components/hypotheses.js?v=20261208k';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261208k';
-import * as F1 from './components/f1.js?v=20261208k';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261208k';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261208k';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261208l';
+import * as Projection from './components/projection.js?v=20261208l';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261208l';
+import * as Patrimoine from './components/patrimoine.js?v=20261208l';
+import * as PerformanceLive from './components/performance-live.js?v=20261208l';
+import * as Contrats from './components/contrats.js?v=20261208l';
+import * as Liberte from './components/liberte.js?v=20261208l';
+import * as Conseiller from './components/conseiller.js?v=20261208l';
+import * as Compte from './components/compte.js?v=20261208l';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261208l';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261208l';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261208l';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261208l';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261208l';
+import * as Hypotheses from './components/hypotheses.js?v=20261208l';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261208l';
+import * as F1 from './components/f1.js?v=20261208l';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261208l';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261208l';
 
 // Auto-configure Google Drive Client ID
 setClientId('594473713679-k6olf2a2ig455b7b6ilpjgq9anoircao.apps.googleusercontent.com');
@@ -980,6 +980,16 @@ let _loginSyncInProgress = false;
 
 // Init
 document.addEventListener('DOMContentLoaded', () => {
+  // Numero de build visible en bas de la barre laterale (lu depuis l'URL du
+  // script, donc toujours exact) : permet de verifier qu'un hard refresh a
+  // bien charge la derniere version avant de saisir des donnees.
+  const srcApp = document.querySelector('script[src*="js/app.js"]')?.getAttribute('src') || '';
+  const build = (srcApp.match(/v=([0-9a-z]+)/) || [])[1];
+  if (build) {
+    document.getElementById('user-bar')?.insertAdjacentHTML('afterend',
+      `<div class="px-4 pb-2 text-center text-[9px] text-gray-600 tabular-nums select-all">build ${build}</div>`);
+  }
+
   // Track sync status changes to update the UI indicator
   store.onSyncStatusChange(() => {
     updateSyncStatus();
