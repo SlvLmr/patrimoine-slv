@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208w';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208x';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -294,7 +294,41 @@ function gainPeriode(jours, v, i, joursEnArriere) {
 
 let _perfEnCours = false;
 let _perfH = null;        // dernier historique reconstruit
-let _perfSel = 'tous';    // 'tous' ou l'id d'une ligne
+let _perfSelIds = new Set(); // ids des produits selectionnes (vide = Tous)
+
+// Enveloppe d'une ligne pour le regroupement des pastilles
+function envDeLigne(store, id) {
+  const l = (store.get('perfLive')?.lignes || []).find(x => x.id === id);
+  return (l && l.enveloppe) || 'Autre';
+}
+
+// Serie cumulee de la selection (vide = agregat complet)
+function serieSelection(h, ids) {
+  if (!ids.length) return { v: h.totV, i: h.totI };
+  const n = h.jours.length;
+  const v = new Array(n).fill(0);
+  const i = new Array(n).fill(0);
+  for (const id of ids) {
+    const s = h.parLigne[id];
+    if (!s) continue;
+    for (let k = 0; k < n; k++) { v[k] += s.v[k]; i[k] += s.i[k]; }
+  }
+  return { v, i };
+}
+
+// Libelle de la selection : nom du produit, nom de l'enveloppe si elle est
+// selectionnee en entier, sinon « Selection (n) » ; null = Tous
+function libelleSelection(store, h, ids) {
+  if (!ids.length) return null;
+  if (ids.length === 1) return h.parLigne[ids[0]]?.nom || 'Sélection';
+  const envs = new Set(ids.map(id => envDeLigne(store, id)));
+  if (envs.size === 1) {
+    const env = [...envs][0];
+    const toutes = Object.keys(h.parLigne).filter(id => envDeLigne(store, id) === env);
+    if (toutes.length === ids.length) return env;
+  }
+  return `Sélection (${ids.length})`;
+}
 
 // Le recap du haut (Valeur / Investi / PV / Variation du jour) suit la
 // selection du bloc « Ma performance » : un produit choisi = ses chiffres.
@@ -304,14 +338,19 @@ function majRecap(store) {
   const cache = lireCache(CACHE_COURS);
   const lignes = store.get('perfLive')?.lignes || [];
   let v = 0, i = 0, jour = 0, nom = null;
-  if (_perfSel !== 'tous') {
-    const l = lignes.find(x => x.id === _perfSel);
-    if (l) {
+  const ids = [..._perfSelIds];
+  if (ids.length) {
+    const choisies = lignes.filter(l => _perfSelIds.has(l.id));
+    for (const l of choisies) {
       const r = valoriser(l, cache);
-      if (r.ok) { v = r.valeur; i = r.investi; jour = r.varJour || 0; nom = l.nom; }
+      if (r.ok) { v += r.valeur; i += r.investi; if (r.varJour != null) jour += r.varJour; }
     }
-  }
-  if (nom == null) {
+    if (ids.length === 1) nom = choisies[0]?.nom || 'Sélection';
+    else {
+      const envs = new Set(choisies.map(l => l.enveloppe || 'Autre'));
+      nom = envs.size === 1 ? [...envs][0] : `Sélection (${ids.length})`;
+    }
+  } else {
     for (const l of lignes) {
       const r = valoriser(l, cache);
       if (r.ok) { v += r.valeur; i += r.investi; if (r.varJour != null) jour += r.varJour; }
@@ -341,27 +380,61 @@ function majRecap(store) {
   if (carteJour) carteJour.style.background = jour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)';
 }
 
-// Affiche pastilles + graphique pour la selection courante (Tous / un produit)
+// Affiche pastilles + graphique pour la selection courante.
+// Multi-selection : cliquer des produits les cumule ; cliquer une etiquette
+// d'enveloppe (PEA, AV…) selectionne/deselectionne tout le groupe.
 function afficherPerf(store) {
   const h = _perfH;
   if (!h) return;
-  if (_perfSel !== 'tous' && !h.parLigne[_perfSel]) _perfSel = 'tous';
-  const serie = _perfSel === 'tous' ? { v: h.totV, i: h.totI } : h.parLigne[_perfSel];
+  for (const id of [..._perfSelIds]) if (!h.parLigne[id]) _perfSelIds.delete(id);
+  const ids = [..._perfSelIds];
+  const serie = serieSelection(h, ids);
+  const libelle = libelleSelection(store, h, ids);
 
-  // Selecteur produit
+  // Selecteur : « Tous », puis les produits groupes par enveloppe
   const selEl = document.getElementById('pl-perf-sel');
   if (selEl) {
-    const items = [['tous', 'Tous'], ...Object.entries(h.parLigne).map(([id, x]) => [id, x.nom])];
-    selEl.innerHTML = items.map(([id, nom]) => `
-      <button data-perf-sel="${id}" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap"
-        style="${id === _perfSel ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F;box-shadow:0 2px 6px rgba(31,58,95,.25)' : 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'}">${nom}</button>`).join('');
-    selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => { _perfSel = b.dataset.perfSel; afficherPerf(store); }));
+    const parEnv = {};
+    for (const id of Object.keys(h.parLigne)) {
+      const env = envDeLigne(store, id);
+      (parEnv[env] = parEnv[env] || []).push(id);
+    }
+    const ordreEnv = ['PEA', 'AV', 'PEE', 'CTO', 'Crypto', 'Autre'].filter(e => parEnv[e]);
+    for (const e of Object.keys(parEnv)) if (!ordreEnv.includes(e)) ordreEnv.push(e);
+    const pilule = (actif) => actif
+      ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F;box-shadow:0 2px 6px rgba(31,58,95,.25)'
+      : 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)';
+    selEl.innerHTML = `
+      <button data-perf-tous class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length)}">Tous</button>
+      ${ordreEnv.map(env => {
+        const groupe = parEnv[env];
+        const toutPris = groupe.every(id => _perfSelIds.has(id));
+        return `
+        <div class="flex items-center gap-1.5 pl-2 ml-0.5 border-l" style="border-color:rgba(85,94,107,.3)">
+          <button data-perf-env="${env}" title="Tout ${env}" class="text-[9.5px] font-bold uppercase tracking-wider px-2 py-1.5 rounded-md transition whitespace-nowrap"
+            style="${toutPris && ids.length ? 'background:#947A36;color:#FCFBF9' : 'background:rgba(185,160,92,.14);color:#8A702E'}">${env}</button>
+          ${groupe.map(id => `
+          <button data-perf-sel="${id}" class="text-[12px] font-semibold px-3.5 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(_perfSelIds.has(id))}">${h.parLigne[id].nom}</button>`).join('')}
+        </div>`;
+      }).join('')}`;
+    selEl.querySelector('[data-perf-tous]')?.addEventListener('click', () => { _perfSelIds.clear(); afficherPerf(store); });
+    selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.perfSel;
+      if (_perfSelIds.has(id)) _perfSelIds.delete(id); else _perfSelIds.add(id);
+      afficherPerf(store);
+    }));
+    selEl.querySelectorAll('[data-perf-env]').forEach(b => b.addEventListener('click', () => {
+      const groupe = parEnv[b.dataset.perfEnv] || [];
+      if (groupe.every(id => _perfSelIds.has(id))) groupe.forEach(id => _perfSelIds.delete(id));
+      else groupe.forEach(id => _perfSelIds.add(id));
+      afficherPerf(store);
+    }));
   }
   majRecap(store);
 
   // Pastilles : du jour, periodes, et globale (depuis le debut).
   // Sur « Tous », la pastille Début inclut les gains deja realises.
-  const gainsRealises = _perfSel === 'tous' ? (Number(store.get('perfLive')?.gainsRealises) || 0) : 0;
+  const gainsRealises = !ids.length ? (Number(store.get('perfLive')?.gainsRealises) || 0) : 0;
   const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365], ['Début', Infinity]];
   const chips = periodes.map(([lbl, j]) => {
     let g = gainPeriode(h.jours, serie.v, serie.i, j);
@@ -396,7 +469,7 @@ function afficherPerf(store) {
       datasets: [
         // Valeur : aire pleine en degrade jusqu'en bas (facon TR) ;
         // Investi : escalier ardoise bien visible par-dessus.
-        { label: _perfSel === 'tous' ? 'Valeur (investi + gains)' : `${serie.nom} — valeur`, data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', borderWidth: 2.5, fill: 'origin', backgroundColor: (ctx2) => createVerticalGradient(ctx2.chart.ctx, '#2F6B4F', 0.32, 0.02), tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
+        { label: libelle ? `${libelle} — valeur` : 'Valeur (investi + gains)', data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', borderWidth: 2.5, fill: 'origin', backgroundColor: (ctx2) => createVerticalGradient(ctx2.chart.ctx, '#2F6B4F', 0.32, 0.02), tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
         { label: 'Investi', data: idxs.map(i => Math.round(serie.i[i] * 100) / 100), borderColor: '#555E6B', borderDash: [6, 4], borderWidth: 2, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
       ],
     },
