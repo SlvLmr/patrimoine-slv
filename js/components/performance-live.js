@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208i';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208j';
 import { createChart } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -48,26 +48,14 @@ function ilYA(ts) {
   return h < 24 ? `il y a ${h} h` : `le ${new Date(ts).toLocaleDateString('fr-FR')}`;
 }
 
-// ---------- investi : versements dates + regle DCA, sinon montant saisi ----------
-function occurrencesDca(dca, jusquA = new Date()) {
-  // Nombre de prelevements passes d'un DCA {montant, jour, depuis:'YYYY-MM'}
-  if (!dca || !(Number(dca.montant) > 0) || !/^\d{4}-\d{2}$/.test(dca.depuis || '')) return 0;
-  const jour = Math.min(Math.max(Number(dca.jour) || 2, 1), 28);
-  const [y, m] = dca.depuis.split('-').map(Number);
-  // Garde-fou : une annee absurde (saisie « 0002 »…) ne doit jamais generer
-  // 1200 mensualites fantomes
-  if (y < 2000 || y > new Date().getFullYear() + 1) return 0;
-  let d = new Date(y, m - 1, jour);
-  let n = 0;
-  while (d <= jusquA && n < 1200) { n++; d = new Date(d.getFullYear(), d.getMonth() + 1, jour); }
-  return n;
-}
+// ---------- investi : somme des versements dates, sinon montant saisi ----------
+// (la regle « DCA recurrent » a ete supprimee : avec des mensualites qui
+// varient, elle fabriquait des investis faux ; toute regle residuelle
+// enregistree est ignoree partout)
 function investiCalcule(l) {
   const apports = (l.apports || []).filter(a => Number(a.montant) > 0);
-  const nDca = occurrencesDca(l.dca);
-  if (!apports.length && !nDca) return Number(l.investi) || 0;
-  const total = apports.reduce((s, a) => s + Number(a.montant), 0) + nDca * (Number(l.dca?.montant) || 0);
-  return Math.round(total * 100) / 100;
+  if (!apports.length) return Number(l.investi) || 0;
+  return Math.round(apports.reduce((s, a) => s + Number(a.montant), 0) * 100) / 100;
 }
 
 // ---------- valorisation ----------
@@ -197,19 +185,13 @@ function histoHtml(h, anneeCourante) {
 }
 
 // ---------- reconstruction de MA performance (valeur vs investi) ----------
-// A partir des versements dates (apports + regle DCA) et des series de cours
-// quotidiennes, on rejoue le film : combien je detenais, ce que ca valait.
+// A partir des versements dates et des series de cours quotidiennes,
+// on rejoue le film : combien je detenais, ce que ca valait.
 function versementsDe(l) {
-  const vs = (l.apports || []).filter(a => a.date && Number(a.montant) > 0).map(a => ({ date: a.date, montant: Number(a.montant) }));
-  if (l.dca && Number(l.dca.montant) > 0 && /^\d{4}-\d{2}$/.test(l.dca.depuis || '')) {
-    const jour = Math.min(Math.max(Number(l.dca.jour) || 2, 1), 28);
-    const [y, m] = l.dca.depuis.split('-').map(Number);
-    let d = new Date(Date.UTC(y, m - 1, jour));
-    const now = new Date();
-    let n = 0;
-    while (d <= now && n < 1200) { vs.push({ date: d.toISOString().slice(0, 10), montant: Number(l.dca.montant) }); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, jour)); n++; }
-  }
-  return vs.sort((a, b) => a.date.localeCompare(b.date));
+  return (l.apports || [])
+    .filter(a => a.date && Number(a.montant) > 0)
+    .map(a => ({ date: a.date, montant: Number(a.montant) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 async function chargerSerie(l, fromDate) {
@@ -666,19 +648,7 @@ function lireVersements(body) {
     date: r.querySelector('[data-ap-date]').value,
     montant: nombre(r.querySelector('[data-ap-montant]').value),
   })).filter(a => a.date && a.montant > 0).sort((x, y) => x.date.localeCompare(y.date));
-  let dca = null;
-  if (body.querySelector('#pl-dca-actif')?.checked) {
-    dca = {
-      montant: nombre(body.querySelector('#pl-dca-montant')?.value),
-      jour: Math.min(Math.max(Number(body.querySelector('#pl-dca-jour')?.value) || 2, 1), 28),
-      depuis: body.querySelector('#pl-dca-depuis')?.value || '',
-    };
-    if (!(dca.montant > 0)) return { erreur: 'Indique le montant du DCA mensuel (ou décoche-le).' };
-    if (!/^\d{4}-\d{2}$/.test(dca.depuis)) return { erreur: 'Indique depuis quand ton DCA tourne (mois « Depuis »).' };
-    const anneeDca = Number(dca.depuis.slice(0, 4));
-    if (anneeDca < 2000 || anneeDca > new Date().getFullYear() + 1) return { erreur: `Le mois « Depuis » du DCA est invalide (année ${dca.depuis.slice(0, 4)}) — choisis un mois réel.` };
-  }
-  return { apports, dca };
+  return { apports };
 }
 
 function cablerVersements(body, l) {
@@ -687,22 +657,14 @@ function cablerVersements(body, l) {
   zone.innerHTML = (l.apports || []).map(a => ligneApportHtml(a)).join('');
 
   const recalc = () => {
-    const { apports, dca, erreur } = lireVersements(body);
+    const { apports } = lireVersements(body);
     const champInvesti = body.querySelector('#field-investi');
     const note = body.querySelector('#pl-investi-note');
-    if (erreur) {
-      if (champInvesti) { champInvesti.disabled = false; champInvesti.classList.remove('opacity-60'); }
-      if (note) { note.textContent = `⚠ ${erreur}`; note.classList.remove('hidden'); }
-      return;
-    }
-    const aDesVersements = (apports.length > 0 || (dca && dca.montant > 0));
-    if (aDesVersements) {
-      const simul = { apports, dca };
-      const total = investiCalcule(simul);
+    if (apports.length > 0) {
+      const total = investiCalcule({ apports });
       if (champInvesti) { champInvesti.value = total; champInvesti.disabled = true; champInvesti.classList.add('opacity-60'); }
       if (note) {
-        const nDca = occurrencesDca(dca);
-        note.textContent = `Investi calculé automatiquement : ${formatCurrency(total)} (${apports.length} versement${apports.length > 1 ? 's' : ''}${nDca ? ` + ${nDca} DCA de ${formatCurrency(dca.montant)}` : ''}).`;
+        note.textContent = `Investi calculé automatiquement : ${formatCurrency(total)} (${apports.length} versement${apports.length > 1 ? 's' : ''}).`;
         note.classList.remove('hidden');
       }
     } else {
@@ -761,12 +723,6 @@ function cablerVersements(body, l) {
     recalc();
   });
 
-  const dcaActif = body.querySelector('#pl-dca-actif');
-  dcaActif?.addEventListener('change', () => {
-    body.querySelector('#pl-dca-champs').classList.toggle('hidden', !dcaActif.checked);
-    recalc();
-  });
-  ['#pl-dca-montant', '#pl-dca-jour', '#pl-dca-depuis'].forEach(sel => body.querySelector(sel)?.addEventListener('input', recalc));
   recalc();
 }
 
@@ -883,23 +839,12 @@ function ouvrirModalLigne(store, ligne) {
           <button type="button" id="pl-add-apport" class="text-[11px] font-semibold text-accent-green hover:opacity-70 transition">+ versement</button>
         </div>
       </div>
-      <p class="text-[10px] text-gray-500 mb-2">Date chaque apport (et ton DCA) : l'investi se calcule tout seul, et ça permettra de reconstruire ton historique de performance.</p>
+      <p class="text-[10px] text-gray-500 mb-2">Date chaque versement (DCA, apports ponctuels) : l'investi se calcule tout seul, et ton historique de performance se reconstruit jour par jour.</p>
       <div id="pl-coller-zone" class="hidden mb-2">
         <textarea id="pl-coller-texte" rows="5" placeholder="Une ligne par versement :&#10;02/04/2026 371,87&#10;08/04/2026 3294,47&#10;04/05/2026 374,80" class="w-full px-2.5 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-xs font-mono"></textarea>
         <button type="button" id="pl-coller-ok" class="mt-1 text-[11px] font-semibold text-accent-green hover:opacity-70 transition">✓ Ajouter ces versements</button>
       </div>
       <div id="pl-apports" class="space-y-1.5"></div>
-      <div class="mt-3 pt-2.5 border-t border-dark-400/25">
-        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
-          <input type="checkbox" id="pl-dca-actif" class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900" ${l.dca && Number(l.dca.montant) > 0 ? 'checked' : ''}>
-          DCA mensuel récurrent
-        </label>
-        <div id="pl-dca-champs" class="grid grid-cols-3 gap-2 mt-2 ${l.dca && Number(l.dca.montant) > 0 ? '' : 'hidden'}">
-          <div><label class="block text-[10px] text-gray-500 mb-1">Montant (€)</label><input type="text" inputmode="decimal" id="pl-dca-montant" value="${l.dca?.montant ?? ''}" placeholder="346,35" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
-          <div><label class="block text-[10px] text-gray-500 mb-1">Jour du mois</label><input type="number" min="1" max="28" id="pl-dca-jour" value="${l.dca?.jour ?? 2}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
-          <div><label class="block text-[10px] text-gray-500 mb-1">Depuis</label><input type="month" id="pl-dca-depuis" value="${l.dca?.depuis ?? ''}" min="2015-01" max="${new Date().toISOString().slice(0, 7)}" class="w-full px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-sm"></div>
-        </div>
-      </div>
       <p id="pl-investi-note" class="text-[10px] mt-2 hidden" style="color:#947A36"></p>
     </div>
     <div data-champ="manuel" class="hidden">${inputField('vl', 'VL actuelle (€)', l.vl ?? '', 'number', 'step="any"')}</div>
@@ -911,8 +856,7 @@ function ouvrirModalLigne(store, ligne) {
     if (!d.nom || !String(d.nom).trim()) { showModalError('Donne un nom à la ligne.'); return false; }
     if (d.regime === 'auto' && !/^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/.test(String(d.isin || '').trim())) { showModalError('ISIN invalide (12 caractères, ex. IE00B5BMR087).'); return false; }
     if (d.regime === 'crypto' && !String(d.coinId || '').trim()) { showModalError('Indique l\'identifiant CoinGecko (ex. bitcoin).'); return false; }
-    const { apports, dca, erreur } = lireVersements(body);
-    if (erreur) { showModalError(erreur); return false; }
+    const { apports } = lireVersements(body);
     const perf = store.get('perfLive') || {};
     const lignes = [...(perf.lignes || [])];
     const nouvelle = {
@@ -923,7 +867,7 @@ function ouvrirModalLigne(store, ligne) {
       coinId: d.regime === 'crypto' ? String(d.coinId).trim().toLowerCase() : '',
       quantite: Number(d.quantite) || 0,
       investi: Number(d.investi) || 0,
-      apports, dca,
+      apports, dca: null,
       vl: d.regime === 'manuel' ? (Number(d.vl) || 0) : (l.vl || 0),
       vlDate: d.regime === 'manuel' && Number(d.vl) !== Number(l.vl) ? new Date().toISOString() : (l.vlDate || (d.regime === 'manuel' ? new Date().toISOString() : '')),
       valeurActuelle: d.regime === 'annuel' ? (Number(d.valeurActuelle) || 0) : (l.valeurActuelle || 0),
