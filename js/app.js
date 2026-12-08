@@ -1,26 +1,26 @@
-import { Store } from './store.js?v=20261208u';
+import { Store } from './store.js?v=20261208v';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261208u';
-import * as Projection from './components/projection.js?v=20261208u';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261208u';
-import * as Patrimoine from './components/patrimoine.js?v=20261208u';
-import * as PerformanceLive from './components/performance-live.js?v=20261208u';
-import * as Contrats from './components/contrats.js?v=20261208u';
-import * as Liberte from './components/liberte.js?v=20261208u';
-import * as Conseiller from './components/conseiller.js?v=20261208u';
-import * as Compte from './components/compte.js?v=20261208u';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261208u';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261208u';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261208u';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261208u';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261208u';
-import * as Hypotheses from './components/hypotheses.js?v=20261208u';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261208u';
-import * as F1 from './components/f1.js?v=20261208u';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261208u';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261208u';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261208v';
+import * as Projection from './components/projection.js?v=20261208v';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261208v';
+import * as Patrimoine from './components/patrimoine.js?v=20261208v';
+import * as PerformanceLive from './components/performance-live.js?v=20261208v';
+import * as Contrats from './components/contrats.js?v=20261208v';
+import * as Liberte from './components/liberte.js?v=20261208v';
+import * as Conseiller from './components/conseiller.js?v=20261208v';
+import * as Compte from './components/compte.js?v=20261208v';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261208v';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261208v';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261208v';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261208v';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261208v';
+import * as Hypotheses from './components/hypotheses.js?v=20261208v';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261208v';
+import * as F1 from './components/f1.js?v=20261208v';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261208v';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261208v';
 
 // Auto-configure Google Drive Client ID
 setClientId('594473713679-k6olf2a2ig455b7b6ilpjgq9anoircao.apps.googleusercontent.com');
@@ -302,14 +302,18 @@ function initNav() {
       <span class="nav-label${item.isProfile ? ' nav-profile-name' : ''}">${label}</span>
       ${item.live ? '<span class="live-dot"></span>' : ''}
     </a>`;
-  }).join('') + (inOutilsGroup ? '</div>' : '') + `
+  }).join('') + (inOutilsGroup ? '</div>' : '');
+
+  // Paddock F1 : tout en bas de la barre laterale, sous le bloc utilisateur
+  document.getElementById('sidebar')?.querySelector('a[data-nav="f1"]')?.remove();
+  document.getElementById('user-bar')?.insertAdjacentHTML('afterend', `
     <a href="#f1" data-nav="f1" title="Paddock F1"
-      class="mt-8 mb-1 flex items-center gap-2.5 px-4 py-1 rounded-lg text-[11px] transition-all text-gray-700 opacity-50 hover:opacity-100 hover:text-pink-400">
+      class="mb-1 flex items-center gap-2.5 px-4 py-1.5 text-[11px] transition-all text-gray-700 opacity-50 hover:opacity-100 hover:text-pink-400">
       <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 21V4m0 0c3-2 6 2 9 0s6-2 9 0v9c-3 2-6-2-9 0s-6 2-9 0"/>
       </svg>
       <span class="nav-label">Paddock F1</span>
-    </a>`;
+    </a>`);
 
   // Intercept nav links so they go through navigate() (needed for sim leave prompt)
   document.querySelectorAll('[data-nav]').forEach(el => {
