@@ -1,4 +1,4 @@
-import { inputField, selectField, getFormData, openModal } from '../utils.js?v=20261208r';
+import { inputField, selectField, getFormData, openModal } from '../utils.js?v=20261208s';
 
 export const ENVELOPPES = [
   { value: 'PEA', label: 'PEA' },

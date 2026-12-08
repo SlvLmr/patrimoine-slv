@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208r';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208s';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -330,7 +330,7 @@ function majRecap(store) {
   const elPv = document.getElementById('pl-recap-pv');
   if (elPv) { vert(elPv, pv >= 0); elPv.innerHTML = `${pv >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pv)}`; }
   const elPct = document.getElementById('pl-recap-pv-pct');
-  if (elPct) { vert(elPct, pv >= 0); elPct.textContent = pct != null ? fmtPct(pct) : ''; }
+  if (elPct) { vert(elPct, pv >= 0); elPct.textContent = pct != null ? fmtPct(pct, 2) : ''; }
   const cartePv = document.getElementById('pl-recap-pv-carte');
   if (cartePv) cartePv.style.background = pv >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)';
   const elJ = document.getElementById('pl-recap-jour');
@@ -510,7 +510,7 @@ function ligneHtml(l, cache) {
         : `<td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</td>
       <td class="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
         <div class="text-xs font-bold ${pvCls}">${flechePv(v.pv)}${fmtSigne(v.pv)}</div>
-        ${pvPct != null ? `<div class="text-[10px] ${pvCls} opacity-75">${fmtPct(pvPct)}</div>` : ''}
+        ${pvPct != null ? `<div class="text-[10px] ${pvCls} opacity-75">${fmtPct(pvPct, 2)}</div>` : ''}
       </td>`}
       <td class="py-2.5 pl-1 pr-3 text-right w-8">
         <button data-edit="${l.id}" class="text-gray-600 hover:text-gray-300 transition p-1" title="Modifier">
@@ -526,7 +526,7 @@ function carteHtml(l, cache) {
   const { v, pvCls, pvPct, sousTitre, cliquable, deplie } = infosLigne(l, cache);
   const droite = v.ok
     ? `<div class="text-[15px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</div>
-       <div class="text-[11px] font-bold ${pvCls} tabular-nums">${flechePv(v.pv)}${fmtSigne(v.pv)}${pvPct != null ? ` <span class="font-semibold opacity-75">· ${fmtPct(pvPct)}</span>` : ''}</div>`
+       <div class="text-[11px] font-bold ${pvCls} tabular-nums">${flechePv(v.pv)}${fmtSigne(v.pv)}${pvPct != null ? ` <span class="font-semibold opacity-75">· ${fmtPct(pvPct, 2)}</span>` : ''}</div>`
     : `<button data-edit="${l.id}" class="text-[11px] font-semibold ${v.manque === 'cours' ? 'text-amber-400' : 'text-amber-400'}">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button>`;
   return `
     <div class="px-4 py-3 ${cliquable ? 'cursor-pointer active:bg-dark-600/30' : ''}" data-ligne="${l.id}" ${cliquable ? `data-histo="${l.isin}"` : ''}>
@@ -644,7 +644,7 @@ function contenuHtml(store) {
         <div id="pl-recap-pv-carte" class="rounded-xl px-4 py-3" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 mb-0.5">Plus-value${gainsRealises > 0 ? '' : ' latente'}</div>
           <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pvAffiche)}</div>
-          <div id="pl-recap-pv-pct" class="text-[11px] font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 tabular-nums">${pvPct != null ? fmtPct(pvPct) : ''}</div>
+          <div id="pl-recap-pv-pct" class="text-[11px] font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 tabular-nums">${pvPct != null ? fmtPct(pvPct, 2) : ''}</div>
         </div>
         <div id="pl-recap-jour-carte" class="rounded-xl px-4 py-3" style="background:${totJour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Aujourd'hui</div>
