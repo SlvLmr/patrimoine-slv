@@ -5,9 +5,9 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261208t';
+import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261208u';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261208t';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261208u';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -145,12 +145,20 @@ function barreHtml(d, prefs) {
 }
 
 // ---------- chapitre 1 : html ----------
-function sRow(label, val, { chef = false, couleur = '' } = {}) {
+// lien: 'milieu' (filet vertical continu + coude) ou 'fin' (dernier enfant,
+// le filet s'arrete au coude) — les liens hierarchiques de l'ancien arbre.
+function sRow(label, val, { chef = false, couleur = '', lien = '' } = {}) {
+  const lienCls = lien ? ` pat-lien${lien === 'fin' ? ' pat-lien-fin' : ''}` : '';
   return `
-    <div class="flex items-center justify-between py-1 text-xs ${chef ? 'font-semibold text-gray-200 border-b border-dark-400/25 mt-1' : ''}">
-      <span class="${chef ? '' : 'pl-4 text-gray-500'}">${label}</span>
+    <div class="flex items-center justify-between py-1 text-xs${lienCls} ${chef ? 'font-semibold text-gray-200 border-b border-dark-400/25 mt-1' : ''}">
+      <span class="${chef ? '' : (lien ? 'text-gray-500' : 'pl-4 text-gray-500')}">${label}</span>
       <span class="font-semibold tabular-nums ${couleur || (chef ? 'text-gray-200' : 'text-gray-300')}">${formatCurrency(val)}</span>
     </div>`;
+}
+
+// Applique les flags de lien a une liste d'enfants (dernier = coude final)
+function avecLiens(items, rendu) {
+  return items.map((x, i) => rendu(x, i === items.length - 1 ? 'fin' : 'milieu')).join('');
 }
 
 function classeCarte(id, icone, iconeBg, nom, total, corpsHtml, { ouvert = false, sousTitre = '', couleurTotal = 'text-gray-100' } = {}) {
@@ -177,29 +185,29 @@ function chapitre1Html(store, d, prefs) {
   const gains = d.totalApports > 0 ? d.totalPlac - d.totalApports : null;
   const corpsLiq = `
     ${sRow('Comptes courants', d.totalCC, { chef: true })}
-    ${d.banques.map(b => sRow(b.label, b.solde)).join('')}
+    ${avecLiens(d.banques, (b, lien) => sRow(b.label, b.solde, { lien }))}
     ${d.totalEpargne > 0 || (d.epargne || []).length ? sRow('Épargne', d.totalEpargne, { chef: true }) : ''}
-    ${(d.epargne || []).map(e => sRow(e.nom, Number(e.solde) || 0)).join('')}`;
+    ${avecLiens(d.epargne || [], (e, lien) => sRow(e.nom, Number(e.solde) || 0, { lien }))}`;
 
   const ordreEnv = ['PEA', 'Ass. vie', 'PEE', 'CTO', 'Crypto', 'Autres'];
   const corpsInv = ordreEnv.filter(env => (d.parEnv[env] || []).length).map(env => `
     ${sRow(env, d.totalEnv(env), { chef: true })}
-    ${(d.parEnv[env] || []).slice().sort((a, b) => valPlac(b) - valPlac(a)).map(p => sRow(p.nom || 'Placement', valPlac(p))).join('')}
+    ${avecLiens((d.parEnv[env] || []).slice().sort((a, b) => valPlac(b) - valPlac(a)), (p, lien) => sRow(p.nom || 'Placement', valPlac(p), { lien }))}
   `).join('') + (d.enfants.length ? `
     <label class="flex items-center gap-2 pt-2 pb-1 mt-1 text-[11px] text-gray-400 cursor-pointer border-t border-dark-400/25">
       <input type="checkbox" id="pat-coche-enfants" ${prefs.enfantsInv ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">
       Inclure les enfants <span class="tabular-nums" style="color:#947A36">(${formatCurrency(d.totalEnfants)})</span>
     </label>` : '') + (d.enfants.length && prefs.enfantsInv ? `
     ${sRow(`Enfants (${d.enfants.length})`, d.totalEnfants, { chef: true, couleur: 'text-[#947A36]' })}
-    ${d.enfants.map(e => `
-      <details class="pl-4 py-0.5">
+    ${d.enfants.map((e, i) => `
+      <details class="py-0.5 pat-lien pat-lien-bloc${i === d.enfants.length - 1 ? ' pat-lien-fin' : ''}">
         <summary class="flex items-center justify-between cursor-pointer select-none text-xs" style="list-style:none">
           <span class="text-gray-400 font-medium">▸ ${e.prenom}</span>
           <span class="font-semibold tabular-nums" style="color:#947A36">${formatCurrency(e.total)}</span>
         </summary>
         <div class="pl-3 pb-1">
-          ${e.lignes.map(l => sRow(l.nom, l.montant)).join('')}
-          ${e.dcaCumul.length ? `<p class="text-[9px] text-gray-600 uppercase tracking-wider mt-1 pl-4">DCA cumulés</p>${e.dcaCumul.map(l => sRow(l.nom, l.cumul, { couleur: 'text-[#947A36]' })).join('')}` : ''}
+          ${avecLiens(e.lignes, (l, lien) => sRow(l.nom, l.montant, { lien }))}
+          ${e.dcaCumul.length ? `<p class="text-[9px] text-gray-600 uppercase tracking-wider mt-1 pl-4">DCA cumulés</p>${avecLiens(e.dcaCumul, (l, lien) => sRow(l.nom, l.cumul, { couleur: 'text-[#947A36]', lien }))}` : ''}
         </div>
       </details>`).join('')}` : '');
 
