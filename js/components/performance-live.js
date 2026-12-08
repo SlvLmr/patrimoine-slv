@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208x';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208y';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -292,6 +292,40 @@ function gainPeriode(jours, v, i, joursEnArriere) {
   return (v[n - 1] - v[idx]) - (i[n - 1] - i[idx]);
 }
 
+// Sparklines : evolution du support sur 1 an, dessinee dans la ligne du
+// tableau — verte si le cours a monte sur la periode, rouge sinon.
+// Reutilise les series deja en cache local (12 h), cout quasi nul.
+async function majSparklines(store) {
+  const svgs = [...document.querySelectorAll('svg[data-spark]')];
+  if (!svgs.length) return;
+  const lignes = store.get('perfLive')?.lignes || [];
+  const unAn = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  for (const svg of svgs) {
+    const l = lignes.find(x => x.id === svg.dataset.spark);
+    if (!l) continue;
+    try {
+      const serie = (await chargerSerie(l, unAn)).filter(p => p[0] >= unAn);
+      if (serie.length < 2) { svg.remove(); continue; }
+      const pas = Math.max(1, Math.ceil(serie.length / 70));
+      const pts = serie.filter((_, i) => i % pas === 0 || i === serie.length - 1);
+      const vals = pts.map(p => p[1]);
+      const min = Math.min(...vals), max = Math.max(...vals);
+      const amp = (max - min) || 1;
+      const W = 150, H = 36, PAD = 3;
+      const x = (i) => (i / (pts.length - 1)) * W;
+      const y = (v) => PAD + (1 - (v - min) / amp) * (H - 2 * PAD);
+      const chemin = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
+      const up = vals[vals.length - 1] >= vals[0];
+      const coul = up ? '#2F6B4F' : '#8F3A44';
+      const pct1an = ((vals[vals.length - 1] / vals[0]) - 1) * 100;
+      svg.innerHTML = `
+        <title>Support sur 1 an : ${pct1an >= 0 ? '+' : ''}${pct1an.toFixed(1)} %</title>
+        <path d="${chemin}L${W},${H}L0,${H}Z" fill="${coul}" opacity="0.10"/>
+        <path d="${chemin}" fill="none" stroke="${coul}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+    } catch (e) { svg.remove(); }
+  }
+}
+
 let _perfEnCours = false;
 let _perfH = null;        // dernier historique reconstruit
 let _perfSelIds = new Set(); // ids des produits selectionnes (vide = Tous)
@@ -569,12 +603,15 @@ function ligneHtml(l, cache) {
   return `
     <tr class="border-b border-dark-400/20 hover:bg-dark-600/30 transition ${cliquable ? 'cursor-pointer' : ''}" data-ligne="${l.id}" ${cliquable ? `data-histo="${l.isin}"` : ''}>
       <td class="py-2.5 pl-4 pr-2 text-left">
-        <div class="flex items-center gap-2">
-          ${cliquable ? `<span class="text-[9px] text-accent-blue transition-transform ${deplie ? 'rotate-90' : ''}" style="display:inline-block">▶</span>` : '<span class="w-2"></span>'}
-          <div>
-            <div class="flex items-center gap-2"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
-            <div class="text-[10px] text-gray-600">${sousTitre}</div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            ${cliquable ? `<span class="text-[9px] text-accent-blue transition-transform ${deplie ? 'rotate-90' : ''}" style="display:inline-block">▶</span>` : '<span class="w-2"></span>'}
+            <div>
+              <div class="flex items-center gap-2"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
+              <div class="text-[10px] text-gray-600">${sousTitre}</div>
+            </div>
           </div>
+          ${(l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId) ? `<svg data-spark="${l.id}" width="150" height="36" viewBox="0 0 150 36" class="flex-shrink-0 mr-2" preserveAspectRatio="none"></svg>` : ''}
         </div>
       </td>
       <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${l.regime === 'annuel' ? '—' : (Number(l.quantite) > 0 ? fmtQte(l.quantite) : '—')}</td>
@@ -1107,6 +1144,8 @@ function cablerZone(store) {
   }));
   // Bloc « Ma performance » (asynchrone : series de cours en cache 12 h)
   majPerf(store);
+  // Mini-courbes 1 an sur chaque ligne du tableau
+  majSparklines(store);
   // Chargement paresseux des panneaux d'historique ouverts
   zone.querySelectorAll('[data-histo-corps]').forEach(async (el) => {
     const isin = el.dataset.histoCorps;
