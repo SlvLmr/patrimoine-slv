@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208y';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208z';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -292,8 +292,10 @@ function gainPeriode(jours, v, i, joursEnArriere) {
   return (v[n - 1] - v[idx]) - (i[n - 1] - i[idx]);
 }
 
-// Sparklines : evolution du support sur 1 an, dessinee dans la ligne du
-// tableau — verte si le cours a monte sur la periode, rouge sinon.
+// Sparklines : evolution du support sur 1 an, collee a la colonne Cours.
+// Trois reperes pour la rendre lisible : pointille au niveau de depart
+// (au-dessus = le support a monte depuis un an), point sur le dernier cours,
+// et % sur 1 an affiche en clair a cote — vert/rouge selon le signe.
 // Reutilise les series deja en cache local (12 h), cout quasi nul.
 async function majSparklines(store) {
   const svgs = [...document.querySelectorAll('svg[data-spark]')];
@@ -303,26 +305,31 @@ async function majSparklines(store) {
   for (const svg of svgs) {
     const l = lignes.find(x => x.id === svg.dataset.spark);
     if (!l) continue;
+    const pctEl = document.querySelector(`[data-spark-pct="${l.id}"]`);
     try {
       const serie = (await chargerSerie(l, unAn)).filter(p => p[0] >= unAn);
-      if (serie.length < 2) { svg.remove(); continue; }
+      if (serie.length < 2) { svg.remove(); if (pctEl) pctEl.remove(); continue; }
       const pas = Math.max(1, Math.ceil(serie.length / 70));
       const pts = serie.filter((_, i) => i % pas === 0 || i === serie.length - 1);
       const vals = pts.map(p => p[1]);
       const min = Math.min(...vals), max = Math.max(...vals);
       const amp = (max - min) || 1;
-      const W = 150, H = 36, PAD = 3;
-      const x = (i) => (i / (pts.length - 1)) * W;
+      const W = 110, H = 30, PAD = 3;
+      const x = (i) => 1 + (i / (pts.length - 1)) * (W - 5);
       const y = (v) => PAD + (1 - (v - min) / amp) * (H - 2 * PAD);
       const chemin = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
       const up = vals[vals.length - 1] >= vals[0];
       const coul = up ? '#2F6B4F' : '#8F3A44';
       const pct1an = ((vals[vals.length - 1] / vals[0]) - 1) * 100;
+      const y0 = y(vals[0]).toFixed(1);
       svg.innerHTML = `
-        <title>Support sur 1 an : ${pct1an >= 0 ? '+' : ''}${pct1an.toFixed(1)} %</title>
-        <path d="${chemin}L${W},${H}L0,${H}Z" fill="${coul}" opacity="0.10"/>
-        <path d="${chemin}" fill="none" stroke="${coul}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
-    } catch (e) { svg.remove(); }
+        <title>Support sur 1 an : ${pct1an >= 0 ? '+' : ''}${pct1an.toFixed(1)} % (pointillé = niveau d'il y a un an)</title>
+        <line x1="0" y1="${y0}" x2="${W}" y2="${y0}" stroke="#555E6B" stroke-width="0.75" stroke-dasharray="2,3" opacity="0.55"/>
+        <path d="${chemin}L${x(pts.length - 1).toFixed(1)},${H}L1,${H}Z" fill="${coul}" opacity="0.10"/>
+        <path d="${chemin}" fill="none" stroke="${coul}" stroke-width="1.5"/>
+        <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(vals[vals.length - 1]).toFixed(1)}" r="2" fill="${coul}"/>`;
+      if (pctEl) { pctEl.textContent = fmtPct(pct1an, 1); pctEl.style.color = coul; pctEl.title = 'Évolution du cours sur 1 an'; }
+    } catch (e) { svg.remove(); if (pctEl) pctEl.remove(); }
   }
 }
 
@@ -496,7 +503,57 @@ function afficherPerf(store) {
   for (let i = debut; i < h.jours.length; i += pas) idxs.push(i);
   if (idxs[idxs.length - 1] !== h.jours.length - 1) idxs.push(h.jours.length - 1);
   const labels = idxs.map(i => new Date(h.jours[i]).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }));
+
+  // Marqueurs DCA : un trait pointille vertical a chaque versement date de la
+  // selection, avec le montant verse inscrit le long du trait (et repris dans
+  // l'infobulle au survol de ce jour-la).
+  const lignesSel = (store.get('perfLive')?.lignes || []).filter(l => !ids.length || _perfSelIds.has(l.id));
+  const versParJour = {};
+  for (const l of lignesSel) {
+    for (const a of (l.apports || [])) {
+      if (a.date && Number(a.montant) > 0) versParJour[a.date] = (versParJour[a.date] || 0) + Number(a.montant);
+    }
+  }
+  const marques = [];
+  let kM = 0;
+  for (const d of Object.keys(versParJour).sort()) {
+    while (kM < idxs.length && h.jours[idxs[kM]] < d) kM++;
+    if (kM >= idxs.length) break;
+    const prev = marques[marques.length - 1];
+    if (prev && prev.pos === kM) prev.montant += versParJour[d];
+    else marques.push({ pos: kM, montant: versParJour[d] });
+  }
+  const marqueursDca = {
+    id: 'marqueursDca',
+    afterDatasetsDraw(chart) {
+      const area = chart.chartArea, xs = chart.scales.x;
+      if (!area || !xs || !marques.length) return;
+      const c = chart.ctx;
+      c.save();
+      for (const m of marques) {
+        const px = xs.getPixelForValue(m.pos);
+        if (px < area.left - 1 || px > area.right + 1) continue;
+        c.strokeStyle = 'rgba(148,122,54,.45)';
+        c.lineWidth = 1;
+        c.setLineDash([2, 4]);
+        c.beginPath();
+        c.moveTo(px, area.top);
+        c.lineTo(px, area.bottom);
+        c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = '#947A36';
+        c.font = '600 8px Inter';
+        c.setTransform(1, 0, 0, 1, px - 3, area.top + 3);
+        c.rotate(Math.PI / 2);
+        c.fillText('+' + Math.round(m.montant).toLocaleString('fr-FR') + ' €', 0, 0);
+        c.setTransform(1, 0, 0, 1, 0, 0);
+      }
+      c.restore();
+    },
+  };
+
   createChart('pl-chart-perf', {
+    plugins: [marqueursDca],
     type: 'line',
     data: {
       labels,
@@ -515,9 +572,14 @@ function afficherPerf(store) {
       plugins: {
         legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, color: '#39414C', font: { size: 10, family: 'Inter' }, padding: 10 } },
         tooltip: { callbacks: { footer: (items) => {
-          if (items.length < 2) return '';
-          const ecart = items[0].parsed.y - items[1].parsed.y;
-          return `Gain : ${ecart >= 0 ? '+' : '−'}${Math.abs(ecart).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+          const out = [];
+          if (items.length >= 2) {
+            const ecart = items[0].parsed.y - items[1].parsed.y;
+            out.push(`Gain : ${ecart >= 0 ? '+' : '−'}${Math.abs(ecart).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`);
+          }
+          const m = items.length ? marques.find(x => x.pos === items[0].dataIndex) : null;
+          if (m) out.push(`Versement : +${m.montant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`);
+          return out.join('\n');
         } } },
       },
       interaction: { mode: 'index', intersect: false },
@@ -603,20 +665,24 @@ function ligneHtml(l, cache) {
   return `
     <tr class="border-b border-dark-400/20 hover:bg-dark-600/30 transition ${cliquable ? 'cursor-pointer' : ''}" data-ligne="${l.id}" ${cliquable ? `data-histo="${l.isin}"` : ''}>
       <td class="py-2.5 pl-4 pr-2 text-left">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            ${cliquable ? `<span class="text-[9px] text-accent-blue transition-transform ${deplie ? 'rotate-90' : ''}" style="display:inline-block">▶</span>` : '<span class="w-2"></span>'}
-            <div>
-              <div class="flex items-center gap-2"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
-              <div class="text-[10px] text-gray-600">${sousTitre}</div>
-            </div>
+        <div class="flex items-center gap-2">
+          ${cliquable ? `<span class="text-[9px] text-accent-blue transition-transform ${deplie ? 'rotate-90' : ''}" style="display:inline-block">▶</span>` : '<span class="w-2"></span>'}
+          <div>
+            <div class="flex items-center gap-2"><span class="text-[13px] font-semibold text-gray-100">${l.nom}</span>${BADGES[l.regime] || ''}</div>
+            <div class="text-[10px] text-gray-600">${sousTitre}</div>
           </div>
-          ${(l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId) ? `<svg data-spark="${l.id}" width="150" height="36" viewBox="0 0 150 36" class="flex-shrink-0 mr-2" preserveAspectRatio="none"></svg>` : ''}
         </div>
       </td>
       <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${l.regime === 'annuel' ? '—' : (Number(l.quantite) > 0 ? fmtQte(l.quantite) : '—')}</td>
       <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${formatCurrency(v.investi)}</td>
-      <td class="py-2.5 px-2 text-right text-xs text-gray-300 tabular-nums whitespace-nowrap">${coursHtml(l, v)}</td>
+      <td class="py-1.5 pl-2 pr-1 text-right">
+        ${(l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId) ? `
+        <div class="inline-flex items-center gap-1.5 align-middle">
+          <span data-spark-pct="${l.id}" class="text-[9px] font-bold tabular-nums whitespace-nowrap"></span>
+          <svg data-spark="${l.id}" width="110" height="30" viewBox="0 0 110 30" class="inline-block flex-shrink-0"></svg>
+        </div>` : ''}
+      </td>
+      <td class="py-2.5 pl-1 pr-2 text-left text-xs text-gray-300 tabular-nums whitespace-nowrap">${coursHtml(l, v)}</td>
       ${incomplet
         ? `<td colspan="2" class="py-2.5 px-2 text-right"><button data-edit="${l.id}" class="text-[11px] font-semibold text-amber-400 hover:opacity-70 transition">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button></td>`
         : `<td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</td>
@@ -630,7 +696,7 @@ function ligneHtml(l, cache) {
         </button>
       </td>
     </tr>
-    ${deplie ? `<tr data-panneau="${l.id}"><td colspan="7" class="px-6 py-4" style="background:rgba(240,238,233,.5)"><div data-histo-corps="${l.isin}" class="text-xs text-gray-500">Chargement de l'historique…</div></td></tr>` : ''}`;
+    ${deplie ? `<tr data-panneau="${l.id}"><td colspan="8" class="px-6 py-4" style="background:rgba(240,238,233,.5)"><div data-histo-corps="${l.isin}" class="text-xs text-gray-500">Chargement de l'historique…</div></td></tr>` : ''}`;
 }
 
 // Carte mobile : lecture en deux lignes, sans tableau
@@ -720,7 +786,7 @@ function contenuHtml(store) {
     const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
     if (!ls.length) return '';
     return `
-      <tr><td colspan="7" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${enTeteSection(pf, ls)}</td></tr>
+      <tr><td colspan="8" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${enTeteSection(pf, ls)}</td></tr>
       ${ls.map(l => ligneHtml(l, cache)).join('')}`;
   }).join('');
   const cartes = ordre.map(pf => {
@@ -782,7 +848,8 @@ function contenuHtml(store) {
             <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2">Ligne</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Quantité</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Investi</th>
-            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Cours</th>
+            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-2 pr-1">1 an</th>
+            <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-1 pr-2">Cours</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Valeur</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">+/- value</th>
             <th class="py-2 pl-1 pr-3"></th>

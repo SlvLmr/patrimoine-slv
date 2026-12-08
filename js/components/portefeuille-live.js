@@ -6,11 +6,45 @@ function computeLiveSoldes(store) {
   return store.computeLiveSoldes();
 }
 
+// Valorisation live : si une ligne de « Performance live » correspond au
+// placement (meme ISIN, sinon meme nom), on affiche quantite × dernier cours
+// connu a la place de la valeur saisie. Purement affichage — la valeur saisie
+// n'est JAMAIS reecrite (regle d'or), et reste le repli sans cours.
+export function placementsAvecValoLive(store, placements) {
+  const lignes = store.get('perfLive')?.lignes || [];
+  if (!lignes.length) return placements;
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem('patrimoine-slv-cours')) || {}; } catch (e) { /* ignore */ }
+  const valeurDe = (l) => {
+    if (l.regime === 'annuel') return Number(l.valeurActuelle) > 0 ? Number(l.valeurActuelle) : null;
+    const qty = Number(l.quantite) || 0;
+    if (!(qty > 0)) return null;
+    if (l.regime === 'manuel') return Number(l.vl) > 0 ? qty * Number(l.vl) : null;
+    const cle = l.regime === 'crypto' ? 'cg:' + (l.coinId || '').toLowerCase() : (l.isin || '').toUpperCase();
+    const q = cache[cle];
+    return q && Number(q.prix) > 0 ? qty * Number(q.prix) : null;
+  };
+  const parIsin = {}, parNom = {};
+  for (const l of lignes) {
+    const v = valeurDe(l);
+    if (v == null) continue;
+    if (l.isin) parIsin[String(l.isin).trim().toUpperCase()] = v;
+    const nomCle = (l.nom || '').trim().toLowerCase();
+    if (nomCle) parNom[nomCle] = v;
+  }
+  return placements.map(p => {
+    const isin = String(p.isin || p.ticker || '').trim().toUpperCase();
+    let v = isin ? parIsin[isin] : undefined;
+    if (v == null) v = parNom[(p.nom || '').trim().toLowerCase()];
+    return v != null ? { ...p, valeur: Math.round(v * 100) / 100 } : p;
+  });
+}
+
 export function render(store) {
   const bankNames = store.getBankNames();
   const comptes = store.get('actifs.comptesCourants') || [];
   const epargne = store.get('actifs.epargne') || [];
-  const placements = store.get('actifs.placements') || [];
+  const placements = placementsAvecValoLive(store, store.get('actifs.placements') || []);
   const immobilier = store.get('actifs.immobilier') || [];
   const emprunts = store.get('passifs.emprunts') || [];
 
