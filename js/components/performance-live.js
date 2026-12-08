@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209b';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -542,30 +542,16 @@ function afficherPerf(store) {
         c.lineTo(px, area.bottom);
         c.stroke();
       }
-      // Puis les montants : horizontaux, centres sur le trait, en quinconce
-      // sur deux rangees pour ne pas se chevaucher ; si ca ne rentre toujours
-      // pas (mobile tres serre), on n'ecrit rien — l'infobulle a le montant.
+      // Puis un simple point or en haut de chaque trait — le montant du
+      // versement n'apparait qu'au survol, dans l'infobulle du jour.
       c.setLineDash([]);
-      c.font = '600 9px Inter';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      const rangs = [-Infinity, -Infinity]; // bord droit occupe par rangee
+      c.fillStyle = '#947A36';
       for (const m of marques) {
         const px = xs.getPixelForValue(m.pos);
         if (px < area.left - 1 || px > area.right + 1) continue;
-        const txt = '+' + Math.round(m.montant).toLocaleString('fr-FR') + ' €';
-        const w = c.measureText(txt).width + 8;
-        const g = px - w / 2, d = px + w / 2;
-        let r = rangs[0] < g ? 0 : rangs[1] < g ? 1 : -1;
-        if (r < 0) continue;
-        rangs[r] = d + 4;
-        const cy = area.top + 8 + r * 13;
-        c.fillStyle = 'rgba(252,251,249,.92)';
         c.beginPath();
-        c.roundRect(g, cy - 6.5, w, 13, 6.5);
+        c.arc(px, area.top + 5, 2.5, 0, Math.PI * 2);
         c.fill();
-        c.fillStyle = '#947A36';
-        c.fillText(txt, px, cy + 0.5);
       }
       c.restore();
     },
