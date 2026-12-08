@@ -1,4 +1,4 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261207g';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261208a';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -653,6 +653,110 @@ function deductFromPocket(store, bankNames, bankName, pocketId, amount) {
   }
 }
 
+// ---- Repartition d'une operation sur plusieurs pockets ----
+// Nouveau format : op.pockets = [{id, montant}] ; l'ancien op.pocket (montant
+// total) reste lu tel quel pour les operations existantes.
+function pocketsDeOp(op) {
+  if (Array.isArray(op.pockets) && op.pockets.length) return op.pockets.filter(p => p.id && p.id !== 'aucun' && Number(p.montant) > 0);
+  if (op.pocket && op.pocket !== 'aucun') return [{ id: op.pocket, montant: Number(op.montant) || 0 }];
+  return [];
+}
+
+function appliquerPocketsOp(store, bankNames, compte, liste, signe = 1) {
+  for (const p of liste) deductFromPocket(store, bankNames, compte, p.id, signe * (Number(p.montant) || 0));
+}
+
+// Etiquette affichee a cote d'une operation : nom(s) du/des pockets deduits,
+// sinon la categorie.
+function etiquetteOp(store, bankNames, op) {
+  const ps = pocketsDeOp(op);
+  if (ps.length) {
+    try {
+      const pks = getBankPockets(store, bankNames, op.compte || bankNames.secondary);
+      const noms = ps.map(x => { const pk = pks.find(k => k.id === x.id); return pk ? pk.label.replace(/^Pocket\s+/i, '') : ''; }).filter(Boolean);
+      if (noms.length) return noms.join(' + ');
+    } catch (e) { /* pocket supprime depuis */ }
+  }
+  return op.categorie || '';
+}
+
+function pocketSplitZoneHtml() {
+  return `
+    <div class="mb-4 -mt-2">
+      <button type="button" id="pocket-split-toggle" class="text-[11px] font-medium text-accent-blue hover:opacity-70 transition">⇆ Répartir sur plusieurs pockets</button>
+      <div id="pocket-split-zone" class="hidden mt-1 rounded-xl border border-dark-400/30 p-3" style="background:rgba(240,238,233,.5)">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-gray-300">Répartition entre pockets</span>
+          <button type="button" id="pocket-split-fermer" class="text-[10px] text-gray-500 hover:text-gray-300 transition">revenir à un seul pocket</button>
+        </div>
+        <div id="pocket-split-rows" class="space-y-1.5"></div>
+        <button type="button" id="pocket-split-add" class="text-[11px] font-semibold text-accent-green hover:opacity-70 transition mt-1.5">+ pocket</button>
+        <div id="pocket-split-reste" class="text-[10px] text-gray-500 mt-1.5"></div>
+      </div>
+    </div>`;
+}
+
+function lireSplitPockets(body) {
+  const zone = body?.querySelector('#pocket-split-zone');
+  if (!zone || zone.classList.contains('hidden')) return null;
+  return [...zone.querySelectorAll('[data-split-row]')].map(r => ({
+    id: r.querySelector('select').value,
+    montant: Math.round((parseFloat(String(r.querySelector('input').value).replace(',', '.')) || 0) * 100) / 100,
+  })).filter(p => p.id && p.id !== 'aucun' && p.montant > 0);
+}
+
+function wireSplitPockets(store, bankNames, prefill = []) {
+  const body = document.getElementById('modal-body');
+  const zone = body?.querySelector('#pocket-split-zone');
+  const rowsEl = body?.querySelector('#pocket-split-rows');
+  const toggle = body?.querySelector('#pocket-split-toggle');
+  const single = body?.querySelector('#pocket-selector-wrap');
+  if (!zone || !rowsEl || !toggle) return;
+  const compteActuel = () => body.querySelector('input[name="compte"]:checked')?.value || bankNames.secondary;
+  const optionsHtml = (sel) => '<option value="aucun">— pocket —</option>' + getBankPockets(store, bankNames, compteActuel()).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${p.label}</option>`).join('');
+  const nombre = (v) => parseFloat(String(v ?? '').replace(',', '.')) || 0;
+  const majReste = () => {
+    const total = nombre(body.querySelector('[name="montant"]')?.value);
+    const somme = [...rowsEl.querySelectorAll('[data-split-row] input')].reduce((s, i) => s + nombre(i.value), 0);
+    const reste = Math.round((total - somme) * 100) / 100;
+    const el = body.querySelector('#pocket-split-reste');
+    if (el) el.innerHTML = `Réparti : <b class="text-gray-300">${formatCurrencyCents(somme)}</b> sur ${formatCurrencyCents(total)} — ${reste < 0 ? `<span class="text-red-400 font-semibold">dépassement de ${formatCurrencyCents(-reste)}</span>` : `reste ${formatCurrencyCents(reste)} hors pocket`}`;
+  };
+  const ajouterRow = (p = {}) => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2';
+    div.setAttribute('data-split-row', '');
+    div.innerHTML = `
+      <select class="pocket-split-sel flex-1 min-w-0 px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-xs">${optionsHtml(p.id)}</select>
+      <input type="text" inputmode="decimal" value="${p.montant ?? ''}" placeholder="€" class="w-20 px-2 py-2 bg-dark-800 border border-dark-400/50 rounded-lg text-gray-200 text-xs text-right">
+      <button type="button" class="text-gray-600 hover:text-red-400 transition text-sm px-1 leading-none" data-split-suppr>×</button>`;
+    div.querySelector('[data-split-suppr]').addEventListener('click', () => { div.remove(); majReste(); });
+    div.querySelector('input').addEventListener('input', majReste);
+    rowsEl.appendChild(div);
+  };
+  const ouvrir = (rows) => {
+    zone.classList.remove('hidden');
+    toggle.classList.add('hidden');
+    single?.classList.add('hidden');
+    rowsEl.innerHTML = '';
+    (rows && rows.length ? rows : [{}]).forEach(ajouterRow);
+    majReste();
+  };
+  toggle.addEventListener('click', () => {
+    const selU = body.querySelector('#pocket-select');
+    const montant = nombre(body.querySelector('[name="montant"]')?.value) || '';
+    ouvrir([(selU && selU.value !== 'aucun') ? { id: selU.value, montant } : { montant }]);
+  });
+  body.querySelector('#pocket-split-fermer')?.addEventListener('click', () => {
+    zone.classList.add('hidden');
+    toggle.classList.remove('hidden');
+    single?.classList.remove('hidden');
+  });
+  body.querySelector('#pocket-split-add')?.addEventListener('click', () => { ajouterRow(); majReste(); });
+  body.querySelector('[name="montant"]')?.addEventListener('input', majReste);
+  if (prefill.length) ouvrir(prefill);
+}
+
 function pocketSelectHtml(pockets, selected = 'aucun', label = 'Déduire du pocket') {
   const opts = pockets.map(p => `<option value="${p.id}" ${p.id === selected ? 'selected' : ''}>${p.label}</option>`).join('');
   return `
@@ -671,10 +775,16 @@ function setupPocketBankSync(store, bankNames) {
   const radios = document.querySelectorAll('#modal-body input[name="compte"]');
   radios.forEach(r => {
     r.addEventListener('change', () => {
-      const sel = document.getElementById('pocket-select');
-      if (!sel) return;
       const pockets = getBankPockets(store, bankNames, r.value);
-      sel.innerHTML = '<option value="aucun">Aucun</option>' + pockets.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+      const opts = pockets.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+      const sel = document.getElementById('pocket-select');
+      if (sel) sel.innerHTML = '<option value="aucun">Aucun</option>' + opts;
+      // Les selects de la repartition multi-pockets suivent aussi la banque
+      document.querySelectorAll('#modal-body .pocket-split-sel').forEach(s => {
+        const cur = s.value;
+        s.innerHTML = '<option value="aucun">— pocket —</option>' + opts;
+        if ([...s.options].some(o => o.value === cur)) s.value = cur;
+      });
     });
   });
 }
@@ -1037,7 +1147,7 @@ export function render(store) {
           ${icon}
           <span class="text-[11px] text-gray-500 w-[4.4rem] flex-shrink-0">${formatDate(op.date)}</span>
           <span class="text-[11px] text-gray-200 truncate">${op.description || '—'}</span>
-          ${op.categorie ? `<span class="text-[9px] font-light text-gray-500 flex-shrink-0">${op.categorie}</span>` : ''}
+          ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] font-light text-gray-500 flex-shrink-0">${et}</span>` : ''; })()}
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
           <span class="text-[11px] font-medium text-gray-100">${sign}${formatCurrencyCents(op.montant)}</span>
@@ -2504,6 +2614,7 @@ export function mount(store, navigate) {
       </div>
       ${paiementFieldHtml('cb')}
       ${pocketSelectHtml(defaultPockets)}
+      ${pocketSplitZoneHtml()}
     `;
     openModal('Ajouter une dépense', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
@@ -2511,8 +2622,16 @@ export function mount(store, navigate) {
       data.compte = document.querySelector('input[name="compte"]:checked')?.value || bankNames.primary;
       data.paiement = document.querySelector('input[name="paiement"]:checked')?.value || 'cb';
       const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
+      const split = lireSplitPockets(document.getElementById('modal-body'));
+      if (split) {
+        if (!split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
+        const somme = split.reduce((s, p) => s + p.montant, 0);
+        if (somme - Number(data.montant) > 0.004) { showModalError('La répartition dépasse le montant de la dépense.'); return false; }
+      }
       const items = store.get('suiviDepenses') || [];
-      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pocket: pocketId !== 'aucun' ? pocketId : undefined, ...data };
+      const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+      if (split && split.length) op.pockets = split;
+      else if (pocketId !== 'aucun') op.pocket = pocketId;
       // Saveback (offert, hors solde) + Round-up (débité du solde) sur les dépenses CB Trade Republic
       if (savebackEligible(op.paiement, op.compte, bankNames.secondary)) {
         const sb = crediterSaveback(store, op.montant);
@@ -2525,12 +2644,13 @@ export function mount(store, navigate) {
       }
       items.unshift(op);
       store.set('suiviDepenses', items);
-      deductFromPocket(store, bankNames, data.compte, pocketId, data.montant);
+      appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(op), 1);
       const bonus = [op.sb ? `Saveback +${op.sb.toFixed(2).replace('.', ',')} €` : '', op.ru ? `Round-up ${op.ru.toFixed(2).replace('.', ',')} € investis` : ''].filter(Boolean).join(' · ');
       showToast(bonus ? `Dépense ajoutée ✓ · ${bonus}` : 'Dépense ajoutée ✓', 'success', 2500);
       navigate('suivi-depenses');
     });
     setupPocketBankSync(store, bankNames);
+    wireSplitPockets(store, bankNames);
     wireCategoryManager(document.getElementById('app-modal'), store, 'depenses');
   });
 
@@ -2566,18 +2686,23 @@ export function mount(store, navigate) {
         </div>
         ${paiementFieldHtml(item.paiement || 'cb')}
         ${pocketSelectHtml(editPockets, item.pocket || 'aucun')}
+        ${pocketSplitZoneHtml()}
       `;
       openModal('Modifier l\'opération', body, () => {
         const data = getFormData(document.getElementById('modal-body'));
         data.compte = document.querySelector('input[name="compte"]:checked')?.value || item.compte;
         const newAff = document.querySelector('input[name="affectation"]:checked')?.value || curAff;
         const pocketId = document.getElementById('pocket-select')?.value || 'aucun';
-        const oldPocket = item.pocket;
-        const oldMontant = Number(item.montant) || 0;
+        const split = lireSplitPockets(document.getElementById('modal-body'));
+        if (split && newAff !== 'revenu') {
+          if (!split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
+          const somme = split.reduce((s, p) => s + p.montant, 0);
+          if (somme - Number(data.montant) > 0.004) { showModalError('La répartition dépasse le montant de la dépense.'); return false; }
+        }
         const oldCompte = item.compte || bankNames.secondary;
 
-        // Reverse old pocket deduction
-        if (oldPocket) deductFromPocket(store, bankNames, oldCompte, oldPocket, -oldMontant);
+        // Annule l'ancienne deduction (un ou plusieurs pockets)
+        appliquerPocketsOp(store, bankNames, oldCompte, pocketsDeOp(item), -1);
 
         // If switched to revenu → move from suiviDepenses to suiviRevenus
         if (newAff === 'revenu') {
@@ -2595,7 +2720,8 @@ export function mount(store, navigate) {
           else if (newAff === 'virement') data.categorie = 'Virement';
           else if (newAff === 'ndf') data.categorie = 'NDF';
           else if (newAff === 'autre') data.categorie = 'Autre';
-          data.pocket = pocketId !== 'aucun' ? pocketId : undefined;
+          if (split && split.length) { data.pockets = split; data.pocket = undefined; }
+          else { data.pockets = undefined; data.pocket = pocketId !== 'aucun' ? pocketId : undefined; }
           data.paiement = document.querySelector('input[name="paiement"]:checked')?.value || item.paiement || 'cb';
           // Saveback / Round-up : on annule les anciens crédits puis on recrédite selon les nouvelles valeurs
           annulerSaveback(store, item.sb);
@@ -2612,13 +2738,16 @@ export function mount(store, navigate) {
               if (ru > 0) item.ru = ru;
             }
           }
+          if (item.pocket === undefined) delete item.pocket;
+          if (item.pockets === undefined) delete item.pockets;
           store.set('suiviDepenses', items);
-          // Apply new pocket deduction if assigned
-          if (data.pocket) deductFromPocket(store, bankNames, data.compte, data.pocket, data.montant);
+          // Applique la nouvelle deduction (un ou plusieurs pockets)
+          appliquerPocketsOp(store, bankNames, data.compte, pocketsDeOp(item), 1);
         }
         navigate('suivi-depenses');
       });
       setupPocketBankSync(store, bankNames);
+      wireSplitPockets(store, bankNames, (item.pockets && item.pockets.length) ? pocketsDeOp(item) : []);
       wireCategoryManager(document.getElementById('app-modal'), store, 'depenses');
     });
   });
@@ -3684,7 +3813,7 @@ export function mount(store, navigate) {
       const id = btn.dataset.delExpense;
       const items = store.get('suiviDepenses') || [];
       const item = items.find(i => i.id === id);
-      if (item && item.pocket) deductFromPocket(store, bankNames, item.compte || bankNames.secondary, item.pocket, -(Number(item.montant) || 0));
+      if (item) appliquerPocketsOp(store, bankNames, item.compte || bankNames.secondary, pocketsDeOp(item), -1);
       if (item) { annulerSaveback(store, item.sb); annulerRoundup(store, item.ru); }
       store.set('suiviDepenses', items.filter(i => i.id !== id));
       navigate('suivi-depenses');
@@ -3743,7 +3872,7 @@ export function mount(store, navigate) {
             ${icon}
             <span class="text-[10px] text-gray-600 w-12 flex-shrink-0">${(op.date || '').slice(5)}</span>
             <span class="text-[12px] text-gray-200 truncate">${op.description || '—'}</span>
-            ${op.categorie ? `<span class="text-[9px] text-gray-600 flex-shrink-0">${op.categorie}</span>` : ''}
+            ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] text-gray-600 flex-shrink-0">${et}</span>` : ''; })()}
           </div>
           <span class="text-[12px] font-medium ${color} ml-2 whitespace-nowrap">${sign}${formatCurrencyCents(Number(op.montant) || 0)}</span>
         </div>`;
