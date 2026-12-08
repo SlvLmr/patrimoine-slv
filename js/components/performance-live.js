@@ -1,8 +1,8 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208o';
-import { createChart } from '../charts/chart-config.js';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261208q';
+import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
 const CACHE_COURS = 'patrimoine-slv-cours';
@@ -312,6 +312,8 @@ function majRecap(store) {
       const r = valoriser(l, cache);
       if (r.ok) { v += r.valeur; i += r.investi; if (r.varJour != null) jour += r.varJour; }
     }
+    // Vue globale : versements nets (comme l'accueil TR) ; vue produit : cout
+    i -= Number(store.get('perfLive')?.gainsRealises) || 0;
   }
   const pv = v - i;
   const pct = i > 0 ? pv / i * 100 : null;
@@ -320,16 +322,17 @@ function majRecap(store) {
   elV.textContent = formatCurrency(v);
   const elI = document.getElementById('pl-recap-investi');
   if (elI) elI.textContent = formatCurrency(i);
+  const vert = (el, ok) => { if (el) { el.classList.toggle('text-accent-green', ok); el.classList.toggle('text-red-400', !ok); } };
   const elPv = document.getElementById('pl-recap-pv');
-  if (elPv) {
-    elPv.className = `text-lg font-bold ${pv >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums`;
-    elPv.innerHTML = `${fmtSigne(pv)}${pct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pct)})</span>` : ''}`;
-  }
+  if (elPv) { vert(elPv, pv >= 0); elPv.innerHTML = `${pv >= 0 ? '▲' : '▼'} ${fmtSigne(pv)}`; }
+  const elPct = document.getElementById('pl-recap-pv-pct');
+  if (elPct) { vert(elPct, pv >= 0); elPct.textContent = pct != null ? fmtPct(pct) : ''; }
+  const cartePv = document.getElementById('pl-recap-pv-carte');
+  if (cartePv) cartePv.style.background = pv >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)';
   const elJ = document.getElementById('pl-recap-jour');
-  if (elJ) {
-    elJ.className = `text-base font-bold ${jour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums`;
-    elJ.innerHTML = `${jour >= 0 ? '▲ ' : '▼ '}${fmtSigne(jour)}`;
-  }
+  if (elJ) { vert(elJ, jour >= 0); elJ.innerHTML = `${jour >= 0 ? '▲ ' : '▼ '}${fmtSigne(jour)}`; }
+  const carteJour = document.getElementById('pl-recap-jour-carte');
+  if (carteJour) carteJour.style.background = jour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)';
 }
 
 // Affiche pastilles + graphique pour la selection courante (Tous / un produit)
@@ -350,10 +353,13 @@ function afficherPerf(store) {
   }
   majRecap(store);
 
-  // Pastilles : du jour, periodes, et globale (depuis le debut)
+  // Pastilles : du jour, periodes, et globale (depuis le debut).
+  // Sur « Tous », la pastille Début inclut les gains deja realises.
+  const gainsRealises = _perfSel === 'tous' ? (Number(store.get('perfLive')?.gainsRealises) || 0) : 0;
   const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365], ['Début', Infinity]];
   const chips = periodes.map(([lbl, j]) => {
-    const g = gainPeriode(h.jours, serie.v, serie.i, j);
+    let g = gainPeriode(h.jours, serie.v, serie.i, j);
+    if (g != null && j === Infinity) g += gainsRealises;
     if (g == null) return `<span class="text-[10px] px-2 py-1 rounded-lg text-gray-600" style="background:rgba(240,238,233,.8)">${lbl} —</span>`;
     const up = g >= 0;
     return `<span class="text-[10px] px-2 py-1 rounded-lg font-semibold ${up ? 'text-accent-green' : 'text-red-400'}" style="background:${up ? 'rgba(47,107,79,.08)' : 'rgba(143,58,68,.08)'}">${lbl} ${up ? '▲' : '▼'} ${fmtSigne(g)}</span>`;
@@ -377,9 +383,9 @@ function afficherPerf(store) {
     data: {
       labels,
       datasets: [
-        // La zone entre les deux courbes EST le gain : verte au-dessus de
-        // l'investi, rouge en dessous — c'est elle qui rend la perf lisible.
-        { label: _perfSel === 'tous' ? 'Valeur (investi + gains)' : `${serie.nom} — valeur`, data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', borderWidth: 2.5, fill: { target: 1, above: 'rgba(47,107,79,.22)', below: 'rgba(143,58,68,.25)' }, tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
+        // Valeur : aire pleine en degrade jusqu'en bas (facon TR) ;
+        // Investi : escalier ardoise bien visible par-dessus.
+        { label: _perfSel === 'tous' ? 'Valeur (investi + gains)' : `${serie.nom} — valeur`, data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', borderWidth: 2.5, fill: 'origin', backgroundColor: (ctx2) => createVerticalGradient(ctx2.chart.ctx, '#2F6B4F', 0.32, 0.02), tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
         { label: 'Investi', data: idxs.map(i => Math.round(serie.i[i] * 100) / 100), borderColor: '#555E6B', borderDash: [6, 4], borderWidth: 2, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
       ],
     },
@@ -563,8 +569,13 @@ function contenuHtml(store) {
     else aCompleter++;
     if (v.ts) tsMin = tsMin == null ? v.ts : Math.min(tsMin, v.ts);
   }
-  const pvAffiche = totV - totI;
-  const pvPct = totI > 0 ? pvAffiche / totI * 100 : null;
+  // Comme TR : les lignes vivent sur le COUT d'acquisition (+values par
+  // position identiques a TR), le recap global sur les VERSEMENTS NETS —
+  // gainsRealises = plus-values deja encaissees sur des ventes et reinvesties.
+  const gainsRealises = Number(store.get('perfLive')?.gainsRealises) || 0;
+  const totNet = totI - gainsRealises;
+  const pvAffiche = totV - totNet;
+  const pvPct = totNet > 0 ? pvAffiche / totNet * 100 : null;
 
   // Sections par plateforme, avec sous-total et detail par enveloppe
   // (pour comparer d'un coup d'oeil avec le total affiche par chaque appli)
@@ -611,11 +622,25 @@ function contenuHtml(store) {
           <button data-add-ligne class="text-[11.5px] font-semibold text-accent-green hover:opacity-70 transition">+ Ajouter une ligne</button>
         </div>
       </div>
-      <div class="px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div><div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div><div id="pl-recap-valeur" class="text-lg font-bold text-gray-100 tabular-nums">${formatCurrency(totV)}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi</div><div id="pl-recap-investi" class="text-lg font-bold text-gray-300 tabular-nums">${formatCurrency(totI)}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Plus-value latente</div><div id="pl-recap-pv" class="text-lg font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${fmtSigne(pvAffiche)}${pvPct != null ? ` <span class="text-xs font-semibold opacity-80">(${fmtPct(pvPct)})</span>` : ''}</div></div>
-        <div><div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Variation du jour</div><div id="pl-recap-jour" class="text-base font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div></div>
+      <div class="px-4 sm:px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
+          <div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500">Valeur totale</div>
+          <div id="pl-recap-valeur" class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${formatCurrency(totV)}</div>
+        </div>
+        <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
+          <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500">Investi <button data-gains-realises class="text-accent-blue normal-case tracking-normal" title="Gains réalisés réinvestis">✎</button></div>
+          <div id="pl-recap-investi" class="text-xl font-bold text-gray-200 tabular-nums" style="line-height:1.5">${formatCurrency(totNet)}</div>
+          ${gainsRealises > 0 ? `<div id="pl-recap-investi-note" class="text-[9px] text-gray-600 tabular-nums -mt-0.5">+ ${formatCurrency(gainsRealises)} de gains réinvestis</div>` : '<div id="pl-recap-investi-note" class="hidden"></div>'}
+        </div>
+        <div id="pl-recap-pv-carte" class="rounded-xl px-4 py-3" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)'}">
+          <div class="text-[9px] uppercase tracking-widest font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80">Plus-value${gainsRealises > 0 ? '' : ' latente'}</div>
+          <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtSigne(pvAffiche)}</div>
+          <div id="pl-recap-pv-pct" class="text-[11px] font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 tabular-nums -mt-0.5">${pvPct != null ? fmtPct(pvPct) : ''}</div>
+        </div>
+        <div id="pl-recap-jour-carte" class="rounded-xl px-4 py-3" style="background:${totJour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)'}">
+          <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500">Aujourd'hui</div>
+          <div id="pl-recap-jour" class="text-xl font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="line-height:1.5">${totJour >= 0 ? '▲ ' : '▼ '}${fmtSigne(totJour)}</div>
+        </div>
       </div>
       <div id="pl-perf" class="px-5 py-4 border-b border-dark-400/30 hidden">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-2.5">
@@ -974,6 +999,15 @@ function cablerZone(store) {
   zone.querySelectorAll('[data-add-ligne]').forEach(b => b.addEventListener('click', () => ouvrirModalLigne(store, null)));
   zone.querySelectorAll('[data-import]').forEach(b => b.addEventListener('click', () => ouvrirModalImport(store)));
   zone.querySelector('[data-refresh]')?.addEventListener('click', () => rafraichir(store, { force: true }));
+  zone.querySelector('[data-gains-realises]')?.addEventListener('click', () => {
+    const actuel = Number(store.get('perfLive')?.gainsRealises) || 0;
+    promptModal('Gains réalisés réinvestis (€)', actuel ? String(actuel).replace('.', ',') : '', (val) => {
+      const montant = Math.max(0, Math.round((parseFloat(String(val).replace(/\s/g, '').replace(',', '.')) || 0) * 100) / 100);
+      const perf = store.get('perfLive') || {};
+      store.set('perfLive', { ...perf, gainsRealises: montant });
+      rerendre(store);
+    }, { label: 'Plus-values déjà encaissées sur des ventes et réinvesties (ex. 235,99). L\'Investi global affichera tes versements nets, comme l\'accueil TR ; les lignes restent sur leur coût d\'achat.', placeholder: '235,99' });
+  });
   zone.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', (e) => {
     e.stopPropagation();
     const l = (store.get('perfLive')?.lignes || []).find(x => x.id === b.dataset.edit);
