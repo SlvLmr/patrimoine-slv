@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209r';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209s';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -22,6 +22,11 @@ const REGIMES = [
 
 let _histoOuverts = new Set();
 let _refreshEnCours = false;
+
+// Titulaire d'une ligne : '' = Moi (defaut), sinon le prenom d'un enfant.
+// Les lignes des enfants vivent dans la meme page mais jamais dans les
+// totaux « Tous » : chacun sa performance, agregat « Famille » sur demande.
+function titulaireDe(l) { return (l.titulaire || '').trim(); }
 
 // ---------- cache ----------
 function lireCache(key) { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; } }
@@ -258,8 +263,10 @@ async function reconstituerHistorique(store) {
 
   const jours = [];
   for (let t = new Date(globalFrom + 'T00:00:00Z'); t <= new Date(today + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1)) jours.push(t.toISOString().slice(0, 10));
-  const totV = new Array(jours.length).fill(0);
+  const totV = new Array(jours.length).fill(0);   // Moi seul (vue « Tous »)
   const totI = new Array(jours.length).fill(0);
+  const totVF = new Array(jours.length).fill(0);  // Moi + enfants (vue « Famille »)
+  const totIF = new Array(jours.length).fill(0);
   const parLigne = {};
   let note = false, couvertes = 0;
 
@@ -283,7 +290,8 @@ async function reconstituerHistorique(store) {
       }
       couvertes++;
       parLigne[l.id] = { nom: l.nom || 'Ligne', v: vArr, i: iArr };
-      for (let i = 0; i < jours.length; i++) { totV[i] += vArr[i]; totI[i] += iArr[i]; }
+      const mienne1 = !titulaireDe(l);
+      for (let i = 0; i < jours.length; i++) { totVF[i] += vArr[i]; totIF[i] += iArr[i]; if (mienne1) { totV[i] += vArr[i]; totI[i] += iArr[i]; } }
       continue;
     }
     const s = series[cleCours(l)];
@@ -312,10 +320,11 @@ async function reconstituerHistorique(store) {
       for (let i = 0; i < jours.length; i++) { vArr[i] = q * prixArr[i]; iArr[i] = inv; }
     }
     parLigne[l.id] = { nom: l.nom || 'Ligne', v: vArr, i: iArr };
-    for (let i = 0; i < jours.length; i++) { totV[i] += vArr[i]; totI[i] += iArr[i]; }
+    const mienne2 = !titulaireDe(l);
+    for (let i = 0; i < jours.length; i++) { totVF[i] += vArr[i]; totIF[i] += iArr[i]; if (mienne2) { totV[i] += vArr[i]; totI[i] += iArr[i]; } }
   }
   if (!couvertes) return null;
-  return { jours, totV, totI, parLigne, note };
+  return { jours, totV, totI, totVF, totIF, parLigne, note };
 }
 
 // Gain sur une periode (Infinity = depuis le debut) pour une paire de series v/i
@@ -376,6 +385,7 @@ async function majSparklines(store) {
 let _perfEnCours = false;
 let _perfH = null;        // dernier historique reconstruit
 let _perfSelIds = new Set(); // ids des produits selectionnes (vide = Tous)
+let _perfFamille = false;    // vue agregee Moi + enfants (pilule « Famille »)
 
 // Enveloppe d'une ligne pour le regroupement des pastilles
 function envDeLigne(store, id) {
@@ -402,10 +412,19 @@ function serieSelection(h, ids) {
 function libelleSelection(store, h, ids) {
   if (!ids.length) return null;
   if (ids.length === 1) return h.parLigne[ids[0]]?.nom || 'Sélection';
+  const lignesAll = store.get('perfLive')?.lignes || [];
+  const titDe = (id) => titulaireDe(lignesAll.find(x => x.id === id) || {});
+  // Groupe entier d'un enfant selectionne → son prenom
+  const tits = new Set(ids.map(titDe));
+  if (tits.size === 1 && [...tits][0]) {
+    const prenom = [...tits][0];
+    const toutes = Object.keys(h.parLigne).filter(id => titDe(id) === prenom);
+    if (toutes.length === ids.length) return prenom;
+  }
   const envs = new Set(ids.map(id => envDeLigne(store, id)));
   if (envs.size === 1) {
     const env = [...envs][0];
-    const toutes = Object.keys(h.parLigne).filter(id => envDeLigne(store, id) === env);
+    const toutes = Object.keys(h.parLigne).filter(id => envDeLigne(store, id) === env && !titDe(id));
     if (toutes.length === ids.length) return env;
   }
   return `Sélection (${ids.length})`;
@@ -428,16 +447,21 @@ function majRecap(store) {
     }
     if (ids.length === 1) nom = choisies[0]?.nom || 'Sélection';
     else {
+      const tits = new Set(choisies.map(l => titulaireDe(l)));
       const envs = new Set(choisies.map(l => l.enveloppe || 'Autre'));
-      nom = envs.size === 1 ? [...envs][0] : `Sélection (${ids.length})`;
+      nom = (tits.size === 1 && [...tits][0]) ? [...tits][0]
+        : envs.size === 1 ? [...envs][0] : `Sélection (${ids.length})`;
     }
   } else {
+    // « Tous » = mes lignes seules ; « Famille » = moi + enfants
     for (const l of lignes) {
+      if (!_perfFamille && titulaireDe(l)) continue;
       const r = valoriser(l, cache);
       if (r.ok) { v += r.valeur; i += r.investi; if (r.varJour != null) jour += r.varJour; }
     }
     // Vue globale : versements nets (comme l'accueil TR) ; vue produit : cout
     i -= Number(store.get('perfLive')?.gainsRealises) || 0;
+    if (_perfFamille) nom = 'Famille';
   }
   const pv = v - i;
   const pct = i > 0 ? pv / i * 100 : null;
@@ -469,47 +493,61 @@ function afficherPerf(store) {
   if (!h) return;
   for (const id of [..._perfSelIds]) if (!h.parLigne[id]) _perfSelIds.delete(id);
   const ids = [..._perfSelIds];
-  const serie = serieSelection(h, ids);
-  const libelle = libelleSelection(store, h, ids);
+  const serie = ids.length ? serieSelection(h, ids)
+    : (_perfFamille ? { v: h.totVF || h.totV, i: h.totIF || h.totI } : { v: h.totV, i: h.totI });
+  const libelle = ids.length ? libelleSelection(store, h, ids) : (_perfFamille ? 'Famille' : null);
 
-  // Selecteur : « Tous », puis les produits groupes par enveloppe
+  // Selecteur : « Tous » (moi), « Famille » (moi + enfants), puis mes produits
+  // groupes par enveloppe, puis un groupe par enfant (etiquette a son prenom)
   const selEl = document.getElementById('pl-perf-sel');
   if (selEl) {
+    const lignesAll = store.get('perfLive')?.lignes || [];
+    const titulaireDeId = (id) => titulaireDe(lignesAll.find(x => x.id === id) || {});
     const parEnv = {};
+    const parEnfant = {};
     for (const id of Object.keys(h.parLigne)) {
+      const t = titulaireDeId(id);
+      if (t) { (parEnfant[t] = parEnfant[t] || []).push(id); continue; }
       const env = envDeLigne(store, id);
       (parEnv[env] = parEnv[env] || []).push(id);
     }
     const ordreEnv = ['PEA', 'AV', 'PEE', 'CTO', 'Crypto', 'Autre'].filter(e => parEnv[e]);
     for (const e of Object.keys(parEnv)) if (!ordreEnv.includes(e)) ordreEnv.push(e);
+    const nomsEnfants = Object.keys(parEnfant).sort();
     const pilule = (actif) => actif
       ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F;box-shadow:0 2px 6px rgba(31,58,95,.25)'
       : 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)';
-    selEl.innerHTML = `
-      <button data-perf-tous class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length)}">Tous</button>
-      ${ordreEnv.map(env => {
-        const groupe = parEnv[env];
-        const toutPris = groupe.every(id => _perfSelIds.has(id));
-        return `
+    const groupeHtml = (cle, attr, idsGrp) => {
+      const toutPris = idsGrp.every(id => _perfSelIds.has(id));
+      return `
         <div class="flex items-center gap-1.5 pl-2 ml-0.5 border-l" style="border-color:rgba(85,94,107,.3)">
-          <button data-perf-env="${env}" title="Tout ${env}" class="text-[9.5px] font-bold uppercase tracking-wider px-2 py-1.5 rounded-md transition whitespace-nowrap"
-            style="${toutPris && ids.length ? 'background:#947A36;color:#FCFBF9' : 'background:rgba(185,160,92,.14);color:#8A702E'}">${env}</button>
-          ${groupe.map(id => `
+          <button ${attr}="${cle}" title="Tout ${cle}" class="text-[9.5px] font-bold uppercase tracking-wider px-2 py-1.5 rounded-md transition whitespace-nowrap"
+            style="${toutPris && ids.length ? 'background:#947A36;color:#FCFBF9' : 'background:rgba(185,160,92,.14);color:#8A702E'}">${cle}</button>
+          ${idsGrp.map(id => `
           <button data-perf-sel="${id}" class="text-[12px] font-semibold px-3.5 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(_perfSelIds.has(id))}">${h.parLigne[id].nom}</button>`).join('')}
         </div>`;
-      }).join('')}`;
-    selEl.querySelector('[data-perf-tous]')?.addEventListener('click', () => { _perfSelIds.clear(); afficherPerf(store); });
+    };
+    selEl.innerHTML = `
+      <button data-perf-tous class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && !_perfFamille)}">Tous</button>
+      ${nomsEnfants.length ? `<button data-perf-famille class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfFamille)}">Famille</button>` : ''}
+      ${ordreEnv.map(env => groupeHtml(env, 'data-perf-env', parEnv[env])).join('')}
+      ${nomsEnfants.map(p => groupeHtml(p, 'data-perf-enf', parEnfant[p])).join('')}`;
+    selEl.querySelector('[data-perf-tous]')?.addEventListener('click', () => { _perfSelIds.clear(); _perfFamille = false; afficherPerf(store); });
+    selEl.querySelector('[data-perf-famille]')?.addEventListener('click', () => { _perfSelIds.clear(); _perfFamille = true; afficherPerf(store); });
     selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => {
       const id = b.dataset.perfSel;
       if (_perfSelIds.has(id)) _perfSelIds.delete(id); else _perfSelIds.add(id);
+      _perfFamille = false;
       afficherPerf(store);
     }));
-    selEl.querySelectorAll('[data-perf-env]').forEach(b => b.addEventListener('click', () => {
-      const groupe = parEnv[b.dataset.perfEnv] || [];
-      if (groupe.every(id => _perfSelIds.has(id))) groupe.forEach(id => _perfSelIds.delete(id));
-      else groupe.forEach(id => _perfSelIds.add(id));
+    const basculeGroupe = (idsGrp) => {
+      if (idsGrp.every(id => _perfSelIds.has(id))) idsGrp.forEach(id => _perfSelIds.delete(id));
+      else idsGrp.forEach(id => _perfSelIds.add(id));
+      _perfFamille = false;
       afficherPerf(store);
-    }));
+    };
+    selEl.querySelectorAll('[data-perf-env]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnv[b.dataset.perfEnv] || [])));
+    selEl.querySelectorAll('[data-perf-enf]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnfant[b.dataset.perfEnf] || [])));
   }
   majRecap(store);
 
@@ -547,7 +585,8 @@ function afficherPerf(store) {
   // Marqueurs DCA : un trait pointille vertical a chaque versement date de la
   // selection, avec le montant verse inscrit le long du trait (et repris dans
   // l'infobulle au survol de ce jour-la).
-  const lignesSel = (store.get('perfLive')?.lignes || []).filter(l => !ids.length || _perfSelIds.has(l.id));
+  const lignesSel = (store.get('perfLive')?.lignes || []).filter(l =>
+    ids.length ? _perfSelIds.has(l.id) : (_perfFamille || !titulaireDe(l)));
   const versParJour = {};
   for (const l of lignesSel) {
     for (const a of (l.apports || [])) {
@@ -789,17 +828,20 @@ function contenuHtml(store) {
       </div>`;
   }
 
-  // Recap — uniquement sur les lignes completes ; les autres sont « à completer »
+  // Recap — uniquement sur MES lignes completes (les enfants ont leurs
+  // sections et leur vue a eux, jamais melanges aux tuiles du haut)
   let totV = 0, totI = 0, totJour = 0, aCompleter = 0, sansCours = 0, tsMin = null;
   for (const l of lignes) {
     const v = valoriser(l, cache);
-    if (v.ok) {
-      totV += v.valeur;
-      totI += v.investi;
-      if (v.varJour != null) totJour += v.varJour;
-    } else if (v.manque === 'cours') sansCours++;
-    else aCompleter++;
     if (v.ts) tsMin = tsMin == null ? v.ts : Math.min(tsMin, v.ts);
+    if (!v.ok) {
+      if (v.manque === 'cours') sansCours++; else aCompleter++;
+      continue;
+    }
+    if (titulaireDe(l)) continue;
+    totV += v.valeur;
+    totI += v.investi;
+    if (v.varJour != null) totJour += v.varJour;
   }
   // Comme TR : les lignes vivent sur le COUT d'acquisition (+values par
   // position identiques a TR), le recap global sur les VERSEMENTS NETS —
@@ -826,21 +868,20 @@ function contenuHtml(store) {
     const detail = envs.length > 1 ? ` <span class="font-semibold normal-case tracking-normal text-gray-600">(${envs.map(([e, v]) => `${e} ${formatCurrency(v)}`).join(' · ')})</span>` : '';
     return `<span class="flex items-center justify-between gap-2 flex-wrap"><span>${pf}</span><span class="font-bold normal-case tracking-normal text-gray-400 tabular-nums">${formatCurrency(tot)}${detail}</span></span>`;
   };
-  const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(lignes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
-  const sections = ordre.map(pf => {
-    const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
-    if (!ls.length) return '';
-    return `
-      <tr><td colspan="8" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${enTeteSection(pf, ls)}</td></tr>
-      ${ls.map(l => ligneHtml(l, cache)).join('')}`;
-  }).join('');
-  const cartes = ordre.map(pf => {
-    const ls = lignes.filter(l => (l.plateforme || 'Autre') === pf);
-    if (!ls.length) return '';
-    return `
-      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:rgba(240,238,233,.75)">${enTeteSection(pf, ls)}</div>
-      <div class="divide-y divide-dark-400/15">${ls.map(l => carteHtml(l, cache)).join('')}</div>`;
-  }).join('');
+  // Mes sections par plateforme, puis une section par enfant (titulaire)
+  const miennes = lignes.filter(l => !titulaireDe(l));
+  const enfantsNoms = [...new Set(lignes.filter(l => titulaireDe(l)).map(l => titulaireDe(l)))].sort();
+  const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(miennes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
+  const groupes = [
+    ...ordre.map(pf => ({ titre: pf, ls: miennes.filter(l => (l.plateforme || 'Autre') === pf), fond: 'rgba(240,238,233,.75)' })),
+    ...enfantsNoms.map(prenom => ({ titre: `👤 ${prenom}`, ls: lignes.filter(l => titulaireDe(l) === prenom), fond: 'rgba(185,160,92,.14)' })),
+  ].filter(g => g.ls.length);
+  const sections = groupes.map(g => `
+      <tr><td colspan="8" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:${g.fond}">${enTeteSection(g.titre, g.ls)}</td></tr>
+      ${g.ls.map(l => ligneHtml(l, cache)).join('')}`).join('');
+  const cartes = groupes.map(g => `
+      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:${g.fond}">${enTeteSection(g.titre, g.ls)}</div>
+      <div class="divide-y divide-dark-400/15">${g.ls.map(l => carteHtml(l, cache)).join('')}</div>`).join('');
 
   return `
     <div class="card-dark rounded-2xl border border-dark-400/30 overflow-hidden">
@@ -1085,15 +1126,25 @@ function regimeImport(c) {
 function ouvrirModalImport(store) {
   const placements = store.get('actifs.placements') || [];
   const lignes = store.get('perfLive')?.lignes || [];
-  const dejaIsin = new Set(lignes.map(x => (x.isin || '').toUpperCase()).filter(Boolean));
-  const dejaNom = new Set(lignes.map(x => (x.nom || '').trim().toLowerCase()).filter(Boolean));
-  const candidats = placements.map(p => {
+  // Deduplication PAR TITULAIRE : le meme ETF peut exister chez moi et chez
+  // un enfant — ce sont des lignes distinctes
+  const dejaIsin = new Set(lignes.map(x => titulaireDe(x) + '|' + (x.isin || '').toUpperCase()).filter(k => !k.endsWith('|')));
+  const dejaNom = new Set(lignes.map(x => titulaireDe(x) + '|' + (x.nom || '').trim().toLowerCase()).filter(k => !k.endsWith('|')));
+  const sources = [
+    ...placements.map(p => ({ p, titulaire: '' })),
+    // Placements declares au nom des enfants (onglets enfants de Projection)
+    ...((store.get('donationConfig') || {}).enfants || []).flatMap(e => {
+      const prenom = (e.prenom || '').trim();
+      return prenom ? (e.placements || []).map(pl => ({ p: { enveloppe: 'CTO', ...pl, nom: pl.nom || pl.type || `CTO ${prenom}` }, titulaire: prenom })) : [];
+    }),
+  ];
+  const candidats = sources.map(({ p, titulaire }) => {
     const isin = String(p.isin || p.ticker || '').trim().toUpperCase();
     const valide = ISIN_RX.test(isin);
-    const c = { p, isin, valide, investi: Number(p.apport) || Number(p.valeur) || 0 };
+    const c = { p, isin, valide, titulaire, investi: Number(p.apport) || Number(p.valeur) || 0 };
     const r = regimeImport(c);
     c.regime = r.regime; c.detail = r.detail;
-    c.deja = (valide && dejaIsin.has(isin)) || dejaNom.has((p.nom || '').trim().toLowerCase());
+    c.deja = (valide && dejaIsin.has(titulaire + '|' + isin)) || dejaNom.has(titulaire + '|' + (p.nom || '').trim().toLowerCase());
     return c;
   });
   if (!candidats.length) { showToast('Aucun placement trouvé dans Projection.', 'info', 4000); return; }
@@ -1104,7 +1155,7 @@ function ouvrirModalImport(store) {
       <input type="checkbox" data-imp="${i}" ${c.deja ? 'disabled' : (c.regime === 'auto' || c.regime === 'crypto') ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">
       <div class="flex-1 min-w-0">
         <div class="text-xs font-semibold text-gray-200 truncate">${c.p.nom || 'Placement'} <span class="text-[8px] font-bold tracking-wider px-1.5 py-0.5 rounded-full ${c.regime === 'auto' || c.regime === 'crypto' ? 'bg-accent-green/10 text-accent-green' : c.regime === 'annuel' ? 'bg-blue-500/10 text-accent-blue' : 'bg-amber-500/10 text-amber-400'}">${BADGE_REG[c.regime]}</span></div>
-        <div class="text-[10px] text-gray-600">${c.detail} · ${normEnveloppe(c.p)}${Number(c.p.dcaMensuel) > 0 ? ` · DCA ${formatCurrency(Number(c.p.dcaMensuel))}/mois à dater` : ''}</div>
+        <div class="text-[10px] text-gray-600">${c.detail} · ${normEnveloppe(c.p)}${c.titulaire ? ` · <span class="font-semibold" style="color:#947A36">👤 ${c.titulaire}</span>` : ''}${Number(c.p.dcaMensuel) > 0 ? ` · DCA ${formatCurrency(Number(c.p.dcaMensuel))}/mois à dater` : ''}</div>
       </div>
       <div class="text-xs text-gray-400 tabular-nums">${formatCurrency(c.investi)}</div>
       ${c.deja ? '<span class="text-[9px] text-accent-green font-semibold uppercase">déjà suivi</span>' : ''}
@@ -1124,6 +1175,7 @@ function ouvrirModalImport(store) {
       nouvelles.push({
         id: 'pl' + Date.now() + Math.random().toString(36).slice(2, 6),
         nom: c.p.nom || 'Placement', plateforme: devinePlateforme(env), enveloppe: env,
+        titulaire: c.titulaire || '',
         regime: c.regime,
         isin: c.regime === 'auto' ? c.isin : '',
         coinId: c.regime === 'crypto' ? devineCoin(c.p.nom) : '',
@@ -1143,11 +1195,16 @@ function ouvrirModalImport(store) {
 function ouvrirModalLigne(store, ligne) {
   const l = ligne || { regime: 'auto', plateforme: 'Trade Republic', enveloppe: 'PEA' };
   const edition = !!ligne;
+  // Titulaire : Moi, ou un des enfants declares (page Enfants)
+  const prenomsEnfants = ((store.get('donationConfig') || {}).enfants || []).map(e => (e.prenom || '').trim()).filter(Boolean);
+  const titulaires = ['Moi', ...prenomsEnfants];
+  if (l.titulaire && !titulaires.includes(l.titulaire)) titulaires.push(l.titulaire);
   openModal(edition ? 'Modifier la ligne' : 'Ajouter une ligne', `
     ${inputField('nom', 'Nom de la ligne', l.nom || '', 'text', 'placeholder="ETF S&P 500 (Acc)"')}
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid ${titulaires.length > 1 ? 'grid-cols-3' : 'grid-cols-2'} gap-3">
       ${selectField('plateforme', 'Plateforme', PLATEFORMES, l.plateforme || 'Trade Republic')}
       ${selectField('enveloppe', 'Enveloppe', ENVELOPPES, l.enveloppe || 'PEA')}
+      ${titulaires.length > 1 ? selectField('titulaire', 'Titulaire', titulaires, l.titulaire || 'Moi') : ''}
     </div>
     ${selectField('regime', 'Récupération du cours', REGIMES, l.regime || 'auto')}
     <div data-champ="auto">${inputField('isin', 'ISIN', l.isin || '', 'text', 'placeholder="IE00B5BMR087" style="text-transform:uppercase"')}</div>
@@ -1188,6 +1245,7 @@ function ouvrirModalLigne(store, ligne) {
       id: l.id || 'pl' + Date.now(),
       nom: String(d.nom).trim(),
       plateforme: d.plateforme, enveloppe: d.enveloppe, regime: d.regime,
+      titulaire: d.titulaire !== undefined ? (d.titulaire !== 'Moi' ? String(d.titulaire).trim() : '') : (l.titulaire || ''),
       isin: d.regime === 'auto' ? String(d.isin).trim().toUpperCase() : (l.isin || ''),
       coinId: d.regime === 'crypto' ? String(d.coinId).trim().toLowerCase() : '',
       quantite: Number(d.quantite) || 0,

@@ -14,20 +14,41 @@ function computeLiveSoldes(store) {
 // montre tout ce qui existe. Purement affichage — la valeur saisie n'est
 // JAMAIS reecrite (regle d'or), et reste le repli sans cours ; rien n'est
 // ecrit dans les placements.
-export function placementsAvecValoLive(store, placements) {
-  const lignes = store.get('perfLive')?.lignes || [];
-  if (!lignes.length) return placements;
+function valeurLiveDe(l) {
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem('patrimoine-slv-cours')) || {}; } catch (e) { /* ignore */ }
-  const valeurDe = (l) => {
-    if (l.regime === 'annuel') return Number(l.valeurActuelle) > 0 ? Number(l.valeurActuelle) : null;
-    const qty = Number(l.quantite) || 0;
-    if (!(qty > 0)) return null;
-    if (l.regime === 'manuel') return Number(l.vl) > 0 ? qty * Number(l.vl) : null;
-    const cle = l.regime === 'crypto' ? 'cg:' + (l.coinId || '').toLowerCase() : (l.isin || '').toUpperCase();
-    const q = cache[cle];
-    return q && Number(q.prix) > 0 ? qty * Number(q.prix) : null;
-  };
+  if (l.regime === 'annuel') return Number(l.valeurActuelle) > 0 ? Number(l.valeurActuelle) : null;
+  const qty = Number(l.quantite) || 0;
+  if (!(qty > 0)) return null;
+  if (l.regime === 'manuel') return Number(l.vl) > 0 ? qty * Number(l.vl) : null;
+  const cle = l.regime === 'crypto' ? 'cg:' + (l.coinId || '').toLowerCase() : (l.isin || '').toUpperCase();
+  const q = cache[cle];
+  return q && Number(q.prix) > 0 ? qty * Number(q.prix) : null;
+}
+
+// Lignes de Performance appartenant a un enfant (titulaire = prenom), valorisees
+// au dernier cours — servies aux cartes Enfants (ici et dans patrimoine.js),
+// en ecartant celles qui doublonneraient un avoir deja declare (nomsDeja).
+export function lignesLiveEnfant(store, prenom, nomsDeja) {
+  const lignes = (store.get('perfLive')?.lignes || []).filter(l => ((l.titulaire || '').trim()) === prenom);
+  const deja = new Set([...(nomsDeja || [])].map(n => (n || '').trim().toLowerCase()));
+  const out = [];
+  for (const l of lignes) {
+    const nomCle = (l.nom || '').trim().toLowerCase();
+    if (deja.has(nomCle)) continue;
+    const v = valeurLiveDe(l);
+    if (v == null) continue;
+    out.push({ nom: l.nom || 'Ligne suivie', montant: Math.round(v * 100) / 100 });
+  }
+  return out;
+}
+
+export function placementsAvecValoLive(store, placements) {
+  // Seules MES lignes (sans titulaire) alimentent mes enveloppes — celles des
+  // enfants vont dans leur carte via lignesLiveEnfant
+  const lignes = (store.get('perfLive')?.lignes || []).filter(l => !((l.titulaire || '').trim()));
+  if (!lignes.length) return placements;
+  const valeurDe = valeurLiveDe;
   const parIsin = {}, parNom = {};
   for (const l of lignes) {
     const v = valeurDe(l);
@@ -143,6 +164,8 @@ export function render(store, prefs) {
       ...(e.livrets || []).map(l => ({ nom: l.nom || 'Livret', montant: Number(l.montant) || 0 })),
       ...(e.placements || []).map(pl => ({ nom: pl.nom || pl.type || 'Placement', montant: Number(pl.valeur) || Number(pl.apport) || 0 })),
     ].filter(d => d.montant > 0);
+    // + les lignes suivies en live dans Performance au nom de cet enfant
+    lignes.push(...lignesLiveEnfant(store, prenom, lignes.map(x => x.nom)));
     const dcaCumul = prenom !== 'Enfant' ? cumulDcaEnfant(prenom) : [];
     return { prenom, lignes, dcaCumul, total: lignes.reduce((sum, d) => sum + d.montant, 0) };
   }).filter(e => e.lignes.length > 0 || e.dcaCumul.length > 0);
