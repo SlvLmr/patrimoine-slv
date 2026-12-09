@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210y';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -22,6 +22,85 @@ const REGIMES = [
 
 let _histoOuverts = new Set();
 let _refreshEnCours = false;
+
+// Compositions indicatives des supports suivis (sources emetteurs, ref.
+// decembre 2026, mises a jour manuelles ~2 fois/an) — base du look-through.
+const EXPO_REF = 'déc. 2026';
+const EXPO = {
+  'FR0011550185': { geo: { 'États-Unis': 100 }, secteurs: { Tech: 35, Finance: 13, 'Santé': 10, 'Conso. discr.': 10, Industrie: 8, Autres: 24 }, top: { Nvidia: 7.5, Apple: 6.5, Microsoft: 6.0, Alphabet: 4.3, Amazon: 3.9, Meta: 2.5, Broadcom: 2.3, Tesla: 1.9, 'Berkshire H.': 1.6, JPMorgan: 1.4 } },
+  'FR0011550193': { geo: { Europe: 100 }, secteurs: { Finance: 22, Industrie: 17, 'Santé': 14, 'Conso.': 12, Tech: 8, Autres: 27 }, top: { ASML: 2.6, SAP: 2.4, 'Novo Nordisk': 1.9, 'Nestlé': 1.8, AstraZeneca: 1.7, Novartis: 1.6, Shell: 1.5, Roche: 1.5, LVMH: 1.3, HSBC: 1.3 } },
+  'FR0013412020': { geo: { 'Émergents': 100 }, secteurs: { Tech: 24, Finance: 22, 'Conso. discr.': 13, Autres: 41 }, top: { TSMC: 10.5, Tencent: 4.5, Samsung: 3.5, Alibaba: 2.8, Xiaomi: 1.3, Meituan: 1.0, 'HDFC Bank': 1.0, Reliance: 0.9, BYD: 0.8, ICBC: 0.7 } },
+  'IE00BK5BQT80': { geo: { 'États-Unis': 62, Europe: 15, 'Émergents': 10, Japon: 6, Autres: 7 }, secteurs: { Tech: 28, Finance: 16, 'Conso. discr.': 11, 'Santé': 10, Industrie: 9, Autres: 26 }, top: { Nvidia: 4.8, Apple: 4.6, Microsoft: 4.0, Alphabet: 2.7, Amazon: 2.5, Meta: 1.7, Broadcom: 1.6, TSMC: 1.3, Tesla: 1.2, 'Berkshire H.': 1.0 } },
+  'IE00B53SZB19': { geo: { 'États-Unis': 97, Autres: 3 }, secteurs: { Tech: 60, 'Conso. discr.': 18, 'Santé': 6, Autres: 16 }, top: { Nvidia: 9.5, Apple: 8.5, Microsoft: 7.8, Alphabet: 5.5, Amazon: 5.3, Broadcom: 5.0, Meta: 3.5, Tesla: 2.8, Netflix: 2.6, Costco: 2.4 } },
+  'FR0013416716': { geo: { Or: 100 }, secteurs: { 'Or physique': 100 }, top: {} },
+  'cg:bitcoin': { geo: { Crypto: 100 }, secteurs: { Crypto: 100 }, top: {} },
+};
+
+// Exposition reelle agregee de toutes les lignes valorisables (toi + enfants)
+function expositionHtml(store, cache) {
+  const lignes = store.get('perfLive')?.lignes || [];
+  let total = 0;
+  const parts = [];
+  for (const l of lignes) {
+    const v = valoriser(l, cache);
+    if (!v.ok || !(v.valeur > 0)) continue;
+    total += v.valeur;
+    parts.push({ cle: cleCours(l), valeur: v.valeur });
+  }
+  if (!(total > 0)) return '';
+  const geo = {}, secteurs = {}, top = {};
+  let nonVentile = 0;
+  for (const p of parts) {
+    const e = EXPO[p.cle];
+    const w = p.valeur / total * 100;
+    if (!e) { nonVentile += w; continue; }
+    for (const [k, pct] of Object.entries(e.geo)) geo[k] = (geo[k] || 0) + w * pct / 100;
+    for (const [k, pct] of Object.entries(e.secteurs)) secteurs[k] = (secteurs[k] || 0) + w * pct / 100;
+    for (const [k, pct] of Object.entries(e.top)) top[k] = (top[k] || 0) + w * pct / 100;
+  }
+  if (nonVentile > 0.05) { geo['Non ventilé'] = nonVentile; secteurs['Non ventilé'] = nonVentile; }
+  const barres = (obj, coul) => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, pct]) => `
+    <div class="flex items-center gap-2 py-0.5">
+      <span class="text-[10.5px] text-gray-400 w-24 flex-shrink-0 truncate">${k}</span>
+      <div class="flex-1 h-2 rounded-full overflow-hidden" style="background:rgba(173,170,161,.25)"><div class="h-full rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%;background:${coul}"></div></div>
+      <span class="text-[10.5px] text-gray-300 font-semibold tabular-nums w-11 text-right">${pct.toFixed(1).replace('.', ',')} %</span>
+    </div>`).join('');
+  const top10 = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const cumulTop = top10.reduce((sm, [, p]) => sm + p, 0);
+  return `
+    <details class="card-dark rounded-2xl border border-dark-400/30 mt-4 overflow-hidden group/expo">
+      <summary class="px-5 py-3.5 cursor-pointer select-none flex items-center justify-between" style="list-style:none">
+        <span class="text-[11px] uppercase tracking-widest font-bold text-gray-500">🌍 Exposition réelle (look-through)</span>
+        <svg class="w-3 h-3 text-gray-600 transition-transform group-open/expo:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </summary>
+      <div class="px-5 pb-4 border-t border-dark-400/25 pt-3">
+        <p class="text-[10.5px] text-gray-500 mb-3">Tes ETF décomposés : à quoi la famille est vraiment exposée, toutes lignes confondues, pondéré par les valorisations du jour. Compositions indicatives (réf. ${EXPO_REF}, ±1-2 pts).</p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-3">
+          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Géographie</p>${barres(geo, '#1F3A5F')}</div>
+          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barres(secteurs, '#947A36')}</div>
+        </div>
+        ${top10.length ? `
+        <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Top 10 positions réelles — ${cumulTop.toFixed(1).replace('.', ',')} % du portefeuille</p>
+        <div class="flex flex-wrap gap-1.5">${top10.map(([k, p]) => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums" style="background:rgba(31,58,95,.08);color:#1F3A5F"><b>${k}</b> ${p.toFixed(1).replace('.', ',')} %</span>`).join('')}</div>` : ''}
+      </div>
+    </details>`;
+}
+
+// Taux annualise « pondere par les flux » : le r tel que chaque versement,
+// capitalise a r depuis sa date, reconstitue la valeur actuelle. Null si
+// moins de 3 mois d'historique ou pas de versements dates.
+function tauxAnnualise(apports, valeur) {
+  const now = Date.now();
+  const flux = (apports || []).filter(a => a.date && Number(a.montant) > 0)
+    .map(a => ({ t: Math.max(0, (now - new Date(a.date).getTime()) / (365.25 * 86400000)), m: Number(a.montant) }));
+  if (!flux.length || !(valeur > 0)) return null;
+  if (Math.max(...flux.map(f => f.t)) < 0.25) return null;
+  const f = (r) => flux.reduce((sm, x) => sm + x.m * Math.pow(1 + r, x.t), 0) - valeur;
+  let lo = -0.95, hi = 10;
+  if (f(lo) > 0 || f(hi) < 0) return null;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (f(mid) > 0) hi = mid; else lo = mid; }
+  return ((lo + hi) / 2) * 100;
+}
 
 // Titulaire d'une ligne : '' = Moi (defaut), sinon le prenom d'un enfant.
 // Les lignes des enfants vivent dans la meme page mais jamais dans les
@@ -496,6 +575,13 @@ function majRecap(store) {
   if (elPv) { vert(elPv, pv >= 0); elPv.innerHTML = `${pv >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pv)}`; }
   const elPct = document.getElementById('pl-recap-pv-pct');
   if (elPct) { vert(elPct, pv >= 0); elPct.textContent = pct != null ? fmtPct(pct, 2) : ''; }
+  const elAn = document.getElementById('pl-recap-pv-an');
+  if (elAn) {
+    const portee = ids.length ? lignes.filter(l => _perfSelIds.has(l.id))
+      : lignes.filter(l => _perfVue === 'famille' ? true : _perfVue === 'enfants' ? titulaireDe(l) : !titulaireDe(l));
+    const tA = tauxAnnualise(portee.flatMap(l => l.apports || []), v);
+    elAn.textContent = tA != null ? `soit ${fmtPct(tA, 2)}/an annualisé` : '';
+  }
   const cartePv = document.getElementById('pl-recap-pv-carte');
   if (cartePv) cartePv.style.background = pv >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)';
   const sepPv = document.getElementById('pl-recap-pv-sep');
@@ -834,6 +920,7 @@ function ligneHtml(l, cache) {
       <td class="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
         <div class="text-xs font-bold ${pvCls}">${flechePv(v.pv)}${fmtSigne(v.pv)}</div>
         ${pvPct != null ? `<div class="text-[10px] ${pvCls} opacity-75">${fmtPct(pvPct, 2)}</div>` : ''}
+        ${(() => { const tA = v.ok ? tauxAnnualise(l.apports, v.valeur) : null; return tA != null ? `<div class="text-[9px] text-gray-500 tabular-nums">${fmtPct(tA, 1)}/an</div>` : ''; })()}
       </td>`}
       <td class="py-2.5 pl-1 pr-3 text-right w-8">
         <button data-edit="${l.id}" class="text-gray-600 hover:text-gray-300 transition p-1" title="Modifier">
@@ -986,6 +1073,8 @@ function contenuHtml(store) {
             <div id="pl-recap-pv-sep" class="w-px self-stretch" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.4)' : 'rgba(143,58,68,.4)'}"></div>
             <div id="pl-recap-pv-pct" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:clamp(0.9rem,3.1vw,1.2rem);line-height:1.3">${pvPct != null ? fmtPct(pvPct, 2) : ''}</div>
           </div>
+          <div id="pl-recap-pv-an" class="text-[10px] text-gray-500 tabular-nums mt-0.5">${(() => { const tA = tauxAnnualise(lignes.filter(l => !titulaireDe(l)).flatMap(l => l.apports || []), totV); return tA != null ? `soit ${fmtPct(tA, 2)}/an annualisé` : ''; })()}
+          </div>
         </div>
         <div id="pl-recap-jour-carte" class="rounded-xl px-4 py-3" style="background:${totJour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Aujourd'hui</div>
@@ -1028,6 +1117,24 @@ function contenuHtml(store) {
         </table>
       </div>
     </div>
+    ${expositionHtml(store, cache)}
+    ${(() => {
+      // Frais annuels estimes : % deja renseignes dans Projection (fraisAnnuels),
+      // appliques aux valorisations du jour — pas de double saisie
+      const placTous = [...(store.get('actifs.placements') || []).map(p => ({ p, tit: '' })),
+        ...((store.get('donationConfig') || {}).enfants || []).flatMap(e => (e.placements || []).map(p => ({ p, tit: (e.prenom || '').trim() })))];
+      let frais = 0;
+      for (const l of lignes) {
+        const v = valoriser(l, cache);
+        if (!v.ok || !(v.valeur > 0)) continue;
+        const isinL = (l.isin || '').toUpperCase();
+        const nomL = (l.nom || '').trim().toLowerCase();
+        const m = placTous.find(x => x.tit === titulaireDe(l) && ((isinL && String(x.p.isin || x.p.ticker || '').toUpperCase() === isinL) || (x.p.nom || '').trim().toLowerCase() === nomL));
+        const pct = Number(m?.p?.fraisAnnuels) || 0;
+        if (pct > 0) frais += v.valeur * pct / 100;
+      }
+      return frais > 0.5 ? `<p class="mt-3 text-[11px] text-gray-500 tabular-nums px-1">💸 Frais annuels estimés : <span class="font-semibold" style="color:#8A702E">${formatCurrency(frais)}</span> <span class="text-gray-600">— selon les frais % renseignés dans Projection, appliqués aux valorisations du jour.</span></p>` : '';
+    })()}
     <div class="mt-4 px-4 py-3 rounded-xl border border-dark-400/30 text-[11.5px] text-gray-500 leading-relaxed" style="background:rgba(240,238,233,.65)">
       <span class="font-semibold text-gray-300">Tes valorisations saisies restent la référence d'Horizon.</span>
       Cette page est informative : rien n'est modifié automatiquement dans tes placements, ta projection ou ta répartition.
