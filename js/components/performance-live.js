@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212c';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212d';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -237,7 +237,7 @@ function expositionHtml(store, cache) {
     ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon · Microsoft · Alphabet · Oracle · Equinix <span class="text-gray-600">— déjà comptés plus haut dans Tech, Communication &amp; Consommation</span>'],
   ].filter(([, , p]) => p > 0.1);
   const barresThemes = THEMES.length === 0 ? '' : `
-    <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Thèmes transverses <span class="font-normal normal-case tracking-normal">— un même titre peut compter dans plusieurs thèmes et dans son secteur</span></p>
+    <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-7 mb-1.5">Thèmes transverses <span class="font-normal normal-case tracking-normal">— un même titre peut compter dans plusieurs thèmes et dans son secteur</span></p>
     ${THEMES.map(([lbl, pic, pct, coul, noms]) => `
     <div class="flex items-center gap-2 py-1">
       <span class="w-5 flex-shrink-0 flex items-center justify-center" style="color:${coul}">${pic}</span>
@@ -259,9 +259,9 @@ function expositionHtml(store, cache) {
       </summary>
       <div class="px-5 pb-4 border-t border-dark-400/25 pt-3">
         <p class="text-[10.5px] text-gray-500 mb-3">Tes ETF décomposés : à quoi la famille est vraiment exposée, toutes lignes confondues, pondéré par les valorisations du jour. Compositions indicatives (réf. ${EXPO_REF}, ±1-2 pts).</p>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-3 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-5 gap-y-3 items-stretch">
           <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Géographie</p>${carteMonde}</div>
-          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barresSecteurs}${barresThemes}</div>
+          <div class="lg:border-l lg:pl-7" style="border-color:rgba(31,36,43,.09)"><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barresSecteurs}${barresThemes}</div>
         </div>
         ${topN.length ? (() => {
           const puce = ([k, p]) => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap mr-1.5 inline-block" style="background:rgba(31,58,95,.08);color:#1F3A5F"><b>${k}</b> ${p.toFixed(1).replace('.', ',')} %</span>`;
