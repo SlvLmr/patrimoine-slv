@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261209i';
+import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261209j';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209i';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209j';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261209i';
+import * as Organigramme from './portefeuille-live.js?v=20261209j';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -24,8 +24,8 @@ const SEG_COLORS = {
 
 const PREFS_KEY = 'patrimoine-slv-prefs-patrimoine';
 function lirePrefs() {
-  try { return { immo: false, epargne: true, enfantsInv: false, ...(JSON.parse(localStorage.getItem(PREFS_KEY)) || {}) }; }
-  catch (e) { return { immo: false, epargne: true, enfantsInv: false }; }
+  try { return { immo: false, epargne: true, enfants: false, enfantsInv: false, ...(JSON.parse(localStorage.getItem(PREFS_KEY)) || {}) }; }
+  catch (e) { return { immo: false, epargne: true, enfants: false, enfantsInv: false }; }
 }
 function ecrirePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* no-op */ } }
 
@@ -130,7 +130,7 @@ function segments(d, prefs) {
     const t = d.totalEnv(env);
     if (t > 0) seg.push([env, t]);
   }
-  if (d.totalEnfants > 0) seg.push(['Enfants', d.totalEnfants]);
+  if (prefs.enfants && d.totalEnfants > 0) seg.push(['Enfants', d.totalEnfants]);
   if (prefs.immo && d.totalImmo > 0) seg.push(['Immobilier', d.totalImmo]);
   const total = seg.reduce((s, [, v]) => s + v, 0);
   return { seg, total };
@@ -226,12 +226,14 @@ function chapitre1Html(store, d, prefs) {
         <div class="flex items-center gap-4 text-[11px] text-gray-400">
           <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="pat-coche-immo" ${prefs.immo ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">Immobilier inclus</label>
           <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="pat-coche-epargne" ${prefs.epargne ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">Épargne incluse</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="pat-coche-enftot" ${prefs.enfants ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900">Enfants inclus</label>
         </div>
       </div>
       <div id="pat-barre">${barreHtml(d, prefs)}</div>
     </div>
-    <!-- L'organigramme hierarchique de l'ancien Portefeuille, tel quel -->
-    <div id="pat-arbre">${Organigramme.render(store)}</div>`;
+    <!-- L'organigramme hierarchique de l'ancien Portefeuille — il suit les
+         coches ci-dessus (totaux et traits : pointille = hors total) -->
+    <div id="pat-arbre">${Organigramme.render(store, prefs)}</div>`;
 }
 
 // ---------- chapitre 2 : DCA ----------
@@ -379,8 +381,9 @@ export function mount(store, navigate) {
     Organigramme.mount(); // redessine les connecteurs de l'organigramme
   }
   function cablerChap1() {
-    document.getElementById('pat-coche-immo')?.addEventListener('change', (e) => { prefs = { ...prefs, immo: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
-    document.getElementById('pat-coche-epargne')?.addEventListener('change', (e) => { prefs = { ...prefs, epargne: e.target.checked }; ecrirePrefs(prefs); recalcBarre(); majFutur(idxCourant); });
+    document.getElementById('pat-coche-immo')?.addEventListener('change', (e) => { prefs = { ...prefs, immo: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); majFutur(idxCourant); });
+    document.getElementById('pat-coche-epargne')?.addEventListener('change', (e) => { prefs = { ...prefs, epargne: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); majFutur(idxCourant); });
+    document.getElementById('pat-coche-enftot')?.addEventListener('change', (e) => { prefs = { ...prefs, enfants: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); });
     document.getElementById('pat-coche-enfants')?.addEventListener('change', (e) => { prefs = { ...prefs, enfantsInv: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); });
   }
   cablerChap1();

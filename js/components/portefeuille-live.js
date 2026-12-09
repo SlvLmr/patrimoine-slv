@@ -67,7 +67,13 @@ export function placementsAvecValoLive(store, placements) {
   return decorees;
 }
 
-export function render(store) {
+// prefs (coches de la page Patrimoine) : epargne / immo / enfants inclus ou
+// non dans les totaux. Un element decoche reste visible mais sort du
+// patrimoine net, et son trait de liaison passe en pointille.
+export function render(store, prefs) {
+  const inclEpargne = !prefs || prefs.epargne !== false;
+  const inclImmo = !prefs || prefs.immo !== false;
+  const inclEnfants = !!(prefs && prefs.enfants);
   const bankNames = store.getBankNames();
   const comptes = store.get('actifs.comptesCourants') || [];
   const epargne = store.get('actifs.epargne') || [];
@@ -99,9 +105,9 @@ export function render(store) {
   const totalPlac = placements.reduce((s, p) => s + (Number(p.valeur) || Number(p.apport) || 0), 0);
   const totalImmo = immobilier.reduce((s, i) => s + (Number(i.valeurActuelle) || 0), 0);
   const totalDette = emprunts.reduce((s, e) => s + (Number(e.capitalRestant) || 0), 0);
-  const totalLiquidites = totalCC + totalEpargne;
-  const totalActifs = totalLiquidites + totalPlac + totalImmo;
-  const patrimoineNet = totalActifs - totalDette;
+  const totalLiquidites = totalCC + (inclEpargne ? totalEpargne : 0);
+  let totalActifs = totalLiquidites + totalPlac + (inclImmo ? totalImmo : 0);
+  let patrimoineNet = totalActifs - totalDette;
 
   // Enfants : cumul des avoirs de chaque enfant (livrets + placements
   // saisis dans la page Enfants / Compte — donationConfig.enfants)
@@ -141,6 +147,8 @@ export function render(store) {
     return { prenom, lignes, dcaCumul, total: lignes.reduce((sum, d) => sum + d.montant, 0) };
   }).filter(e => e.lignes.length > 0 || e.dcaCumul.length > 0);
   const totalEnfants = enfantsParEnfant.reduce((sum, e) => sum + e.total, 0);
+  if (inclEnfants) { totalActifs += totalEnfants; patrimoineNet += totalEnfants; }
+  const tagHorsTotal = '<span class="text-[8px] normal-case tracking-normal font-semibold" style="color:#947A36">hors total</span>';
 
   // Group placements by envelope
   const peaPlac = placements.filter(p => (p.enveloppe || '').startsWith('PEA'));
@@ -264,14 +272,14 @@ export function render(store) {
         </div>
 
         <!-- Immobilier (compact, includes details) -->
-        <div id="ptf-card-immo" class="card-dark rounded-xl sm:rounded-2xl p-2 sm:p-3">
+        <div id="ptf-card-immo" class="card-dark rounded-xl sm:rounded-2xl p-2 sm:p-3"${!inclImmo ? ' data-hors-total="1" style="opacity:.72"' : ''}>
           <div class="flex items-center gap-1 sm:gap-2 mb-1">
             <div class="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-rose-700/15 flex items-center justify-center flex-shrink-0">
               <svg class="w-2 h-2 sm:w-2.5 sm:h-2.5 text-accent-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
               </svg>
             </div>
-            <p class="text-[9px] sm:text-xs text-gray-500 uppercase tracking-wider font-bold">Immo.</p>
+            <p class="text-[9px] sm:text-xs text-gray-500 uppercase tracking-wider font-bold">Immo.${!inclImmo ? ' ' + tagHorsTotal : ''}</p>
           </div>
           <p class="text-sm sm:text-lg font-bold text-accent-blue mb-1 text-center">${fmt(totalImmo)}</p>
           <div class="hidden sm:block space-y-1 mt-1 border-t border-dark-400/20 pt-1">
@@ -306,10 +314,10 @@ export function render(store) {
               </div>
               <p class="text-base font-bold text-accent-blue text-center">${fmt(totalCC)}</p>
             </div>
-            <div id="ptf-card-ep" class="card-dark rounded-xl p-3">
+            <div id="ptf-card-ep" class="card-dark rounded-xl p-3"${!inclEpargne ? ' data-hors-total="1" style="opacity:.72"' : ''}>
               <div class="flex items-center gap-1.5 mb-1">
                 <svg class="w-3 h-3 text-accent-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Épargne</p>
+                <p class="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Épargne${!inclEpargne ? ' ' + tagHorsTotal : ''}</p>
               </div>
               <p class="text-base font-bold text-accent-blue text-center">${fmt(totalEpargne)}</p>
             </div>
@@ -363,9 +371,9 @@ export function render(store) {
             ${l2Envelopes.map(env => {
               const envPlacMap = { cto: ctoPlac, crypto: cryptoPlac, av: avPlac, pee: peePlac, otherplac: otherPlac };
               if (env.id === 'enfants') return `
-            <div id="ptf-card-enfants" class="card-dark rounded-xl p-2">
+            <div id="ptf-card-enfants" class="card-dark rounded-xl p-2"${!inclEnfants ? ' data-hors-total="1" style="opacity:.72"' : ''}>
               <div class="flex items-center justify-between mb-0.5">
-                <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold whitespace-nowrap">${env.label}</p>
+                <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold whitespace-nowrap">${env.label}${!inclEnfants ? ' ' + tagHorsTotal : ''}</p>
               </div>
               <p class="text-sm font-bold text-center whitespace-nowrap" style="color:#947A36">${fmt(env.total)}</p>
             </div>`;
@@ -616,13 +624,14 @@ function drawConnectors(svgId, wrapId, cardIds, colors, filterIds, sourceId) {
     const d = `M ${mid} 0 C ${mid} ${h * 0.55}, ${cx} ${h * 0.55}, ${cx} ${h}`;
 
 
-    // Line
+    // Line — pointillee si la carte cible est hors total (coche decochee)
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     line.setAttribute('d', d);
     line.setAttribute('stroke', color);
     line.setAttribute('stroke-width', '1');
     line.setAttribute('fill', 'none');
     line.setAttribute('opacity', '0.45');
+    if (cards[i] && cards[i].dataset && cards[i].dataset.horsTotal) line.setAttribute('stroke-dasharray', '3,4');
     svg.appendChild(line);
 
   });
