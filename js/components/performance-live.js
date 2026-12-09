@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209d';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209e';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -854,7 +854,7 @@ function contenuHtml(store) {
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Quantité</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Investi</th>
             <th class="text-center text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2" title="Évolution du cours du support sur 1 an">Évolution 1 an</th>
-            <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2" title="Cours à l'instant">Cours</th>
+            <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2 whitespace-nowrap" title="Cours à l'instant">Cours du jour</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Valeur</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">+/- value</th>
             <th class="py-2 pl-1 pr-3"></th>
