@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211l';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211m';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -132,7 +132,7 @@ function expositionHtml(store, cache) {
   }).join('');
 
   const THEMES = [
-    ['IA', ico('<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M12 4.5h3"/><circle cx="12" cy="4" r="0.4"/><path d="M8.8 13v1.6M15.2 13v1.6M9.5 16.8h5"/>'), themeIA, '#1F3A5F', 'Nvidia · Microsoft · Alphabet · Meta · TSMC · Broadcom · Anthropic (via Amazon & Alphabet)'],
+    ['IA', ico('<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M12 4.5h3"/><circle cx="12" cy="4" r="0.4"/><path d="M8.8 13v1.6M15.2 13v1.6M9.5 16.8h5"/>'), themeIA, '#1F3A5F', 'Nvidia · Microsoft · Alphabet · Meta · TSMC · Broadcom · Anthropic (ANT)'],
     ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon (AWS) · Microsoft (Azure) · Alphabet · Oracle · Equinix'],
   ].filter(([, , p]) => p > 0.1);
   const barresThemes = THEMES.length === 0 ? '' : `
