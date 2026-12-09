@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210l';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210m';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -47,8 +47,8 @@ function fmtSigne(v) {
 function fmtQte(v) { return (Number(v) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 6 }); }
 // Pour les gros chiffres en Fraunces : espace de milliers normal (l'espace
 // fine insecable y est quasi invisible et colle les chiffres)
-function fmtTuile(v) { return formatCurrency(v).replace(/[  ]/g, ' '); }
-function fmtTuileSigne(v) { return fmtSigne(v).replace(/[  ]/g, ' '); }
+function fmtTuile(v) { return formatCurrency(v).replace(/[\u202f\u00a0 ]/g, '\u00a0'); }
+function fmtTuileSigne(v) { return fmtSigne(v).replace(/[\u202f\u00a0 ]/g, '\u00a0'); }
 // Date + heure absolues de la derniere mise a jour des cours (quasi reel :
 // l'horodatage doit etre visible, pas seulement un relatif)
 function fmtMajCours(ts) {
@@ -959,24 +959,24 @@ function contenuHtml(store) {
       <div class="px-4 sm:px-5 py-4 border-b border-dark-400/30 grid grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_0.9fr] gap-2.5">
         <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
           <div id="pl-recap-titre" class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Valeur totale</div>
-          <div id="pl-recap-valeur" class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${fmtTuile(totV)}</div>
+          <div id="pl-recap-valeur" class="font-bold text-gray-100 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:clamp(1.05rem,4vw,1.5rem);line-height:1.25">${fmtTuile(totV)}</div>
         </div>
         <div class="rounded-xl px-4 py-3" style="background:rgba(240,238,233,.65)">
           <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Investi <button data-gains-realises class="text-accent-blue normal-case tracking-normal text-[11px] px-1" title="Gains réalisés réinvestis">✎</button></div>
-          <div id="pl-recap-investi" class="font-bold text-gray-200 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${fmtTuile(totNet)}</div>
+          <div id="pl-recap-investi" class="font-bold text-gray-200 tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:clamp(1.05rem,4vw,1.5rem);line-height:1.25">${fmtTuile(totNet)}</div>
           ${gainsRealises > 0 ? `<div id="pl-recap-investi-note" class="text-[9px] text-gray-600 tabular-nums">+ ${formatCurrency(gainsRealises)} de gains réinvestis</div>` : '<div id="pl-recap-investi-note" class="hidden"></div>'}
         </div>
         <div id="pl-recap-pv-carte" class="rounded-xl px-4 py-3" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.10)' : 'rgba(143,58,68,.10)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} opacity-80 mb-0.5">Plus-value${gainsRealises > 0 ? '' : ' latente'}</div>
           <div class="flex items-center gap-2 flex-wrap">
-            <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:1.4rem;line-height:1.3">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pvAffiche)}</div>
+            <div id="pl-recap-pv" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:clamp(1rem,3.6vw,1.4rem);line-height:1.3">${pvAffiche >= 0 ? '▲' : '▼'} ${fmtTuileSigne(pvAffiche)}</div>
             <div id="pl-recap-pv-sep" class="w-px self-stretch" style="background:${pvAffiche >= 0 ? 'rgba(47,107,79,.4)' : 'rgba(143,58,68,.4)'}"></div>
-            <div id="pl-recap-pv-pct" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:1.2rem;line-height:1.3">${pvPct != null ? fmtPct(pvPct, 2) : ''}</div>
+            <div id="pl-recap-pv-pct" class="font-bold ${pvAffiche >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums whitespace-nowrap" style="font-family:'Fraunces',Georgia,serif;font-size:clamp(0.9rem,3.1vw,1.2rem);line-height:1.3">${pvPct != null ? fmtPct(pvPct, 2) : ''}</div>
           </div>
         </div>
         <div id="pl-recap-jour-carte" class="rounded-xl px-4 py-3" style="background:${totJour >= 0 ? 'rgba(47,107,79,.06)' : 'rgba(143,58,68,.06)'}">
           <div class="text-[9px] uppercase tracking-widest font-semibold text-gray-500 mb-0.5">Aujourd'hui</div>
-          <div id="pl-recap-jour" class="font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:1.5rem;line-height:1.25">${totJour >= 0 ? '▲' : '▼'} ${fmtTuileSigne(totJour)}</div>
+          <div id="pl-recap-jour" class="font-bold ${totJour >= 0 ? 'text-accent-green' : 'text-red-400'} tabular-nums" style="font-family:'Fraunces',Georgia,serif;font-size:clamp(1.05rem,4vw,1.5rem);line-height:1.25">${totJour >= 0 ? '▲' : '▼'} ${fmtTuileSigne(totJour)}</div>
         </div>
       </div>
       <div id="pl-perf" class="px-5 py-4 border-b border-dark-400/30 hidden">
