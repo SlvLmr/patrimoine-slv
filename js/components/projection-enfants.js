@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210k';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210l';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -512,7 +512,7 @@ function renderTable(snapshots, groupKeys) {
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm table-fixed min-w-[900px]">
-          <thead class="bg-dark-800/50 text-gray-500 text-[10px] whitespace-nowrap">
+          <thead class="bg-dark-800/50 text-gray-500 text-[10px]">
             <tr>
               <th class="w-[72px] px-1 py-1.5 text-center">Année</th>
               <th class="w-[28px] px-0 py-1.5 text-center">An</th>
