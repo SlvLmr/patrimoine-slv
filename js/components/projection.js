@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209l';
+import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209m';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209l';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261209l';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209m';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261209m';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209l';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209m';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -82,6 +82,16 @@ function renderProjTabs(store) {
         ${e.prenom || 'Enfant ' + (i + 1)}${childAge(e.dateNaissance) !== null ? ' \u00b7 ' + childAge(e.dateNaissance) + ' ans' : ''}
       </button>`).join('')}
     </div>`;
+}
+
+// Derniere saisie de donnees (placements, hypotheses, actualisations) : la
+// projection repose sur ce que l'utilisateur a renseigne — on affiche quand.
+function majDonneesHtml() {
+  let t = null;
+  try { t = localStorage.getItem('patrimoine-slv-data-maj'); } catch (e) { /* ignore */ }
+  if (!t) return '';
+  const d = new Date(t);
+  return `<p class="text-[11px] mt-1 font-medium" style="color:#947A36">✓ Données renseignées — dernière saisie le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>`;
 }
 
 export function render(store) {
@@ -227,7 +237,9 @@ export function render(store) {
             </button>
           </div>
         </h2>
-        <p class="text-gray-500 text-sm mt-1">Simule l'évolution de ton patrimoine dans le temps</p>
+        <p class="text-gray-500 text-sm mt-1">Simule l’évolution de ton patrimoine dans le temps</p>
+        ${majDonneesHtml()}
+        ${majDonneesHtml()}
       </div>
       ${renderProjTabs(store)}
 
@@ -1866,7 +1878,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209l');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209m');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

@@ -1,5 +1,5 @@
 import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast } from './utils.js?v=20261209l';
+import { showToast } from './utils.js?v=20261209m';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -245,6 +245,8 @@ function saveState(profileId, state) {
   try {
     localStorage.setItem(getStorageKey(profileId), JSON.stringify(state));
     _lastLocalSaveAt = new Date().toISOString();
+    // Horodatage persistant de la derniere saisie — affiche sur Projection
+    try { localStorage.setItem('patrimoine-slv-data-maj', _lastLocalSaveAt); } catch (e) { /* plein */ }
     const user = getCurrentUser();
     if (user) {
       // Debounce cloud saves: wait 500ms for rapid successive changes

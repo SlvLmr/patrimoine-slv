@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209l';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209m';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -44,6 +44,12 @@ function fmtQte(v) { return (Number(v) || 0).toLocaleString('fr-FR', { maximumFr
 // fine insecable y est quasi invisible et colle les chiffres)
 function fmtTuile(v) { return formatCurrency(v).replace(/[  ]/g, ' '); }
 function fmtTuileSigne(v) { return fmtSigne(v).replace(/[  ]/g, ' '); }
+// Date + heure absolues de la derniere mise a jour des cours (quasi reel :
+// l'horodatage doit etre visible, pas seulement un relatif)
+function fmtMajCours(ts) {
+  const d = new Date(ts);
+  return `${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+}
 function ilYA(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return "à l'instant";
@@ -840,7 +846,7 @@ function contenuHtml(store) {
     <div class="card-dark rounded-2xl border border-dark-400/30 overflow-hidden">
       <div class="px-5 py-3.5 border-b border-dark-400/30 flex items-center justify-between flex-wrap gap-2">
         <div class="flex items-center gap-3">
-          <span id="pl-fraicheur" class="text-[11px] text-gray-500">${_refreshEnCours ? '⟳ mise à jour…' : (tsMin ? `<span class="text-accent-green">●</span> cours ${ilYA(tsMin)}` : 'cours non chargés')}${sansCours ? ` · <span class="text-amber-400">${sansCours} sans cours</span>` : ''}${aCompleter ? ` · <span class="text-amber-400">✎ ${aCompleter} ligne${aCompleter > 1 ? 's' : ''} à compléter</span>` : ''}</span>
+          <span id="pl-fraicheur" class="text-[11px] text-gray-500">${_refreshEnCours ? '⟳ mise à jour…' : (tsMin ? `<span class="text-accent-green">●</span> <span class="font-semibold text-gray-300">Cours mis à jour le ${fmtMajCours(tsMin)}</span> (${ilYA(tsMin)})` : 'cours non chargés')}${sansCours ? ` · <span class="text-amber-400">${sansCours} sans cours</span>` : ''}${aCompleter ? ` · <span class="text-amber-400">✎ ${aCompleter} ligne${aCompleter > 1 ? 's' : ''} à compléter</span>` : ''}</span>
         </div>
         <div class="flex items-center gap-4">
           <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70" style="color:#B9A05C">↻ Actualiser</button>
