@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211c';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211e';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -59,12 +59,57 @@ function expositionHtml(store, cache) {
     for (const [k, pct] of Object.entries(e.top)) top[k] = (top[k] || 0) + w * pct / 100;
   }
   if (nonVentile > 0.05) { geo['Non ventilé'] = nonVentile; secteurs['Non ventilé'] = nonVentile; }
-  const barres = (obj, coul) => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, pct]) => `
-    <div class="flex items-center gap-2 py-0.5">
-      <span class="text-[10.5px] text-gray-400 w-24 flex-shrink-0 truncate">${k}</span>
-      <div class="flex-1 h-2 rounded-full overflow-hidden" style="background:rgba(173,170,161,.25)"><div class="h-full rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%;background:${coul}"></div></div>
-      <span class="text-[10.5px] text-gray-300 font-semibold tabular-nums w-11 text-right">${pct.toFixed(1).replace('.', ',')} %</span>
-    </div>`).join('');
+  // --- Carte du monde stylisee : chaque region teintee selon son poids ---
+  const carteMonde = (() => {
+    const w = (k) => geo[k] || 0;
+    const regions = [
+      { k: 'États-Unis', path: 'M14,28 L52,18 L88,24 L94,42 L80,56 L88,66 L70,78 L48,84 L34,70 L18,52 Z', cx: 50, cy: 48 },
+      { k: 'Émergents', path: 'M72,92 L96,88 L108,104 L104,130 L92,156 L80,150 L72,120 Z', cx: 88, cy: 120, sans: true },
+      { k: 'Europe', path: 'M152,26 L178,20 L196,28 L192,46 L198,60 L178,64 L160,58 L150,42 Z', cx: 174, cy: 42 },
+      { k: 'Émergents', path: 'M152,70 L190,66 L202,86 L198,118 L182,148 L166,142 L152,108 Z', cx: 176, cy: 104, sans: true },
+      { k: 'Émergents', path: 'M198,22 L262,16 L300,30 L296,56 L268,66 L252,92 L236,100 L216,80 L202,56 Z', cx: 250, cy: 50, sans: true },
+      { k: 'Japon', path: 'M306,40 L314,36 L318,52 L310,66 L304,56 Z', cx: 311, cy: 50 },
+      { k: 'Autres', path: 'M276,118 L310,112 L326,128 L318,150 L292,154 L276,138 Z', cx: 300, cy: 133 },
+    ];
+    // les parts d'une meme cle (Émergents) ne s'additionnent qu'une fois dans
+    // les etiquettes : on marque la premiere occurrence
+    const vu = new Set();
+    const formes = regions.map(r => {
+      const pct = w(r.k);
+      const teinte = pct > 0 ? Math.min(0.9, 0.18 + pct / 100 * 0.9) : 0;
+      const etiquette = pct > 0.5 && !vu.has(r.k) && !r.sans ? `<text x="${r.cx}" y="${r.cy}" text-anchor="middle" font-size="11" font-weight="700" fill="#1F242B" stroke="#FCFBF9" stroke-width="3" paint-order="stroke" font-family="Inter,sans-serif">${pct.toFixed(0)}%</text>` : '';
+      if (pct > 0.5 && !r.sans) vu.add(r.k);
+      return `<path d="${r.path}" fill="${pct > 0 ? '#1F3A5F' : '#8A93A0'}" opacity="${pct > 0 ? teinte : 0.14}" stroke="rgba(85,94,107,.35)" stroke-width="0.8"/>` + etiquette;
+    }).join('');
+    // Emergents : etiquette unique au centre de l'Asie
+    const emPct = w('Émergents');
+    const emLbl = emPct > 0.5 ? `<text x="250" y="52" text-anchor="middle" font-size="11" font-weight="700" fill="#1F242B" stroke="#FCFBF9" stroke-width="3" paint-order="stroke" font-family="Inter,sans-serif">${emPct.toFixed(0)}%</text>` : '';
+    const horsCarte = ['Or', 'Crypto', 'Non ventilé'].filter(k => w(k) > 0.05)
+      .map(k => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums" style="background:rgba(185,160,92,.14);color:#8A702E">${k === 'Or' ? '🪙' : k === 'Crypto' ? '₿' : '❔'} <b>${k}</b> ${w(k).toFixed(1).replace('.', ',')} %</span>`).join(' ');
+    const legende = [['États-Unis'], ['Europe'], ['Émergents'], ['Japon'], ['Autres']].map(([k]) => w(k) > 0.05 ? `<span class="text-[10px] text-gray-500 tabular-nums"><span class="inline-block w-2 h-2 rounded-sm mr-1" style="background:#1F3A5F;opacity:${Math.min(0.9, 0.18 + w(k) / 100 * 0.9)}"></span>${k} <b class="text-gray-300">${w(k).toFixed(1).replace('.', ',')} %</b></span>` : '').filter(Boolean).join(' · ');
+    return `
+      <svg viewBox="0 0 340 170" class="w-full" style="max-height:190px">${formes}${emLbl}</svg>
+      <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1">${legende}</div>
+      ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}`;
+  })();
+
+  // --- Secteurs : pictos + barres colorees ---
+  const SECT_META = {
+    Tech: ['💻', '#1F3A5F'], Finance: ['🏦', '#2B6B7A'], 'Santé': ['💊', '#2F6B4F'],
+    'Conso. discr.': ['🛍️', '#7C94B5'], 'Conso.': ['🛒', '#7C94B5'], Industrie: ['🏭', '#555E6B'],
+    'Or physique': ['🪙', '#B9A05C'], Crypto: ['₿', '#8A93A0'], Autres: ['🧩', '#9AA0AA'], 'Non ventilé': ['❔', '#ADAAA1'],
+  };
+  const barresSecteurs = Object.entries(secteurs).sort((a, b) => b[1] - a[1]).map(([k, pct]) => {
+    const [pic, coul] = SECT_META[k] || ['▪️', '#9AA0AA'];
+    return `
+    <div class="flex items-center gap-2 py-1">
+      <span class="text-[13px] w-5 text-center flex-shrink-0">${pic}</span>
+      <span class="text-[10.5px] text-gray-400 w-20 flex-shrink-0 truncate">${k}</span>
+      <div class="flex-1 h-2.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%;background:${coul}"></div></div>
+      <span class="text-[11px] font-bold tabular-nums w-12 text-right" style="color:${coul}">${pct.toFixed(1).replace('.', ',')} %</span>
+    </div>`;
+  }).join('');
+
   const top10 = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const cumulTop = top10.reduce((sm, [, p]) => sm + p, 0);
   return `
@@ -75,9 +120,9 @@ function expositionHtml(store, cache) {
       </summary>
       <div class="px-5 pb-4 border-t border-dark-400/25 pt-3">
         <p class="text-[10.5px] text-gray-500 mb-3">Tes ETF décomposés : à quoi la famille est vraiment exposée, toutes lignes confondues, pondéré par les valorisations du jour. Compositions indicatives (réf. ${EXPO_REF}, ±1-2 pts).</p>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-3">
-          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Géographie</p>${barres(geo, '#1F3A5F')}</div>
-          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barres(secteurs, '#947A36')}</div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-3 items-start">
+          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Géographie</p>${carteMonde}</div>
+          <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barresSecteurs}</div>
         </div>
         ${top10.length ? `
         <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Top 10 positions réelles — ${cumulTop.toFixed(1).replace('.', ',')} % du portefeuille</p>
