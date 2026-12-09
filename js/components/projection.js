@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209n';
+import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209o';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209n';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261209n';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209o';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261209o';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209n';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209o';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -606,11 +606,11 @@ export function render(store) {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card">
           <p class="text-sm text-gray-400 mb-2">${first?.label || 'Fin ' + new Date().getFullYear()}</p>
-          <p class="text-2xl font-bold text-gray-200">${formatCurrency(firstNet)}</p>
-          <div class="flex gap-3 mt-2 text-xs text-gray-500">
-            <span>Immo ${formatCurrency(firstImmo)}</span>
-            <span>·</span>
-            <span>Liq. ${formatCurrency(firstFin)}</span>
+          <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstNet).replace(/[\u202f\u00a0]/g, ' ')}</p>
+          <div class="flex gap-3 mt-2 text-xs">
+            <span style="color:#A85A2E">Immo ${formatCurrency(firstImmo)}</span>
+            <span class="text-gray-600">·</span>
+            <span style="color:#3A567A">Liq. ${formatCurrency(firstFin)}</span>
           </div>
         </div>
         ${targetYears.map((targetYr, i) => {
@@ -625,11 +625,11 @@ export function render(store) {
           return `
         <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card ${glows[i % 3]}">
           <p class="text-sm text-gray-400 mb-2">Fin ${targetCalYear} <span class="text-gray-600">(+<input type="number" class="kpi-year-input bg-transparent border-b border-dashed border-gray-600 w-8 text-center text-gray-400 focus:border-accent-cyan focus:text-gray-200 outline-none" value="${targetYr}" min="1" max="50" data-kpi-idx="${i}"> ans)</span></p>
-          <p class="text-2xl font-bold gradient-text">${formatCurrency(net)}</p>
+          <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#947A36">${formatCurrency(net).replace(/[\u202f\u00a0]/g, ' ')}</p>
           <div class="flex gap-3 mt-2 text-xs">
-            <span class="text-pink-400">Immo ${formatCurrency(immo)}</span>
+            <span style="color:#A85A2E">Immo ${formatCurrency(immo)}</span>
             <span class="text-gray-600">·</span>
-            <span class="text-purple-400">Liq. ${formatCurrency(liq)}</span>
+            <span style="color:#3A567A">Liq. ${formatCurrency(liq)}</span>
           </div>
           <div class="flex items-center gap-2 mt-2">
             <span class="text-sm ${evol >= 0 ? 'text-accent-green' : 'text-accent-red'}">${evol >= 0 ? '+' : ''}${formatCurrency(evol)}</span>
@@ -1878,7 +1878,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209n');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209o');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
