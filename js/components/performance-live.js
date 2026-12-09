@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211p';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211q';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -28,14 +28,14 @@ let _refreshEnCours = false;
 // decembre 2026, mises a jour manuelles ~2 fois/an) — base du look-through.
 const EXPO_REF = 'déc. 2026';
 const EXPO = {
-  'FR0011550185': { themes: { ia: 24, dc: 14 }, geo: { 'États-Unis': 100 }, secteurs: { Tech: 35, Finance: 13, 'Santé': 10, 'Conso. discr.': 10, Industrie: 8, Autres: 24 }, top: { Nvidia: 7.5, Apple: 6.5, Microsoft: 6.0, Alphabet: 4.3, Amazon: 3.9, Meta: 2.5, Broadcom: 2.3, Tesla: 1.9, 'Berkshire H.': 1.6, JPMorgan: 1.4, 'Eli Lilly': 1.3, Visa: 1.1, Exxon: 1.0, Mastercard: 0.9, UnitedHealth: 0.9, Costco: 0.9, Netflix: 0.9, Walmart: 0.8, 'Procter & Gamble': 0.8, 'Home Depot': 0.7 } },
-  'FR0011550193': { themes: { ia: 5, dc: 3 }, geo: { Europe: 100 }, secteurs: { Finance: 22, Industrie: 17, 'Santé': 14, 'Conso.': 12, Tech: 8, Autres: 27 }, top: { ASML: 2.6, SAP: 2.4, 'Novo Nordisk': 1.9, 'Nestlé': 1.8, AstraZeneca: 1.7, Novartis: 1.6, Shell: 1.5, Roche: 1.5, LVMH: 1.3, HSBC: 1.3, Siemens: 1.2, TotalEnergies: 1.1, Allianz: 1.1, 'Schneider Electric': 1.0, Unilever: 1.0, Sanofi: 0.9, Airbus: 0.9, 'BNP Paribas': 0.8, Richemont: 0.8, Safran: 0.8 } },
-  'FR0013412020': { themes: { ia: 14, dc: 4 }, geo: { 'Émergents': 100 }, secteurs: { Tech: 24, Finance: 22, 'Conso. discr.': 13, Autres: 41 }, top: { TSMC: 10.5, Tencent: 4.5, Samsung: 3.5, Alibaba: 2.8, Xiaomi: 1.3, Meituan: 1.0, 'HDFC Bank': 1.0, Reliance: 0.9, BYD: 0.8, ICBC: 0.7, 'SK Hynix': 1.5, Pinduoduo: 0.7, Infosys: 0.6, NetEase: 0.6, Vale: 0.5 } },
-  'IE00BK5BQT80': { themes: { ia: 20, dc: 11 }, geo: { 'États-Unis': 62, Europe: 15, 'Émergents': 10, Japon: 6, Autres: 7 }, secteurs: { Tech: 28, Finance: 16, 'Conso. discr.': 11, 'Santé': 10, Industrie: 9, Autres: 26 }, top: { Nvidia: 4.8, Apple: 4.6, Microsoft: 4.0, Alphabet: 2.7, Amazon: 2.5, Meta: 1.7, Broadcom: 1.6, TSMC: 1.3, Tesla: 1.2, 'Berkshire H.': 1.0, 'Eli Lilly': 0.9, JPMorgan: 0.9, Visa: 0.7, Exxon: 0.6, Tencent: 0.6, Samsung: 0.4, 'Novo Nordisk': 0.4, ASML: 0.4, 'Nestlé': 0.3 } },
-  'IE00B53SZB19': { themes: { ia: 42, dc: 22 }, geo: { 'États-Unis': 97, Autres: 3 }, secteurs: { Tech: 60, 'Conso. discr.': 18, 'Santé': 6, Autres: 16 }, top: { Nvidia: 9.5, Apple: 8.5, Microsoft: 7.8, Alphabet: 5.5, Amazon: 5.3, Broadcom: 5.0, Meta: 3.5, Tesla: 2.8, Netflix: 2.6, Costco: 2.4, AMD: 2.2, Palantir: 1.9, Cisco: 1.6, Linde: 1.2, Adobe: 1.2, PepsiCo: 1.1, Intuit: 1.1, Qualcomm: 1.0, 'Texas Instruments': 0.9, 'Booking Holdings': 0.9 } },
+  'FR0011550185': { themes: { ia: 24, dc: 14 }, geo: { 'États-Unis': 100 }, secteurs: { Tech: 35, Finance: 13, 'Santé': 10, 'Conso. discr.': 10, Industrie: 8, Communication: 10, 'Énergie': 3, 'Conso.': 5, Autres: 6 }, top: { Nvidia: 7.5, Apple: 6.5, Microsoft: 6.0, Alphabet: 4.3, Amazon: 3.9, Meta: 2.5, Broadcom: 2.3, Tesla: 1.9, 'Berkshire H.': 1.6, JPMorgan: 1.4, 'Eli Lilly': 1.3, Visa: 1.1, Exxon: 1.0, Mastercard: 0.9, UnitedHealth: 0.9, Costco: 0.9, Netflix: 0.9, Walmart: 0.8, 'Procter & Gamble': 0.8, 'Home Depot': 0.7 } },
+  'FR0011550193': { themes: { ia: 5, dc: 3 }, geo: { Europe: 100 }, secteurs: { Finance: 22, Industrie: 17, 'Santé': 14, 'Conso.': 12, Tech: 8, 'Conso. discr.': 7, 'Énergie': 5, Communication: 3, Autres: 12 }, top: { ASML: 2.6, SAP: 2.4, 'Novo Nordisk': 1.9, 'Nestlé': 1.8, AstraZeneca: 1.7, Novartis: 1.6, Shell: 1.5, Roche: 1.5, LVMH: 1.3, HSBC: 1.3, Siemens: 1.2, TotalEnergies: 1.1, Allianz: 1.1, 'Schneider Electric': 1.0, Unilever: 1.0, Sanofi: 0.9, Airbus: 0.9, 'BNP Paribas': 0.8, Richemont: 0.8, Safran: 0.8 } },
+  'FR0013412020': { themes: { ia: 14, dc: 4 }, geo: { 'Émergents': 100 }, secteurs: { Tech: 24, Finance: 22, 'Conso. discr.': 13, Communication: 9, Industrie: 6, 'Conso.': 5, 'Énergie': 4, 'Santé': 3, Autres: 14 }, top: { TSMC: 10.5, Tencent: 4.5, Samsung: 3.5, Alibaba: 2.8, Xiaomi: 1.3, Meituan: 1.0, 'HDFC Bank': 1.0, Reliance: 0.9, BYD: 0.8, ICBC: 0.7, 'SK Hynix': 1.5, Pinduoduo: 0.7, Infosys: 0.6, NetEase: 0.6, Vale: 0.5 } },
+  'IE00BK5BQT80': { themes: { ia: 20, dc: 11 }, geo: { 'États-Unis': 62, Europe: 15, 'Émergents': 10, Japon: 6, Autres: 7 }, secteurs: { Tech: 28, Finance: 16, 'Conso. discr.': 11, 'Santé': 10, Industrie: 9, Communication: 8, 'Conso.': 5, 'Énergie': 4, Autres: 9 }, top: { Nvidia: 4.8, Apple: 4.6, Microsoft: 4.0, Alphabet: 2.7, Amazon: 2.5, Meta: 1.7, Broadcom: 1.6, TSMC: 1.3, Tesla: 1.2, 'Berkshire H.': 1.0, 'Eli Lilly': 0.9, JPMorgan: 0.9, Visa: 0.7, Exxon: 0.6, Tencent: 0.6, Samsung: 0.4, 'Novo Nordisk': 0.4, ASML: 0.4, 'Nestlé': 0.3 } },
+  'IE00B53SZB19': { themes: { ia: 42, dc: 22 }, geo: { 'États-Unis': 97, Autres: 3 }, secteurs: { Tech: 60, 'Conso. discr.': 18, 'Santé': 6, Communication: 12, 'Conso.': 3, Autres: 1 }, top: { Nvidia: 9.5, Apple: 8.5, Microsoft: 7.8, Alphabet: 5.5, Amazon: 5.3, Broadcom: 5.0, Meta: 3.5, Tesla: 2.8, Netflix: 2.6, Costco: 2.4, AMD: 2.2, Palantir: 1.9, Cisco: 1.6, Linde: 1.2, Adobe: 1.2, PepsiCo: 1.1, Intuit: 1.1, Qualcomm: 1.0, 'Texas Instruments': 0.9, 'Booking Holdings': 0.9 } },
   'FR0013416716': { geo: { Or: 100 }, secteurs: { 'Or physique': 100 }, top: {} },
   'cg:bitcoin': { geo: { Crypto: 100 }, secteurs: { Crypto: 100 }, top: {} },
-  'generic:ls80': { themes: { ia: 16, dc: 9 }, geo: { 'États-Unis': 50, Europe: 12, 'Émergents': 8, Japon: 5, Autres: 5, Obligations: 20 }, secteurs: { Tech: 22, Finance: 13, 'Conso. discr.': 9, 'Santé': 8, Industrie: 7, Autres: 21, Obligations: 20 }, top: { Nvidia: 3.8, Apple: 3.7, Microsoft: 3.2, Alphabet: 2.2, Amazon: 2.0, Meta: 1.4, Broadcom: 1.3, TSMC: 1.0, Tesla: 1.0 } },
+  'generic:ls80': { themes: { ia: 16, dc: 9 }, geo: { 'États-Unis': 50, Europe: 12, 'Émergents': 8, Japon: 5, Autres: 5, Obligations: 20 }, secteurs: { Tech: 22, Finance: 13, 'Conso. discr.': 9, 'Santé': 8, Industrie: 7, Communication: 6, 'Conso.': 4, 'Énergie': 3, Autres: 8, Obligations: 20 }, top: { Nvidia: 3.8, Apple: 3.7, Microsoft: 3.2, Alphabet: 2.2, Amazon: 2.0, Meta: 1.4, Broadcom: 1.3, TSMC: 1.0, Tesla: 1.0 } },
 };
 
 // ISIN inconnu mais nom d'indice reconnaissable → appliquer la composition de l'indice
@@ -104,8 +104,53 @@ function expositionHtml(store, cache) {
     const horsCarte = ['Or', 'Crypto', 'Obligations', 'Non ventilé'].filter(k => w(k) > 0.05)
       .map(k => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums" style="background:rgba(185,160,92,.14);color:#8A702E"><b>${k}</b> ${w(k).toFixed(1).replace('.', ',')} %</span>`).join(' ');
     const legende = ['États-Unis', 'Europe', 'Émergents', 'Japon', 'Autres'].map(k => w(k) > 0.05 ? `<span class="text-[10px] text-gray-500 tabular-nums"><span class="inline-block w-2 h-2 rounded-sm mr-1" style="background:#1F3A5F;opacity:${opaciteDe(k)}"></span>${k} <b class="text-gray-300">${w(k).toFixed(1).replace('.', ',')} %</b></span>` : '').filter(Boolean).join(' <span class="text-gray-600">·</span> ');
+    // --- Top pays : poids indicatif par pays (ventilation type des indices par region) ---
+    const SPLITS = {
+      'États-Unis': { us: 1 }, Japon: { jp: 1 },
+      Europe: { gb: 0.22, fr: 0.17, de: 0.15, ch: 0.14, nl: 0.07, se: 0.05, dk: 0.04, it: 0.04, es: 0.04 },
+      'Émergents': { cn: 0.26, tw: 0.21, in: 0.19, kr: 0.11, br: 0.05 },
+      Autres: { ca: 0.45, au: 0.35 },
+    };
+    const NOMS_PAYS = { us: 'États-Unis', gb: 'Royaume-Uni', fr: 'France', de: 'Allemagne', ch: 'Suisse', nl: 'Pays-Bas', se: 'Suède', dk: 'Danemark', it: 'Italie', es: 'Espagne', cn: 'Chine', tw: 'Taïwan', in: 'Inde', kr: 'Corée du Sud', br: 'Brésil', ca: 'Canada', au: 'Australie', jp: 'Japon' };
+    const FLAGS = {
+      us: '<rect width="30" height="20" fill="#FFF"/><path d="M0 0h30v2.2H0zM0 4.4h30v2.2H0zM0 8.8h30v2.2H0zM0 13.2h30v2.2H0zM0 17.6h30v2.4H0z" fill="#B22234"/><rect width="13" height="9" fill="#3C3B6E"/>',
+      gb: '<rect width="30" height="20" fill="#012169"/><path d="M0 0l30 20M30 0L0 20" stroke="#FFF" stroke-width="4"/><path d="M0 0l30 20M30 0L0 20" stroke="#C8102E" stroke-width="1.6"/><path d="M15 0v20M0 10h30" stroke="#FFF" stroke-width="6.5"/><path d="M15 0v20M0 10h30" stroke="#C8102E" stroke-width="3.6"/>',
+      fr: '<rect width="10" height="20" fill="#002395"/><rect x="10" width="10" height="20" fill="#FFF"/><rect x="20" width="10" height="20" fill="#ED2939"/>',
+      de: '<rect width="30" height="6.7" fill="#1F242B"/><rect y="6.7" width="30" height="6.6" fill="#DD0000"/><rect y="13.3" width="30" height="6.7" fill="#FFCE00"/>',
+      ch: '<rect width="30" height="20" fill="#D52B1E"/><path d="M15 5.2v9.6M10.2 10h9.6" stroke="#FFF" stroke-width="3.2"/>',
+      nl: '<rect width="30" height="6.7" fill="#AE1C28"/><rect y="6.7" width="30" height="6.6" fill="#FFF"/><rect y="13.3" width="30" height="6.7" fill="#21468B"/>',
+      se: '<rect width="30" height="20" fill="#006AA7"/><path d="M11 0v20M0 10h30" stroke="#FECC00" stroke-width="3.4"/>',
+      dk: '<rect width="30" height="20" fill="#C8102E"/><path d="M11 0v20M0 10h30" stroke="#FFF" stroke-width="3.2"/>',
+      it: '<rect width="10" height="20" fill="#009246"/><rect x="10" width="10" height="20" fill="#FFF"/><rect x="20" width="10" height="20" fill="#CE2B37"/>',
+      es: '<rect width="30" height="20" fill="#AA151B"/><rect y="5" width="30" height="10" fill="#F1BF00"/>',
+      cn: '<rect width="30" height="20" fill="#DE2910"/><path d="M6 3l1.2 3.7h3.9l-3.1 2.3 1.2 3.7L6 10.4 2.8 12.7 4 9 0.9 6.7h3.9z" fill="#FFDE00"/>',
+      tw: '<rect width="30" height="20" fill="#FE0000"/><rect width="15" height="10" fill="#000095"/><circle cx="7.5" cy="5" r="2.6" fill="#FFF"/>',
+      in: '<rect width="30" height="6.7" fill="#FF9933"/><rect y="6.7" width="30" height="6.6" fill="#FFF"/><rect y="13.3" width="30" height="6.7" fill="#138808"/><circle cx="15" cy="10" r="2.3" fill="none" stroke="#000080" stroke-width="0.9"/>',
+      kr: '<rect width="30" height="20" fill="#FFF"/><path d="M11.2 10a3.8 3.8 0 0 1 7.6 0z" fill="#CD2E3A"/><path d="M18.8 10a3.8 3.8 0 0 1-7.6 0z" fill="#0047A0"/>',
+      br: '<rect width="30" height="20" fill="#009C3B"/><path d="M15 2.5L27 10 15 17.5 3 10z" fill="#FFDF00"/><circle cx="15" cy="10" r="3.6" fill="#002776"/>',
+      ca: '<rect width="30" height="20" fill="#FFF"/><rect width="7.5" height="20" fill="#D52B1E"/><rect x="22.5" width="7.5" height="20" fill="#D52B1E"/><path d="M15 4.5l1.1 2.4 2.2-.6-.8 2.3 2.1 1.4-2.4.8.2 2.4-2.4-1.2-2.4 1.2.2-2.4-2.4-.8 2.1-1.4-.8-2.3 2.2.6z" fill="#D52B1E"/>',
+      au: '<rect width="30" height="20" fill="#012169"/><path d="M0 0l13 8M13 0L0 8" stroke="#FFF" stroke-width="2"/><path d="M6.5 0v8M0 4h13" stroke="#FFF" stroke-width="2.6"/><path d="M6.5 0v8M0 4h13" stroke="#C8102E" stroke-width="1.2"/><circle cx="22" cy="6" r="1" fill="#FFF"/><circle cx="25.5" cy="10.5" r="1" fill="#FFF"/><circle cx="20" cy="13" r="1" fill="#FFF"/><circle cx="7" cy="15" r="1.2" fill="#FFF"/>',
+      jp: '<rect width="30" height="20" fill="#FFF"/><circle cx="15" cy="10" r="5.3" fill="#BC002D"/>',
+    };
+    const paysPoids = [];
+    for (const [region, split] of Object.entries(SPLITS)) {
+      const pr = w(region);
+      if (pr > 0) for (const [cc, part] of Object.entries(split)) paysPoids.push([cc, pr * part]);
+    }
+    const topPays = paysPoids.sort((a, b) => b[1] - a[1]).slice(0, 10).filter(([, p]) => p >= 0.05);
+    const drapeau = (cc) => `<span class="inline-block w-[20px] h-[13px] rounded-[2px] overflow-hidden flex-shrink-0" style="box-shadow:0 0 0 1px rgba(31,36,43,.12);line-height:0"><svg viewBox="0 0 30 20" width="100%" height="100%" preserveAspectRatio="none">${FLAGS[cc] || '<rect width="30" height="20" fill="#ADAAA1"/>'}</svg></span>`;
+    const lignesPays = topPays.map(([cc, p]) => `
+      <div class="flex items-center gap-1.5">${drapeau(cc)}<span class="text-[9.5px] text-gray-400 flex-1 truncate">${NOMS_PAYS[cc] || cc.toUpperCase()}</span><span class="text-[9.5px] font-bold tabular-nums" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span></div>`).join('');
+    const colonnePays = topPays.length ? `
+      <div class="w-[8.6rem] flex-shrink-0 space-y-[3px]">
+        <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Top pays</p>
+        ${lignesPays}
+      </div>` : '';
     return `
-      <svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:230px">${svgPays}${etiquettes}</svg>
+      <div class="flex flex-col-reverse sm:flex-row gap-3 sm:items-center">
+        ${colonnePays}
+        <div class="flex-1 min-w-0"><svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:230px">${svgPays}${etiquettes}</svg></div>
+      </div>
       <div class="flex flex-wrap gap-x-2 gap-y-1 mt-1 items-center">${legende}</div>
       ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}`;
   })();
@@ -119,6 +164,8 @@ function expositionHtml(store, cache) {
     'Conso. discr.': [ico('<path d="M6.2 8h11.6l1 12.5H5.2z"/><path d="M9 8a3 3 0 0 1 6 0"/>'), '#7C94B5'],
     'Conso.': [ico('<circle cx="9.5" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/><path d="M3 4h2.2L7.6 16h10.9l1.9-8.5H6.5"/>'), '#7C94B5'],
     Industrie: [ico('<path d="M3 21v-9.5l5.5 3v-3l5.5 3v-3l7 3.8V21z"/><path d="M17.5 11V5.5h3V21"/>'), '#555E6B'],
+    Communication: [ico('<path d="M3.5 10.5v3a1 1 0 0 0 1 1h2.2l4.8 3.8V5.7L6.7 9.5H4.5a1 1 0 0 0-1 1z"/><path d="M15 8.8a4.6 4.6 0 0 1 0 6.4M17.8 6.2a8.6 8.6 0 0 1 0 11.6"/>'), '#3A567A'],
+    'Énergie': [ico('<path d="M13 2.5L5.5 13h4.5l-1.5 8.5L16 11h-4.5z"/>'), '#A85A2E'],
     'Or physique': [ico('<circle cx="9" cy="9.5" r="5.2"/><path d="M14.6 7.3a5.2 5.2 0 1 1-6.9 7"/>'), '#947A36'],
     Obligations: [ico('<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>'), '#7C94B5'],
     Crypto: [ico('<path d="M9.5 6.5h4.2a2.6 2.6 0 0 1 0 5.2H9.5m0 0h5a2.6 2.6 0 0 1 0 5.2h-5M9.5 4.5v15M12.3 3v1.5M12.3 19.5V21"/>'), '#8A93A0'],
@@ -133,7 +180,9 @@ function expositionHtml(store, cache) {
     'Conso. discr.': 'Amazon · Tesla · LVMH · Home Depot · McDonald\'s',
     'Conso.': 'Nestlé · Procter & Gamble · Costco · Walmart · Coca-Cola',
     Industrie: 'GE Aerospace · Siemens · Caterpillar · Airbus · Honeywell',
-    Autres: 'Alphabet · Meta · Netflix · Exxon · TotalEnergies · Linde',
+    Communication: 'Alphabet · Meta · Netflix · Tencent · Disney',
+    'Énergie': 'Exxon · Chevron · Shell · TotalEnergies',
+    Autres: 'Linde · BHP · Prologis · NextEra — matériaux, immobilier, services publics',
   };
   const barresSecteurs = Object.entries(secteurs).sort((a, b) => b[1] - a[1]).map(([k, pct]) => {
     const [pic, coul] = SECT_META[k] || [ico('<circle cx="12" cy="12" r="8"/>'), '#9AA0AA'];
@@ -152,8 +201,8 @@ function expositionHtml(store, cache) {
   }).join('');
 
   const THEMES = [
-    ['IA', ico('<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M12 4.5h3"/><circle cx="12" cy="4" r="0.4"/><path d="M8.8 13v1.6M15.2 13v1.6M9.5 16.8h5"/>'), themeIA, '#1F3A5F', 'Nvidia · Microsoft · Alphabet · Meta · TSMC · Broadcom · Anthropic (ANT)'],
-    ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon (AWS) · Microsoft (Azure) · Alphabet · Oracle · Equinix'],
+    ['IA', ico('<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M12 4.5h3"/><circle cx="12" cy="4" r="0.4"/><path d="M8.8 13v1.6M15.2 13v1.6M9.5 16.8h5"/>'), themeIA, '#1F3A5F', 'Nvidia · Microsoft · Alphabet · Meta · TSMC · Broadcom · Anthropic <span class="text-gray-600">— déjà comptés plus haut, surtout dans Tech &amp; Communication</span>'],
+    ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon · Microsoft · Alphabet · Oracle · Equinix <span class="text-gray-600">— déjà comptés plus haut dans Tech, Communication &amp; Conso. discr.</span>'],
   ].filter(([, , p]) => p > 0.1);
   const barresThemes = THEMES.length === 0 ? '' : `
     <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Thèmes transverses <span class="font-normal normal-case tracking-normal">— un même titre peut compter dans plusieurs thèmes et dans son secteur</span></p>
