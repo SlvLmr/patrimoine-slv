@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211y';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211z';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -141,7 +141,7 @@ function expositionHtml(store, cache) {
       const pr = w(region);
       if (pr > 0) for (const [cc, part] of Object.entries(split)) paysPoids.push([cc, pr * part]);
     }
-    const topPays = paysPoids.sort((a, b) => b[1] - a[1]).slice(0, 8).filter(([, p]) => p >= 0.05);
+    const topPays = paysPoids.sort((a, b) => b[1] - a[1]).slice(0, 7).filter(([, p]) => p >= 0.05);
     const drapeau = (cc) => `<span class="inline-block w-[20px] h-[13px] rounded-[2px] overflow-hidden flex-shrink-0" style="box-shadow:0 0 0 1px rgba(31,36,43,.12);line-height:0"><svg viewBox="0 0 30 20" width="100%" height="100%" preserveAspectRatio="none">${FLAGS[cc] || '<rect width="30" height="20" fill="#ADAAA1"/>'}</svg></span>`;
     const lignesPays = topPays.map(([cc, p]) => `
       <div class="flex items-center gap-1.5">${drapeau(cc)}<span class="text-[9.5px] text-gray-400 flex-1 truncate">${NOMS_PAYS[cc] || cc.toUpperCase()}</span><span class="text-[9.5px] font-bold tabular-nums" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span></div>`).join('');
@@ -160,11 +160,14 @@ function expositionHtml(store, cache) {
       ['Autres', w('Europe') * (1 - zonesEuro - gbPart - chPart) + w('Autres')],
     ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const usdPct = w('États-Unis') + w('Or');
+    const SYMBOLE_DEVISE = { USD: '$', EUR: '€', GBP: '£', CHF: '₣', JPY: '¥', 'Émergentes': '¤', Autres: '¤' };
+    const badgeDevise = (k) => `<span class="inline-block w-[20px] h-[13px] rounded-[2px] flex-shrink-0 text-center" style="background:rgba(31,58,95,.12);color:#1F3A5F;font-size:9.5px;font-weight:700;line-height:13px">${SYMBOLE_DEVISE[k] || '¤'}</span>`;
     const colonneDevises = devises.length ? `
         <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Devises</p>
         <div class="space-y-[3px]">${devises.map(([k, p]) => `
-          <div class="flex items-center gap-2">
-            <span class="text-[9.5px] text-gray-400 w-20 flex-shrink-0 truncate">${k}</span>
+          <div class="flex items-center gap-1.5">
+            ${badgeDevise(k)}
+            <span class="text-[9.5px] text-gray-400 w-[4.2rem] flex-shrink-0 truncate">${k}</span>
             <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
             <span class="text-[10px] font-bold tabular-nums w-12 text-right" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span>
           </div>`).join('')}</div>
