@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210b';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -563,6 +563,14 @@ function afficherPerf(store) {
     };
     selEl.querySelectorAll('[data-perf-env]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnv[b.dataset.perfEnv] || [])));
     selEl.querySelectorAll('[data-perf-enf]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnfant[b.dataset.perfEnf] || [])));
+    // Barre de defilement masquee : un fondu sur le bord droit signale le
+    // contenu restant, et s'efface en fin de course (ou si tout tient)
+    const majFondu = () => {
+      const fin = selEl.scrollLeft + selEl.clientWidth >= selEl.scrollWidth - 4;
+      selEl.classList.toggle('hz-fade-droite', selEl.scrollWidth > selEl.clientWidth + 4 && !fin);
+    };
+    selEl.addEventListener('scroll', majFondu, { passive: true });
+    majFondu();
   }
   majRecap(store);
 
@@ -959,7 +967,7 @@ function contenuHtml(store) {
           <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
           <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
         </div>
-        <div id="pl-perf-sel" class="flex items-center gap-1 overflow-x-auto pb-1 mb-1.5"></div>
+        <div id="pl-perf-sel" class="flex items-center gap-1 overflow-x-auto hz-scroll-sans-barre pb-1 mb-1.5"></div>
         <div class="relative" style="height:200px"><canvas id="pl-chart-perf"></canvas></div>
         <p id="pl-perf-note" class="text-[9.5px] text-gray-600 mt-1.5 hidden">Lignes sans versements datés : quantité supposée constante sur la période — date tes versements (✎) pour un historique exact.</p>
       </div>

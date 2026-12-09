@@ -1069,3 +1069,12 @@ body .hover\:text-gray-300:hover { color: #2A313B; }
   padding: 3px 11px; border-radius: 9999px;
   background: rgba(185,160,92,.12); border: 1px solid rgba(185,160,92,.35);
 }
+
+/* ── Selecteur Performance : defilement sans barre visible + fondu de bord
+   droit quand du contenu depasse (retire en fin de course) ── */
+.hz-scroll-sans-barre { scrollbar-width: none; -ms-overflow-style: none; }
+.hz-scroll-sans-barre::-webkit-scrollbar { display: none; }
+.hz-fade-droite {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 42px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 42px), transparent);
+}
