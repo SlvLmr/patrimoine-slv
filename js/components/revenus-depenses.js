@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261210o';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261210p';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -623,6 +623,13 @@ export function mount(store, navigate) {
       color: groupColors[key] || '#888', items: g.items
     })).sort((a, b) => b.value - a.value);
 
+    // L'argent non utilise du mois : valorise comme un flux a part entiere
+    const totalDep = groups.reduce((s, g) => s + g.value, 0);
+    const reste = Math.round((totalRevenu - totalDep) * 100) / 100;
+    if (reste > 0.5) {
+      groups.push({ id: 'grp-reste', key: '_reste', label: 'Non utilisé', value: reste, color: '#2F6B4F', items: [{ id: 'reste-item', label: '💰 Épargné / disponible', value: reste }] });
+    }
+
     return { sources, budget, groups, totalRevenu };
   }
 
@@ -680,8 +687,14 @@ export function mount(store, navigate) {
       });
     });
 
+    // Libelles des items : police reduite et espacement vertical garanti
+    // (plus de chevauchement quand plusieurs petites lignes se suivent)
+    const labelFs = Math.max(7, Math.round(8.5 * fontScale));
+    let dernLabelY = -Infinity;
+    itemNodes.forEach(n => { n.labelY = Math.max(n.y + n.h / 2, dernLabelY + labelFs + 2.5); dernLabelY = n.labelY; });
+
     // Expand height if items overflow
-    const neededH = itemY - gap + padBottom;
+    const neededH = Math.max(itemY - gap, dernLabelY + labelFs) + padBottom;
     const finalH = Math.max(H, neededH);
 
     svg.setAttribute('viewBox', `0 0 ${W} ${finalH}`);
@@ -755,7 +768,7 @@ export function mount(store, navigate) {
     // Items (label right of bar + small color square)
     itemNodes.forEach(n => {
       body += `<rect x="${n.x}" y="${n.y}" width="${nodeW}" height="${n.h}" rx="2" fill="${n.color}"/>`;
-      if (showLabels) body += `<text x="${n.x + nodeW + labelPad}" y="${n.y + n.h / 2}" dominant-baseline="central" fill="#7C828C" font-size="${fs(10)}" font-family="Inter, sans-serif">${n.label}: ${fmtV(n.value)}</text>`;
+      if (showLabels) body += `<text x="${n.x + nodeW + labelPad}" y="${n.labelY}" dominant-baseline="central" fill="#7C828C" font-size="${labelFs}" font-family="Inter, sans-serif">${n.label}: ${fmtV(n.value)}</text>`;
     });
 
     svg.innerHTML = `<defs>${defs}</defs>${body}`;
