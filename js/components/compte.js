@@ -1,5 +1,5 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261210u';
+import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261210v';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };

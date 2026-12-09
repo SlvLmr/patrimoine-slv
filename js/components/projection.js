@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210u';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210v';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210u';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210u';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210v';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210v';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210u';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210v';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -779,7 +779,7 @@ export function render(store) {
                     ${s.label}${isRetirement ? ' <span class="text-[9px] text-accent-amber font-semibold">R</span>' : ''}
                     ${s.isActualiseMensuel ? '<span class="text-[9px] text-cyan-400" title="Actualisé (mensuel)">&#9783;</span>' : s.isActualise ? '<span class="text-[9px] text-accent-green" title="Actualisé">&#10003;</span>' : ''}
                     <button class="btn-actualiser text-[9px] text-gray-600 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-0.5" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">&#9998;</button>
-                    ${(() => { const note = (store.get('notesAnnees') || {})[String(s.calendarYear)]; return `<button class="btn-note-annee text-[10px] transition ml-0.5 ${note ? '' : 'opacity-0 group-hover/row:opacity-100'}" style="${note ? 'color:#947A36' : 'color:#9AA0AA'}" data-year="${s.calendarYear}" title="${note ? note.replace(/"/g, '&quot;') : 'Ajouter une note sur cette année'}">💬</button>`; })()}
+                    ${(store.get('notesAnnees') || {})[String(s.calendarYear)] ? '' : `<button class="btn-note-annee text-[10px] transition ml-0.5 opacity-0 group-hover/row:opacity-100" style="color:#9AA0AA" data-year="${s.calendarYear}" title="Ajouter une note sur cette année">💬</button>`}
                   </span>
                 </td>
                 <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.annee + 1}</td>
@@ -823,7 +823,11 @@ export function render(store) {
                 <td class="px-1 py-1 text-center text-[9px] border-l-2 border-dark-300/40 ${bt} ${fire.isFire ? 'text-orange-400 font-semibold' : 'text-gray-400'}">${fire.rente > 0 ? formatCurrency(fire.rente) : '<span class="text-gray-700">-</span>'}</td>
                 <td class="px-1 py-1 text-center text-[9px] text-gray-500 ${bt}">${formatCurrency(fire.depenses)}</td>
                 <td class="px-1 py-1 text-center text-[9px] font-bold ${bt} ${fire.couvertureFire >= 1 ? 'text-orange-400' : fire.couvertureFire >= 0.8 ? 'text-yellow-400/80' : 'text-gray-500'}">${Math.round(fire.couvertureFire * 100)}%${isFireFirst ? ' 🔥' : ''}</td>
-              </tr>`;
+              </tr>
+              ${(() => { const note = (store.get('notesAnnees') || {})[String(s.calendarYear)]; return note ? `
+              <tr class="note-annee-ligne cursor-pointer hover:opacity-80 transition" data-year="${s.calendarYear}" title="Cliquer pour modifier">
+                <td colspan="50" class="text-left px-3 py-1.5 text-[10.5px] font-medium" style="background:rgba(185,160,92,.14);color:#8A702E;border-left:3px solid #B9A05C">💬 <span class="font-bold">${s.calendarYear}</span> — ${note.replace(/</g, '&lt;')}</td>
+              </tr>` : ''; })()}`;
               }).join('')}
             </tbody>
           </table>
@@ -1879,7 +1883,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210u');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210v');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2452,6 +2456,18 @@ export function mount(store, navigate) {
 
   // Actualisation buttons (enter real values for past years)
   // Notes d'annee : une vision, une intention, posee sur une annee precise
+  document.querySelectorAll('.note-annee-ligne').forEach(tr => {
+    tr.addEventListener('click', () => {
+      const annee = tr.dataset.year;
+      const notes = { ...(store.get('notesAnnees') || {}) };
+      promptModal(`Note sur ${annee}`, notes[annee] || '', (val) => {
+        const texte = String(val || '').trim();
+        if (texte) notes[annee] = texte; else delete notes[annee];
+        store.set('notesAnnees', notes);
+        navigate('projection');
+      }, { label: 'Modifie ta note — vide le champ pour la supprimer.', placeholder: '' });
+    });
+  });
   document.querySelectorAll('.btn-note-annee').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
