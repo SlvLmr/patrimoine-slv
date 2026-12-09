@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211t';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211u';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -170,22 +170,13 @@ function expositionHtml(store, cache) {
         </div>`).join('')}</div>
       <p class="text-[8.5px] text-gray-500 mt-1 leading-snug">≈ ${usdPct.toFixed(0)}\u00a0% en dollar — EUR/USD ±10\u00a0% fait bouger le total d'environ ${(usdPct / 10).toFixed(0)}\u00a0%</p>` : '';
 
-    // --- Actus marches : bloc principal sous la carte ---
-    const blocNews = `
-      <div class="mt-3">
-        <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Actus marchés</p>
-        <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>
-      </div>`;
-    setTimeout(chargerNews, 0);
-
     return `
       <div class="flex flex-col-reverse sm:flex-row gap-3 sm:items-center">
         <div class="w-[8.6rem] flex-shrink-0">${colonnePays}${miniDevises}</div>
         <div class="flex-1 min-w-0"><svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:230px">${svgPays}${etiquettes}</svg></div>
       </div>
       <div class="flex flex-wrap gap-x-2 gap-y-1 mt-1 items-center">${legende}</div>
-      ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}
-      ${blocNews}`;
+      ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}`;
   })();
 
   // --- Secteurs : pictos filaires monochromes + barres colorees ---
@@ -274,6 +265,9 @@ function expositionHtml(store, cache) {
           <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Géographie</p>${carteMonde}</div>
           <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barresSecteurs}${barresThemes}</div>
         </div>
+        <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Actus marchés</p>
+        <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>
+        ${(() => { setTimeout(chargerNews, 0); return ''; })()}
         ${topN.length ? (() => {
           const puce = ([k, p]) => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap mr-1.5 inline-block" style="background:rgba(31,58,95,.08);color:#1F3A5F"><b>${k}</b> ${p.toFixed(1).replace('.', ',')} %</span>`;
           const serie = topN.map(puce).join('');
@@ -504,17 +498,23 @@ function tempsRelatif(ts) {
   if (h < 24) return `il y a ${h} h`;
   return `il y a ${Math.round(h / 24)} j`;
 }
+// Faux-amis : « bourse » scolaire/d'etudes n'a rien a faire ici
+const NEWS_EXCLUS = /bourse[sx]?\s+(scolaire|d'étude|détude|étudiante|au\s+mérite|départementale|communale|municipale)|cantine|collégien|lycéen|étudiant|crous/i;
 function rendreNews(items) {
   const el = document.getElementById('hz-news-liste');
   if (!el) return;
+  items = items.filter(n => !NEWS_EXCLUS.test(n.titre || ''));
+  if (!items.length) { el.innerHTML = '<p class="text-[9.5px] text-gray-500">Actualités indisponibles pour le moment.</p>'; return; }
+  const CAT_COUL = { Bourse: '#947A36', Business: '#1F3A5F', Tech: '#555E6B', IA: '#2B6B7A' };
   const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   el.innerHTML = '<style>.hz-news-item{background:rgba(31,58,95,.045);border:1px solid rgba(31,58,95,.09);transition:background .15s,border-color .15s}.hz-news-item:hover{background:rgba(31,58,95,.09);border-color:rgba(31,58,95,.18)}</style>'
-    + '<div class="grid grid-cols-1 md:grid-cols-2 gap-1.5">'
-    + items.slice(0, 6).map(n => `
+    + '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-1.5">'
+    + items.slice(0, 9).map(n => `
     <a href="${esc(n.lien)}" target="_blank" rel="noopener" class="hz-news-item block rounded-xl px-3 py-2 group/n">
       <span class="flex items-center gap-1.5 mb-0.5 min-w-0">
-        <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:#B9A05C"></span>
-        <span class="text-[8.5px] font-bold uppercase tracking-wider truncate" style="color:#8A702E">${esc(n.source || 'Presse')}</span>
+        <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:${CAT_COUL[n.cat] || '#B9A05C'}"></span>
+        ${n.cat ? `<span class="text-[8.5px] font-bold uppercase tracking-wider flex-shrink-0" style="color:${CAT_COUL[n.cat] || '#8A702E'}">${esc(n.cat)}</span><span class="text-[8.5px] text-gray-600">·</span>` : ''}
+        <span class="text-[8.5px] font-semibold uppercase tracking-wider truncate text-gray-500">${esc(n.source || 'Presse')}</span>
         <span class="text-[8.5px] text-gray-500 ml-auto flex-shrink-0 tabular-nums">${n.ts ? tempsRelatif(n.ts) : ''}</span>
       </span>
       <span class="block text-[10.5px] font-medium text-gray-300 leading-snug" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(n.titre)}</span>
