@@ -166,7 +166,10 @@ export function render(store, prefs) {
     ].filter(d => d.montant > 0);
     // + les lignes suivies en live dans Performance au nom de cet enfant
     lignes.push(...lignesLiveEnfant(store, prenom, lignes.map(x => x.nom)));
-    const dcaCumul = prenom !== 'Enfant' ? cumulDcaEnfant(prenom) : [];
+    // Le memo « DCA cumule » (coches mensuelles) ne s'affiche que tant que
+    // l'enfant n'a pas de ligne live : des qu'elle existe, c'est un doublon
+    const aLigneLive = (store.get('perfLive')?.lignes || []).some(l => ((l.titulaire || '').trim()) === prenom);
+    const dcaCumul = (prenom !== 'Enfant' && !aLigneLive) ? cumulDcaEnfant(prenom) : [];
     return { prenom, lignes, dcaCumul, total: lignes.reduce((sum, d) => sum + d.montant, 0) };
   }).filter(e => e.lignes.length > 0 || e.dcaCumul.length > 0);
   const totalEnfants = enfantsParEnfant.reduce((sum, e) => sum + e.total, 0);

@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261210d';
+import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261210e';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210d';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210e';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261210d';
+import * as Organigramme from './portefeuille-live.js?v=20261210e';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -109,7 +109,8 @@ function donneesJour(store) {
     ].filter(d => d.montant > 0);
     // + les lignes suivies en live dans Performance au nom de cet enfant
     lignes.push(...Organigramme.lignesLiveEnfant(store, prenom, lignes.map(x => x.nom)));
-    const dcaCumul = prenom !== 'Enfant' ? cumulDcaEnfant(prenom) : [];
+    const aLigneLive = (store.get('perfLive')?.lignes || []).some(l => ((l.titulaire || '').trim()) === prenom);
+    const dcaCumul = (prenom !== 'Enfant' && !aLigneLive) ? cumulDcaEnfant(prenom) : [];
     return { prenom, lignes, dcaCumul, total: lignes.reduce((s, d) => s + d.montant, 0) };
   }).filter(e => e.lignes.length > 0 || e.dcaCumul.length > 0);
   const totalEnfants = enfants.reduce((s, e) => s + e.total, 0);
