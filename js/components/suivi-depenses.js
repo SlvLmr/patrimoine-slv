@@ -1,4 +1,5 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261211a';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261211b';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261211b';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -2000,6 +2001,23 @@ export function mount(store, navigate) {
       }
       archives.push(archiveEntry);
       store.set('archiveDepenses', archives);
+
+      // ---- Trajectoire reelle : photo du patrimoine net a chaque cloture ----
+      // (soldes recales au releve + valorisation live des placements)
+      try {
+        const placLive = placementsAvecValoLive(store, store.get('actifs.placements') || []);
+        const totPlac = placLive.reduce((s2, p2) => s2 + (Number(p2.valeur) || Number(p2.apport) || 0), 0);
+        const totEp = (store.get('actifs.epargne') || []).reduce((s2, e2) => s2 + (Number(e2.solde) || 0), 0);
+        const totImmo = (store.get('actifs.immobilier') || []).reduce((s2, i2) => s2 + (Number(i2.valeurActuelle) || 0), 0);
+        const totDette = (store.get('passifs.emprunts') || []).reduce((s2, e2) => s2 + (Number(e2.capitalRestant) || 0), 0);
+        const totCC = finalCICr + finalTRr + extraBanks.reduce((s2, b2) => s2 + (Number(extraFinalsR[b2.id]) || 0), 0);
+        const histo = [...(store.get('histoPatrimoine') || [])].filter(h2 => h2.mois !== monthKey);
+        histo.push({ mois: monthKey, cc: Math.round(totCC * 100) / 100, epargne: Math.round(totEp * 100) / 100,
+          placements: Math.round(totPlac * 100) / 100, immo: totImmo, dettes: totDette,
+          net: Math.round((totCC + totEp + totPlac + totImmo - totDette) * 100) / 100, ts: new Date().toISOString() });
+        histo.sort((a2, b2) => a2.mois.localeCompare(b2.mois));
+        store.set('histoPatrimoine', histo);
+      } catch (e2) { /* la photo n'empeche jamais la cloture */ }
 
       // Set solde mois précédent — subtract baseSolde to avoid double-counting
       // (baseSolde is always re-added from actifs on each render)

@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261211a';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261211b';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211a';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211b';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261211a';
+import * as Organigramme from './portefeuille-live.js?v=20261211b';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -236,7 +236,25 @@ function chapitre1Html(store, d, prefs) {
     </div>
     <!-- L'organigramme hierarchique de l'ancien Portefeuille — il suit les
          coches ci-dessus (totaux et traits : pointille = hors total) -->
-    <div id="pat-arbre">${Organigramme.render(store, prefs)}</div>`;
+    <div id="pat-arbre">${Organigramme.render(store, prefs)}</div>
+    ${(() => {
+      const histo = store.get('histoPatrimoine') || [];
+      if (!histo.length) return '';
+      if (histo.length === 1) {
+        return `<div class="card-dark rounded-2xl p-4 mt-3 text-[11.5px] text-gray-500">📈 <span class="font-semibold text-gray-300">Trajectoire réelle :</span> premier point enregistré (${histo[0].mois}, ${formatCurrency(histo[0].net)}) — la courbe se dessine dès ta prochaine clôture mensuelle.</div>`;
+      }
+      const dernier = histo[histo.length - 1];
+      const premier = histo[0];
+      const evol = dernier.net - premier.net;
+      return `
+      <div class="card-dark rounded-2xl p-4 sm:p-5 mt-3">
+        <div class="flex items-baseline justify-between flex-wrap gap-2 mb-2">
+          <p class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">📈 Trajectoire réelle — ton patrimoine net vécu, clôture après clôture</p>
+          <p class="text-[11px] tabular-nums ${evol >= 0 ? 'text-accent-green' : 'text-red-400'} font-semibold">${evol >= 0 ? '▲ +' : '▼ −'}${formatCurrency(Math.abs(evol))} depuis ${premier.mois}</p>
+        </div>
+        <div class="relative" style="height:180px"><canvas id="pat-chart-reel"></canvas></div>
+      </div>`;
+    })()}`;
 }
 
 // ---------- chapitre 2 : DCA ----------
@@ -383,7 +401,25 @@ export function mount(store, navigate) {
     sec.innerHTML = chapitre1Html(store, donneesJour(store), prefs);
     cablerChap1();
     Organigramme.mount(); // redessine les connecteurs de l'organigramme
+    dessinerTrajectoire();
   }
+  function dessinerTrajectoire() {
+    const histo = store.get('histoPatrimoine') || [];
+    if (histo.length < 2 || !document.getElementById('pat-chart-reel')) return;
+    const labels = histo.map(h => { const [a, m] = h.mois.split('-'); return new Date(Number(a), Number(m) - 1, 1).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }); });
+    createChart('pat-chart-reel', {
+      type: 'line',
+      data: { labels, datasets: [{ label: 'Patrimoine net réel', data: histo.map(h => h.net), borderColor: '#2F6B4F', borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#2F6B4F', tension: 0.25, fill: false }] },
+      options: {
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#9AA0AA', font: { size: 9 }, maxRotation: 0 } },
+          y: { grace: '8%', grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => v >= 1000 ? (Math.round(v / 100) / 10).toLocaleString('fr-FR') + ' k€' : Math.round(v) + ' €' } },
+        },
+        plugins: { legend: { display: false } },
+      },
+    });
+  }
+
   function cablerChap1() {
     document.getElementById('pat-coche-immo')?.addEventListener('change', (e) => { prefs = { ...prefs, immo: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); majFutur(idxCourant); });
     document.getElementById('pat-coche-epargne')?.addEventListener('change', (e) => { prefs = { ...prefs, epargne: e.target.checked }; ecrirePrefs(prefs); rerendreChap1(); majFutur(idxCourant); });
@@ -392,6 +428,7 @@ export function mount(store, navigate) {
   }
   cablerChap1();
   Organigramme.mount(); // connecteurs de l'organigramme du chapitre 1
+  dessinerTrajectoire();
 
   // ---- ancres ----
   document.querySelectorAll('#pat-ancres [data-ancre]').forEach(b => b.addEventListener('click', () => {
