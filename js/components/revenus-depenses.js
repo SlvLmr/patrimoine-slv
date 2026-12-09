@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261212g';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261212h';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -183,7 +183,7 @@ function renderDepenseBlock(g) {
           ${g.items.length > 0 ? `
           <div class="overflow-x-auto">
           <div class="min-w-[360px]">
-          <div class="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-4 py-1 border-b border-dark-400/30">
+          <div class="grid grid-cols-[minmax(0,1fr)_4.3rem_4.3rem_4.6rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-2.5 sm:px-4 py-1 border-b border-dark-400/30">
             <span class="text-[10px] text-gray-500 uppercase tracking-wider">Poste</span>
             <span class="text-[10px] text-gray-500 uppercase tracking-wider text-right">Mensuel</span>
             <span class="text-[10px] text-accent-amber/60 uppercase tracking-wider text-right">Lissé</span>
@@ -197,15 +197,17 @@ function renderDepenseBlock(g) {
               const lisse = getMensuelLisse(d);
               const annuel = lisse * 12;
               return `
-            <div class="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-4 py-1.5 hover:bg-dark-600/30 transition group/row cursor-grab active:cursor-grabbing dep-drag-row" draggable="true" data-edit-dep="${d.id}" data-dep-type="${g.key}" data-drag-dep-id="${d.id}">
-              <div class="flex items-center gap-2 min-w-0">
+            <div class="grid grid-cols-[minmax(0,1fr)_4.3rem_4.3rem_4.6rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-2.5 sm:px-4 py-1.5 hover:bg-dark-600/30 transition group/row cursor-grab active:cursor-grabbing dep-drag-row" draggable="true" data-edit-dep="${d.id}" data-dep-type="${g.key}" data-drag-dep-id="${d.id}">
+              <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 <svg class="w-3 h-4 text-gray-600 flex-shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="currentColor">
                   <circle cx="9" cy="6" r="2"/><circle cx="15" cy="6" r="2"/>
                   <circle cx="9" cy="12" r="2"/><circle cx="15" cy="12" r="2"/>
                   <circle cx="9" cy="18" r="2"/><circle cx="15" cy="18" r="2"/>
                 </svg>
-                <p class="text-xs text-gray-200 truncate">${d.nom}</p>
-                <p class="text-[10px] font-light text-gray-500 flex-shrink-0">${d.categorie || 'Autre'}${d.frequence === 'Annuel' ? ' · An' : ''}${d.frequence !== 'Annuel' && Number(d.moisParAn) && Number(d.moisParAn) !== 12 ? ` · <span class="text-accent-amber/80">${d.moisParAn} mois</span>` : ''}</p>
+                <div class="min-w-0">
+                  <p class="text-xs text-gray-200 truncate leading-tight">${d.nom}</p>
+                  <p class="text-[9px] font-light text-gray-500 truncate leading-tight">${d.categorie || 'Autre'}${d.frequence === 'Annuel' ? ' · An' : ''}${d.frequence !== 'Annuel' && Number(d.moisParAn) && Number(d.moisParAn) !== 12 ? ` · <span class="text-accent-amber/80">${d.moisParAn} mois</span>` : ''}</p>
+                </div>
               </div>
               <span class="text-xs text-right whitespace-nowrap ${mensuel > 0 ? 'text-gray-100 font-medium' : 'text-gray-600'}">${formatCurrencyCents(mensuel)}</span>
               <span class="text-xs text-right whitespace-nowrap ${d.frequence === 'Annuel' ? 'text-accent-amber font-medium' : 'text-gray-400'}">${formatCurrencyCents(lisse)}</span>
@@ -214,7 +216,7 @@ function renderDepenseBlock(g) {
             </div>`;
             }).join('')}
           </div>
-          <div class="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-4 py-2 border-t border-dark-400/40 bg-dark-700/30">
+          <div class="grid grid-cols-[minmax(0,1fr)_4.3rem_4.3rem_4.6rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-2.5 sm:px-4 py-2 border-t border-dark-400/40 bg-dark-700/30">
             <span class="text-xs font-bold text-gray-300 uppercase">Total</span>
             <span class="text-xs font-bold text-gray-100 text-right">${formatCurrencyCents(g.items.reduce((s, d) => s + (d.frequence === 'Annuel' ? 0 : (Number(d.montantMensuel) || 0)), 0))}</span>
             <span class="text-xs font-bold text-accent-amber text-right">${formatCurrencyCents(g.total)}</span>
@@ -338,7 +340,7 @@ export function render(store) {
           ${revenus.length > 0 ? `
           <div class="overflow-x-auto">
           <div class="min-w-[360px]">
-          <div class="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-4 py-1 border-b border-dark-400/30">
+          <div class="grid grid-cols-[minmax(0,1fr)_4.3rem_4.3rem_4.6rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-2.5 sm:px-4 py-1 border-b border-dark-400/30">
             <span class="text-[10px] text-gray-500 uppercase tracking-wider">Source</span>
             <span class="text-[10px] text-gray-500 uppercase tracking-wider text-right">Mensuel</span>
             <span class="text-[10px] text-accent-amber/60 uppercase tracking-wider text-right">Lissé</span>
@@ -352,15 +354,17 @@ export function render(store) {
               const lisse = getMensuelLisse(r);
               const annuel = lisse * 12;
               return `
-            <div class="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-4 py-1.5 hover:bg-dark-600/30 transition group/row cursor-grab active:cursor-grabbing rev-drag-row ${r.informatif ? 'opacity-50' : ''}" draggable="true" data-edit-rev="${r.id}" data-drag-rev-id="${r.id}">
-              <div class="flex items-center gap-2 min-w-0">
+            <div class="grid grid-cols-[minmax(0,1fr)_4.3rem_4.3rem_4.6rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-2.5 sm:px-4 py-1.5 hover:bg-dark-600/30 transition group/row cursor-grab active:cursor-grabbing rev-drag-row ${r.informatif ? 'opacity-50' : ''}" draggable="true" data-edit-rev="${r.id}" data-drag-rev-id="${r.id}">
+              <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 <svg class="w-3 h-4 text-gray-600 flex-shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="currentColor">
                   <circle cx="9" cy="6" r="2"/><circle cx="15" cy="6" r="2"/>
                   <circle cx="9" cy="12" r="2"/><circle cx="15" cy="12" r="2"/>
                   <circle cx="9" cy="18" r="2"/><circle cx="15" cy="18" r="2"/>
                 </svg>
-                <p class="text-xs text-gray-200 truncate">${r.nom}</p>
-                <p class="text-[10px] font-light text-gray-500 flex-shrink-0">${r.type || 'Autre'}${r.frequence === 'Annuel' ? ' · An' : ''}${r.informatif ? ' · Info' : ''}</p>
+                <div class="min-w-0">
+                  <p class="text-xs text-gray-200 truncate leading-tight">${r.nom}</p>
+                  <p class="text-[9px] font-light text-gray-500 truncate leading-tight">${r.type || 'Autre'}${r.frequence === 'Annuel' ? ' · An' : ''}${r.informatif ? ' · Info' : ''}</p>
+                </div>
               </div>
               <span class="text-xs text-right whitespace-nowrap ${mensuel > 0 ? 'text-gray-100 font-medium' : 'text-gray-600'}">${formatCurrencyCents(mensuel)}</span>
               <span class="text-xs text-right whitespace-nowrap ${r.frequence === 'Annuel' ? 'text-accent-amber font-medium' : 'text-gray-400'}">${formatCurrencyCents(lisse)}</span>
@@ -369,7 +373,7 @@ export function render(store) {
             </div>`;
             }).join('')}
           </div>
-          <div class="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-4 py-2 border-t border-dark-400/40 bg-dark-700/30">
+          <div class="grid grid-cols-[minmax(0,1fr)_4.3rem_4.3rem_4.6rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_1.2rem] items-center px-2.5 sm:px-4 py-2 border-t border-dark-400/40 bg-dark-700/30">
             <span class="text-xs font-bold text-gray-300 uppercase">Totaux</span>
             <span class="text-xs font-bold text-gray-100 text-right">${formatCurrencyCents(revenus.filter(r => !r.informatif).reduce((s, r) => s + (r.frequence === 'Annuel' ? 0 : (Number(r.montantMensuel) || 0)), 0))}</span>
             <span class="text-xs font-bold text-accent-amber text-right">${formatCurrencyCents(revenus.filter(r => !r.informatif).reduce((s, r) => s + getMensuelLisse(r), 0))}</span>
