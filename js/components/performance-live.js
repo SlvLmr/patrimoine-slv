@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211w';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211x';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -160,16 +160,24 @@ function expositionHtml(store, cache) {
       ['Autres', w('Europe') * (1 - zonesEuro - gbPart - chPart) + w('Autres')],
     ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const usdPct = w('États-Unis') + w('Or');
-    const detailDevises = devises.map(([k, p]) => `${k} ${p.toFixed(1).replace('.', ',')} %`).join(' · ');
-    const pastilleDollar = usdPct >= 1 ? `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums cursor-help" style="background:rgba(31,58,95,.08);color:#1F3A5F" title="Répartition par devise : ${detailDevises}. Une variation EUR/USD de 10 % fait bouger le total d'environ ${(usdPct / 10).toFixed(0)} %."><b>Dollar</b> ≈ ${usdPct.toFixed(0)} %</span>` : '';
+    const colonneDevises = devises.length ? `
+        <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Devises</p>
+        <div class="space-y-[3px]">${devises.map(([k, p]) => `
+          <div class="flex items-center gap-2">
+            <span class="text-[9.5px] text-gray-400 w-20 flex-shrink-0 truncate">${k}</span>
+            <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
+            <span class="text-[10px] font-bold tabular-nums w-12 text-right" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span>
+          </div>`).join('')}</div>
+        <p class="text-[8.5px] text-gray-500 mt-1.5 leading-snug">≈ ${usdPct.toFixed(0)}\u00a0% en dollar — une variation EUR/USD de ±10\u00a0% fait bouger le total d'environ ${(usdPct / 10).toFixed(0)}\u00a0%</p>` : '';
 
     return `
-      <div class="flex flex-col-reverse sm:flex-row gap-3 sm:items-center">
-        <div class="w-[8.6rem] flex-shrink-0">${colonnePays}</div>
-        <div class="flex-1 min-w-0"><svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:230px">${svgPays}${etiquettes}</svg></div>
-      </div>
+      <svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:280px">${svgPays}${etiquettes}</svg>
       <div class="flex flex-wrap gap-x-2 gap-y-1 mt-1 items-center">${legende}</div>
-      ${horsCarte || pastilleDollar ? `<div class="flex flex-wrap gap-1.5 mt-2">${pastilleDollar}${pastilleDollar && horsCarte ? ' ' : ''}${horsCarte}</div>` : ''}`;
+      ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 mt-3 items-start">
+        <div>${colonnePays}</div>
+        <div>${colonneDevises}</div>
+      </div>`;
   })();
 
   // --- Secteurs : pictos filaires monochromes + barres colorees ---
