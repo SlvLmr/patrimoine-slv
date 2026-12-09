@@ -8,8 +8,12 @@ function computeLiveSoldes(store) {
 
 // Valorisation live : si une ligne de « Performance live » correspond au
 // placement (meme ISIN, sinon meme nom), on affiche quantite × dernier cours
-// connu a la place de la valeur saisie. Purement affichage — la valeur saisie
-// n'est JAMAIS reecrite (regle d'or), et reste le repli sans cours.
+// connu a la place de la valeur saisie. Et une ligne suivie SANS equivalent
+// dans les placements (ex. BTC ou CTO ajoutes a la main dans Performance
+// live) est ajoutee a l'affichage dans son enveloppe, pour que Patrimoine
+// montre tout ce qui existe. Purement affichage — la valeur saisie n'est
+// JAMAIS reecrite (regle d'or), et reste le repli sans cours ; rien n'est
+// ecrit dans les placements.
 export function placementsAvecValoLive(store, placements) {
   const lignes = store.get('perfLive')?.lignes || [];
   if (!lignes.length) return placements;
@@ -32,12 +36,35 @@ export function placementsAvecValoLive(store, placements) {
     const nomCle = (l.nom || '').trim().toLowerCase();
     if (nomCle) parNom[nomCle] = v;
   }
-  return placements.map(p => {
+  const decorees = placements.map(p => {
     const isin = String(p.isin || p.ticker || '').trim().toUpperCase();
     let v = isin ? parIsin[isin] : undefined;
     if (v == null) v = parNom[(p.nom || '').trim().toLowerCase()];
     return v != null ? { ...p, valeur: Math.round(v * 100) / 100 } : p;
   });
+  // Lignes suivies sans placement correspondant → ajoutees a l'affichage
+  // (deduplication par ISIN puis par nom, pour ne jamais compter double)
+  const isinsPlac = new Set(placements.map(p => String(p.isin || p.ticker || '').trim().toUpperCase()).filter(Boolean));
+  const nomsPlac = new Set(placements.map(p => (p.nom || '').trim().toLowerCase()).filter(Boolean));
+  for (const l of lignes) {
+    const v = valeurDe(l);
+    if (v == null) continue;
+    const isinL = String(l.isin || '').trim().toUpperCase();
+    const nomL = (l.nom || '').trim().toLowerCase();
+    if ((isinL && isinsPlac.has(isinL)) || (nomL && nomsPlac.has(nomL))) continue;
+    const investi = (l.apports || []).filter(a => Number(a.montant) > 0)
+      .reduce((s, a) => s + Number(a.montant), 0) || Number(l.investi) || 0;
+    decorees.push({
+      id: 'perflive-' + l.id,
+      nom: l.nom || 'Ligne suivie',
+      isin: l.isin || '',
+      enveloppe: l.enveloppe || 'Autre',
+      categorie: l.regime === 'crypto' ? 'Crypto' : 'ETF',
+      apport: Math.round(investi * 100) / 100,
+      valeur: Math.round(v * 100) / 100,
+    });
+  }
+  return decorees;
 }
 
 export function render(store) {
