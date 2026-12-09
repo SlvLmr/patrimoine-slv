@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211c';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -1119,10 +1119,12 @@ function contenuHtml(store) {
     </div>
     ${expositionHtml(store, cache)}
     ${(() => {
-      // Frais annuels estimes : % deja renseignes dans Projection (fraisAnnuels),
-      // appliques aux valorisations du jour — pas de double saisie
+      // Frais annuels estimes : % deja renseignes dans les fiches placements
+      // (fraisAnnuels), appliques aux valorisations du jour — zero double saisie
       const placTous = [...(store.get('actifs.placements') || []).map(p => ({ p, tit: '' })),
         ...((store.get('donationConfig') || {}).enfants || []).flatMap(e => (e.placements || []).map(p => ({ p, tit: (e.prenom || '').trim() })))];
+      const detailFrais = [];
+      const sansFrais = [];
       let frais = 0;
       for (const l of lignes) {
         const v = valoriser(l, cache);
@@ -1131,9 +1133,40 @@ function contenuHtml(store) {
         const nomL = (l.nom || '').trim().toLowerCase();
         const m = placTous.find(x => x.tit === titulaireDe(l) && ((isinL && String(x.p.isin || x.p.ticker || '').toUpperCase() === isinL) || (x.p.nom || '').trim().toLowerCase() === nomL));
         const pct = Number(m?.p?.fraisAnnuels) || 0;
-        if (pct > 0) frais += v.valeur * pct / 100;
+        if (pct > 0) {
+          const e = v.valeur * pct / 100;
+          frais += e;
+          detailFrais.push({ nom: l.nom, tit: titulaireDe(l), pct, eur: e, valeur: v.valeur });
+        } else if (l.regime !== 'crypto') {
+          sansFrais.push(l.nom + (titulaireDe(l) ? ` (${titulaireDe(l)})` : ''));
+        }
       }
-      return frais > 0.5 ? `<p class="mt-3 text-[11px] text-gray-500 tabular-nums px-1">💸 Frais annuels estimés : <span class="font-semibold" style="color:#8A702E">${formatCurrency(frais)}</span> <span class="text-gray-600">— selon les frais % renseignés dans Projection, appliqués aux valorisations du jour.</span></p>` : '';
+      if (!(frais > 0.5)) return '';
+      detailFrais.sort((a, b) => b.eur - a.eur);
+      return `
+    <details class="card-dark rounded-2xl border border-dark-400/30 mt-3 overflow-hidden group/frais">
+      <summary class="px-5 py-3.5 cursor-pointer select-none flex items-center justify-between gap-3" style="list-style:none">
+        <span class="text-[11px] uppercase tracking-widest font-bold text-gray-500">💸 Frais annuels estimés</span>
+        <span class="flex items-center gap-3">
+          <span class="text-[13px] font-bold tabular-nums" style="color:#8A702E">${formatCurrency(frais)} / an</span>
+          <svg class="w-3 h-3 text-gray-600 transition-transform group-open/frais:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </span>
+      </summary>
+      <div class="px-5 pb-4 border-t border-dark-400/25 pt-3">
+        <p class="text-[10.5px] text-gray-500 mb-2.5">Ce que tes supports te coûtent chaque année en frais de gestion : les % renseignés dans la fiche de chaque placement (Projection), appliqués aux valorisations du jour. Invisibles sur ton relevé — déjà déduits des cours — mais bien réels sur 30 ans.</p>
+        ${detailFrais.map(d => `
+        <div class="flex items-center gap-2 py-1 border-b border-dark-400/15">
+          <span class="text-[11.5px] text-gray-300 font-medium flex-1 truncate">${d.nom}${d.tit ? ` <span class="text-[9px] font-bold" style="color:#947A36">👤 ${d.tit}</span>` : ''}</span>
+          <span class="text-[10.5px] text-gray-500 tabular-nums w-14 text-right">${String(d.pct).replace('.', ',')} %</span>
+          <span class="text-[11.5px] font-semibold tabular-nums w-20 text-right" style="color:#8A702E">${formatCurrency(d.eur)}</span>
+        </div>`).join('')}
+        <div class="flex items-center gap-2 py-1.5">
+          <span class="text-[11.5px] text-gray-200 font-bold flex-1">Total</span>
+          <span class="text-[12px] font-bold tabular-nums" style="color:#8A702E">${formatCurrency(frais)} / an</span>
+        </div>
+        ${sansFrais.length ? `<p class="text-[10px] text-gray-600 mt-2">Sans frais renseignés : ${sansFrais.join(' · ')} — ajoute leur « Frais annuels (%) » dans la fiche du placement pour les compter.</p>` : ''}
+      </div>
+    </details>`;
     })()}
     <div class="mt-4 px-4 py-3 rounded-xl border border-dark-400/30 text-[11.5px] text-gray-500 leading-relaxed" style="background:rgba(240,238,233,.65)">
       <span class="font-semibold text-gray-300">Tes valorisations saisies restent la référence d'Horizon.</span>

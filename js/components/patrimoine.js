@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261211b';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261211c';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211b';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211c';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261211b';
+import * as Organigramme from './portefeuille-live.js?v=20261211c';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }

@@ -1,6 +1,6 @@
-import { getConseilsTransmission } from './hypotheses.js?v=20261211b';
-import { getConseilsLiberte } from './liberte.js?v=20261211b';
-import { getConseilsContrats } from './contrats.js?v=20261211b';
+import { getConseilsTransmission } from './hypotheses.js?v=20261211c';
+import { getConseilsLiberte } from './liberte.js?v=20261211c';
+import { getConseilsContrats } from './contrats.js?v=20261211c';
 
 // ============================================================
 // LE CONSEILLER — le tableau de bord des décisions : agrège les
