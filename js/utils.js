@@ -311,6 +311,19 @@ export function findPlacementCible(state, isin, produit) {
 // overrides: optional object to override store values for scenario comparisons
 //   { rendementPlacements, rendementImmobilier, rendementEpargne, inflation,
 //     dcaMultiplier, extraDcaByGroup, extraTransfers, projectionYears }
+// Age atteint au 31 decembre de l'annee en cours. La date de naissance du
+// profil fait foi quand elle est renseignee (annee courante - annee de
+// naissance) ; sinon on retombe sur le parametre saisi. Un parametre perime
+// ne peut ainsi plus fausser les ages affiches.
+export function ageFinAnneeDepuis(userInfo, params) {
+  const dn = userInfo?.dateNaissance;
+  if (dn) {
+    const a = new Date(dn).getFullYear();
+    if (a > 1900 && a < 2100) return new Date().getFullYear() - a;
+  }
+  return Number(params?.ageFinAnnee) || 43;
+}
+
 export function computeProjection(store, overrides = {}) {
   const state = store.getAll();
   const params = state.parametres;
@@ -320,7 +333,7 @@ export function computeProjection(store, overrides = {}) {
   const currentMonth = now.getMonth(); // 0-based (0=Jan, 11=Dec)
   const remainingMonths = 12 - currentMonth; // months left including current month
   const inflation = overrides.inflation ?? params.inflationRate ?? 0.02;
-  const ageFinAnnee = params.ageFinAnnee || 43;
+  const ageFinAnnee = ageFinAnneeDepuis(state.userInfo, params);
   const ageRetraite = params.ageRetraite || 64;
   const ageRetraitePEE = ageRetraite;
   const rendImmo = overrides.rendementImmobilier ?? params.rendementImmobilier ?? 0.02;

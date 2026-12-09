@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210s';
+import { ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210t';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210s';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210s';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210t';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210t';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210s';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210t';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -259,7 +259,7 @@ export function render(store) {
               <svg class="w-3.5 h-3.5 text-gray-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
               ${[
                 ['param-years', 'Horizon', params.projectionYears, '1', '50', '1', ''],
-                ['param-age', 'Âge', params.ageFinAnnee || 43, '18', '100', '1', ''],
+                ['param-age', 'Âge', ageFinAnneeDepuis(store.get('userInfo'), params), '18', '100', '1', ''],
                 ['param-inflation', 'Inflation', ((params.inflationRate || 0) * 100).toFixed(1), '0', '20', 'any', '%'],
               ].map(([id, label, val, min, max, step, suffix]) => `
               <div class="flex items-center gap-1">
@@ -1091,7 +1091,7 @@ export function render(store) {
           ${(() => { return ''; /* TODO: réactiver quand le plan de donation sera intégré */
             // Use FIRE year snapshot as starting point, or fall back to "retraite souhaitée" age
             const ageRetraiteSouhaitee = params.ageRetraiteSouhaitee || 60;
-            const ageFinAnnee = params.ageFinAnnee || 43;
+            const ageFinAnnee = ageFinAnneeDepuis(store.get('userInfo'), params);
             const startIdx = fireFirstIdx >= 0 ? fireFirstIdx : snapshots.findIndex(s => s.age >= ageRetraiteSouhaitee);
             if (startIdx < 0) return '<p class="text-[10px] text-gray-600">Aucun point de départ FIRE trouvé dans l\'horizon de projection.</p>';
             const startSnap = snapshots[startIdx];
@@ -1878,7 +1878,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210s');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210t');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2002,7 +2002,7 @@ export function mount(store, navigate) {
     // Retirement milestones as vertical annotations
     const params = store.get('parametres');
     const currentYear = new Date().getFullYear();
-    const ageFinAnnee = params.ageFinAnnee || 43;
+    const ageFinAnnee = ageFinAnneeDepuis(store.get('userInfo'), params);
 
     const retraiteTauxPleinOffset = (Number(params.ageRetraiteTauxPlein) || 65) - ageFinAnnee;
     const retraiteTauxLegalOffset = (Number(params.ageRetraiteTauxLegal) || 64) - ageFinAnnee;

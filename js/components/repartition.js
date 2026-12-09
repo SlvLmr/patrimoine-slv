@@ -1,6 +1,6 @@
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, openModal, getFormData, confirmModal } from '../utils.js?v=20261210s';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, openModal, getFormData, confirmModal } from '../utils.js?v=20261210t';
 import { createChart, VIVID_PALETTE, GRADIENT_PAIRS, createVerticalGradient, createSliceGradient, legendStrikethroughPlugin, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210s';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210t';
 
 // Color map for envelope groups
 const GROUP_COLORS = ASSET_COLORS;
@@ -92,7 +92,7 @@ export function render(store) {
             style="accent-color: #B9A05C;">
           <div class="flex items-center gap-2 flex-shrink-0 min-w-[120px] justify-end">
             <span id="rep-year-label" class="text-lg font-bold text-accent-amber">${currentYear}</span>
-            <span id="rep-age-label" class="text-sm text-gray-500">(${params.ageFinAnnee || 43} ans)</span>
+            <span id="rep-age-label" class="text-sm text-gray-500">(${ageFinAnneeDepuis(store.get('userInfo'), params)} ans)</span>
           </div>
         </div>
         <div class="flex justify-between mb-4 px-1">
@@ -218,7 +218,7 @@ export function mount(store, navigate) {
   let placements = store.getAll().actifs?.placements || [];
   const currentYear = new Date().getFullYear();
   let groupKeys = snapshots.groupKeys || [];
-  const ageFinAnnee = params.ageFinAnnee || 43;
+  const ageFinAnnee = ageFinAnneeDepuis(store.get('userInfo'), params);
   const CHILD_FLOW_COLORS = ['#3A567A', '#2B6B7A', '#947A36', '#9C4668'];
 
   function refresh() {

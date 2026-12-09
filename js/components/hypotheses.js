@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, computeProjection, getPlacementGroupKey, confirmModal, conseilCardHtml } from '../utils.js?v=20261210s';
+import { ageFinAnneeDepuis, formatCurrency, openModal, computeProjection, getPlacementGroupKey, confirmModal, conseilCardHtml } from '../utils.js?v=20261210t';
 
 // ============================================================================
 // HYPOTHÈSES — Plan théorique éditable
@@ -787,7 +787,7 @@ export function getConseilsTransmission(store) {
     const cfg = getDonationConfig(store);
     const enfants = cfg.enfants || [];
     const params = store.get('parametres') || {};
-    const ageDonateur = params.ageFinAnnee || 43;
+    const ageDonateur = ageFinAnneeDepuis(store.get('userInfo'), params);
     const currentYear = new Date().getFullYear();
     let snapshots = [];
     try { snapshots = computeProjection(store, profileToOverrides(getProfiles(store), getActiveProfile(store))); } catch (e) { return []; }
@@ -844,7 +844,7 @@ export function render(store) {
   const cfg = getDonationConfig(store);
   const enfants = cfg.enfants || [];
   const params = store.get('parametres') || {};
-  const ageDonateur = params.ageFinAnnee || 43;
+  const ageDonateur = ageFinAnneeDepuis(store.get('userInfo'), params);
   const currentYear = new Date().getFullYear();
   const projectionYears = params.projectionYears || 30;
 
@@ -1201,7 +1201,7 @@ export function mount(store, navigate) {
   const cfg = getDonationConfig(store);
   const enfants = cfg.enfants || [];
   const params = store.get('parametres') || {};
-  const ageDonateur = params.ageFinAnnee || 43;
+  const ageDonateur = ageFinAnneeDepuis(store.get('userInfo'), params);
   const currentYear = new Date().getFullYear();
   const projectionYears = params.projectionYears || 30;
   const childColors = ['accent-purple', 'accent-cyan', 'accent-green', 'accent-amber', 'accent-blue', 'accent-red'];

@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261210s';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261210t';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210s';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210t';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261210s';
+import * as Organigramme from './portefeuille-live.js?v=20261210t';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -324,7 +324,7 @@ export function render(store) {
               <span class="text-[11px] text-gray-500 tabular-nums">${annee}</span>
               <input type="range" id="pat-slider" min="0" max="${years}" value="0" step="1" class="flex-1 accent-[#B9A05C]" style="accent-color:#B9A05C">
               <span class="text-[11px] text-gray-500 tabular-nums">${annee + years}</span>
-              <span class="tabular-nums font-bold" style="font-family:'Fraunces',Georgia,serif;font-size:1.05rem;color:#947A36"><span id="pat-annee">${annee}</span> <span class="text-[11px] text-gray-500 font-normal" style="font-family:'Inter',sans-serif">(<span id="pat-age">${params.ageFinAnnee || 43}</span> ans)</span></span>
+              <span class="tabular-nums font-bold" style="font-family:'Fraunces',Georgia,serif;font-size:1.05rem;color:#947A36"><span id="pat-annee">${annee}</span> <span class="text-[11px] text-gray-500 font-normal" style="font-family:'Inter',sans-serif">(<span id="pat-age">${ageFinAnneeDepuis(store.get('userInfo'), params)}</span> ans)</span></span>
             </div>
             <div class="relative" style="height:260px"><canvas id="pat-chart-area"></canvas></div>
           </div>
@@ -365,7 +365,7 @@ export function mount(store, navigate) {
   let placements = store.get('actifs.placements') || [];
   const params = store.get('parametres') || {};
   const anneeCourante = new Date().getFullYear();
-  const ageFinAnnee = params.ageFinAnnee || 43;
+  const ageFinAnnee = ageFinAnneeDepuis(store.get('userInfo'), params);
   let prefs = lirePrefs();
   let idxCourant = 0;
 
