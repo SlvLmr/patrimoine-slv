@@ -1,7 +1,7 @@
 // Tutos des pages — bouton 💡 en haut à droite, panneau guide, visite guidée
 // pas à pas, et parcours « Découvrir Horizon ». Jamais bloquant : « Passer »
 // est toujours là, et chaque visite se relance depuis le 💡.
-import { guidePour } from './guides.js?v=20261210v';
+import { guidePour } from './guides.js?v=20261210w';
 
 const VUS_KEY = 'patrimoine-slv-tutos-vus';
 function lireVus() { try { return JSON.parse(localStorage.getItem(VUS_KEY)) || {}; } catch (e) { return {}; } }

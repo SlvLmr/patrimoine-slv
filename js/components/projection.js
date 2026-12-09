@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210v';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210w';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210v';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210v';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210w';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210w';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210v';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210w';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -725,7 +725,7 @@ export function render(store) {
           <table class="w-full text-sm table-fixed min-w-[1000px]">
             <thead class="bg-dark-800/50 text-gray-500 text-[10px]">
               <tr>
-                <th class="w-[72px] px-1 py-1.5 text-center">Année</th>
+                <th class="w-[92px] px-1 py-1.5 text-center">Année</th>
                 <th class="w-[28px] px-0 py-1.5 text-center">An</th>
                 <th class="w-[32px] px-0 py-1.5 text-center border-r-2 border-dark-300/40">Âge</th>
                 ${groupKeys.map((gk, i) => { const shortName = { 'Assurance Vie': 'Ass. Vie' }; return `<th class="px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}">${shortName[gk] || gk}</th>`; }).join('')}
@@ -773,7 +773,7 @@ export function render(store) {
                 };
                 const totalGain = s.cashApresImpot - s.totalApports;
                 return `
-              <tr class="hover:bg-dark-600/30 transition ${rowClass} text-[11px] group/row">
+              <tr data-annee="${s.calendarYear}" class="hover:bg-dark-600/30 transition ${rowClass} text-[11px] group/row">
                 <td class="px-1 py-1 text-center font-medium text-gray-200 truncate ${bt}">
                   <span class="inline-flex items-center gap-0.5">
                     ${s.label}${isRetirement ? ' <span class="text-[9px] text-accent-amber font-semibold">R</span>' : ''}
@@ -1883,7 +1883,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210v');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210w');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2456,6 +2456,44 @@ export function mount(store, navigate) {
 
   // Actualisation buttons (enter real values for past years)
   // Notes d'annee : une vision, une intention, posee sur une annee precise
+  // ---- Notes par cellule : double-clic sur un chiffre precis du tableau ----
+  const tableAnnees = document.querySelector('tr[data-annee]')?.closest('table');
+  const appliquerNotesCellules = () => {
+    if (!tableAnnees) return;
+    tableAnnees.querySelectorAll('.note-cellule-point').forEach(e => e.remove());
+    const notes = store.get('notesCellules') || {};
+    for (const [cle, note] of Object.entries(notes)) {
+      const [annee, idx] = cle.split('|');
+      const td = tableAnnees.querySelector(`tr[data-annee="${annee}"]`)?.cells?.[Number(idx)];
+      if (!td) continue;
+      td.title = note;
+      const pt = document.createElement('span');
+      pt.className = 'note-cellule-point';
+      pt.style.cssText = 'color:#947A36;font-size:9px;vertical-align:super;margin-left:2px;cursor:help';
+      pt.textContent = '●';
+      td.appendChild(pt);
+    }
+  };
+  if (tableAnnees) {
+    appliquerNotesCellules();
+    tableAnnees.addEventListener('dblclick', (e) => {
+      const td = e.target.closest('td');
+      const tr = e.target.closest('tr[data-annee]');
+      if (!td || !tr || td.cellIndex === 0) return; // la colonne Annee a deja sa note de ligne
+      const annee = tr.dataset.annee;
+      const idx = td.cellIndex;
+      const col = (tableAnnees.querySelectorAll('thead th')[idx]?.textContent || '').trim() || `colonne ${idx + 1}`;
+      const cle = `${annee}|${idx}`;
+      const notes = { ...(store.get('notesCellules') || {}) };
+      promptModal(`Note — ${col} · ${annee}`, notes[cle] || '', (val) => {
+        const texte = String(val || '').trim();
+        if (texte) notes[cle] = texte; else { delete notes[cle]; td.removeAttribute('title'); }
+        store.set('notesCellules', notes);
+        appliquerNotesCellules();
+      }, { label: 'Ton commentaire sur ce chiffre précis (double-clic pour rouvrir) — vide = supprimer.', placeholder: 'Ex. : seuil symbolique du million', allowEmpty: true });
+    });
+  }
+
   document.querySelectorAll('.note-annee-ligne').forEach(tr => {
     tr.addEventListener('click', () => {
       const annee = tr.dataset.year;
@@ -2465,7 +2503,7 @@ export function mount(store, navigate) {
         if (texte) notes[annee] = texte; else delete notes[annee];
         store.set('notesAnnees', notes);
         navigate('projection');
-      }, { label: 'Modifie ta note — vide le champ pour la supprimer.', placeholder: '' });
+      }, { label: 'Modifie ta note — vide le champ pour la supprimer.', placeholder: '', allowEmpty: true });
     });
   });
   document.querySelectorAll('.btn-note-annee').forEach(btn => {
@@ -2478,7 +2516,7 @@ export function mount(store, navigate) {
         if (texte) notes[annee] = texte; else delete notes[annee];
         store.set('notesAnnees', notes);
         navigate('projection');
-      }, { label: 'Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre… Vide = supprimer la note.', placeholder: 'Ex. : solde du crédit maison cette année-là' });
+      }, { label: 'Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre… Vide = supprimer la note.', placeholder: 'Ex. : solde du crédit maison cette année-là', allowEmpty: true });
     });
   });
 

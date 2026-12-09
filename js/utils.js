@@ -201,7 +201,7 @@ export function confirmModal(title, message, onOk, { danger = true, okLabel = nu
 }
 
 // Saisie simple custom (remplace prompt() natif)
-export function promptModal(title, defaultValue, onConfirm, { label = '', placeholder = '' } = {}) {
+export function promptModal(title, defaultValue, onConfirm, { label = '', placeholder = '', allowEmpty = false } = {}) {
   const existing = document.getElementById('app-prompt-modal');
   if (existing) existing.remove();
   const modal = document.createElement('div');
@@ -229,7 +229,7 @@ export function promptModal(title, defaultValue, onConfirm, { label = '', placeh
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   const close = () => { document.removeEventListener('keydown', onKey); modal.remove(); };
   document.addEventListener('keydown', onKey);
-  const confirm = () => { const v = input.value; close(); if (v && v.trim()) onConfirm(v.trim()); };
+  const confirm = () => { const v = input.value; close(); if (v && v.trim()) onConfirm(v.trim()); else if (allowEmpty) onConfirm(''); };
   modal.querySelector('#prompt-cancel').addEventListener('click', close);
   modal.querySelector('#prompt-confirm').addEventListener('click', confirm);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } });
