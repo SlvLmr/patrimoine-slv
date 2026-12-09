@@ -1,5 +1,5 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261210i';
+import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261210k';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -359,6 +359,13 @@ export function render(store) {
           </summary>
           <div class="px-4 sm:px-6 pb-6 space-y-6 border-t border-dark-400/15 pt-4">
             <div>
+              <h4 class="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">Aide & tutos</h4>
+              <label class="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer">
+                <input type="checkbox" id="pref-tutos" ${params.tutosDesactives ? '' : 'checked'} class="w-4 h-4 rounded border-dark-400 bg-dark-900">
+                Mode tuto activé <span class="text-[11px] text-gray-500">(bouton 💡 et visites guidées sur chaque page)</span>
+              </label>
+            </div>
+            <div>
               <h4 class="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">Rendements & Fiscalité</h4>
               <div class="flex flex-wrap items-end gap-3">
                 ${[
@@ -475,6 +482,11 @@ export function mount(store, navigate) {
 
   // Situation
   document.getElementById('info-situation')?.addEventListener('change', (e) => saveParam('situationFamiliale', e.target.value));
+  document.getElementById('pref-tutos')?.addEventListener('change', (e) => {
+    saveParam('tutosDesactives', !e.target.checked);
+    if (!e.target.checked) { document.getElementById('tuto-btn')?.remove(); }
+    else { showToast('Mode tuto réactivé — le 💡 revient sur chaque page.', 'success', 3500); }
+  });
   document.getElementById('info-parts')?.addEventListener('input', (e) => saveParam('nbParts', parseFloat(e.target.value) || 1));
 
   // Retirement

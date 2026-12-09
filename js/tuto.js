@@ -1,7 +1,7 @@
 // Tutos des pages — bouton 💡 en haut à droite, panneau guide, visite guidée
 // pas à pas, et parcours « Découvrir Horizon ». Jamais bloquant : « Passer »
 // est toujours là, et chaque visite se relance depuis le 💡.
-import { guidePour } from './guides.js?v=20261210i';
+import { guidePour } from './guides.js?v=20261210k';
 
 const VUS_KEY = 'patrimoine-slv-tutos-vus';
 function lireVus() { try { return JSON.parse(localStorage.getItem(VUS_KEY)) || {}; } catch (e) { return {}; } }
@@ -167,6 +167,8 @@ export function monter(pageId, store, navigate) {
   _navigate = navigate;
   _pageId = pageId;
   document.getElementById('tuto-btn')?.remove();
+  // Preference du profil : mode tuto desactive = ni bouton ni visites
+  if (store.get('parametres')?.tutosDesactives) { fermerTout(); _parcoursIdx = -1; return; }
   const guide = guidePour(pageId);
   if (!guide) { fermerTout(); return; }
 

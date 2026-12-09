@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210i';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210k';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -511,7 +511,7 @@ function renderTable(snapshots, groupKeys) {
         <p class="text-[10px] text-gray-600 mt-1">Valeurs brutes. Survolez pour voir apports / gains / impôts. CTO/Crypto: flat tax 31,4% · PEA &gt;5 ans: 17,2% PS · PEA &lt;5 ans: 31,4% · AV &gt;8 ans: 24,7% · AV &lt;8 ans: 31,4%</p>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-sm table-fixed">
+        <table class="w-full text-sm table-fixed min-w-[900px]">
           <thead class="bg-dark-800/50 text-gray-500 text-[10px] whitespace-nowrap">
             <tr>
               <th class="w-[72px] px-1 py-1.5 text-center">Année</th>
