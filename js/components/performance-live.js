@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209p';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209q';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -847,9 +847,9 @@ function contenuHtml(store) {
       <div class="px-5 py-3.5 border-b border-dark-400/30 flex items-center justify-between flex-wrap gap-2">
         <div class="flex items-center gap-3">
           <span id="pl-fraicheur" class="text-[11px] text-gray-500">${_refreshEnCours ? '⟳ mise à jour…' : (tsMin ? `<span class="hz-badge-live"><span class="hz-dot-live"></span><span class="text-[11.5px] font-bold" style="color:#2F6B4F">Cours mis à jour le ${fmtMajCours(tsMin)}</span><span class="text-[10.5px]" style="color:#4F7A63">(${ilYA(tsMin)})</span></span>` : 'cours non chargés')}${sansCours ? ` · <span class="text-amber-400">${sansCours} sans cours</span>` : ''}${aCompleter ? ` · <span class="text-amber-400">✎ ${aCompleter} ligne${aCompleter > 1 ? 's' : ''} à compléter</span>` : ''}</span>
+          <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70 whitespace-nowrap" style="color:#B9A05C">↻ Actualiser</button>
         </div>
         <div class="flex items-center gap-4">
-          <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70" style="color:#B9A05C">↻ Actualiser</button>
           <button data-import class="text-[11.5px] font-semibold text-accent-blue hover:opacity-70 transition">⬇ Importer</button>
           <button data-add-ligne class="text-[11.5px] font-semibold text-accent-green hover:opacity-70 transition">+ Ajouter une ligne</button>
         </div>
@@ -933,7 +933,7 @@ export function render(store) {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M22 12h-4l-3 9L9 3l-3 9H2"/>
               </svg>
             </div>
-            Performance live
+            Performance
           </h2>
           <p class="text-gray-500 text-sm mt-1">Tes placements au cours du jour — valeur réelle, plus-value, historique</p>
         </div>
