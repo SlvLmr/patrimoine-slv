@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209j';
+import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209k';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209j';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261209j';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209k';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261209k';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209j';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209k';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1427,28 +1427,44 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
 
+  const existingApports = existing.apports || {};
   const placementRows = sortedPlacements.map(p => {
     const projValue = snapshot.placementById?.[p.id] || 0;
+    const projApport = snapshot.apportById?.[p.id] || 0;
     const realValue = existingPlac[p.id] !== undefined ? existingPlac[p.id] : '';
+    const realApport = existingApports[p.id] !== undefined ? existingApports[p.id] : '';
     const env = p.enveloppe || '';
     const cat = p.categorie || '';
     const label = p.nom || `${env} ${cat}`.trim();
     return `
-      <div class="flex items-center gap-2 py-2 border-b border-dark-400/20">
-        <div class="flex-1 min-w-0">
-          <div class="text-sm text-gray-200 truncate">${label}</div>
-          <div class="text-[10px] text-gray-500">${getPlacementGroupKey(p)} · Projeté : ${formatCurrency(projValue)}</div>
+      <div class="py-2 border-b border-dark-400/20" data-actu-ligne="${p.id}">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-sm text-gray-200 truncate">${label}</div>
+            <div class="text-[10px] text-gray-500">${getPlacementGroupKey(p)} · Projeté : ${formatCurrency(projValue)} (dont investi ${formatCurrency(projApport)})</div>
+          </div>
+          <span data-actu-gain="${p.id}" class="text-[11px] font-bold tabular-nums whitespace-nowrap"></span>
         </div>
-        <input type="number" name="plac-${p.id}" value="${realValue}"
-          placeholder="${formatCurrency(projValue).replace(/[^\d\s]/g, '').trim()}"
-          class="input-field w-28 placeholder-gray-700"
-          step="1">
+        <div class="flex gap-2 mt-1.5">
+          <div class="flex-1">
+            <label class="block text-[9px] uppercase tracking-wider font-semibold text-gray-500 mb-0.5">Valeur au 31/12</label>
+            <input type="number" name="plac-${p.id}" value="${realValue}"
+              placeholder="${formatCurrency(projValue).replace(/[^\d\s]/g, '').trim()}"
+              class="input-field w-full placeholder-gray-700" step="1">
+          </div>
+          <div class="flex-1">
+            <label class="block text-[9px] uppercase tracking-wider font-semibold text-gray-500 mb-0.5">Investi cumulé (apports)</label>
+            <input type="number" name="inv-${p.id}" value="${realApport}"
+              placeholder="${formatCurrency(projApport).replace(/[^\d\s]/g, '').trim()}"
+              class="input-field w-full placeholder-gray-700" step="1">
+          </div>
+        </div>
       </div>
     `;
   }).join('');
 
   const body = `
-    <p class="text-xs text-gray-500 mb-4">Saisissez les valeurs réelles de fin ${calendarYear} pour chaque placement. Les champs vides conservent la valeur projetée.</p>
+    <p class="text-xs text-gray-500 mb-4">Saisis les chiffres réels de fin ${calendarYear} : la <span class="text-gray-300 font-medium">valeur totale</span> de chaque ligne (mise + gains, le « Total » affiché par ton courtier) et ton <span class="text-gray-300 font-medium">investi cumulé</span> réel (tous tes apports depuis le début — DCA et versements exceptionnels). Le gain ou la perte se calcule tout seul, et les années suivantes se projettent depuis ces bases. Les champs vides conservent les valeurs projetées.</p>
 
     <div class="mb-4">
       <h4 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Placements</h4>
@@ -1489,7 +1505,7 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
       </div>
     </div>
 
-    ${Object.keys(existingPlac).length > 0 || existing.epargne !== undefined || existing.immobilier !== undefined || existing.heritage !== undefined || existing.mouvements !== undefined
+    ${Object.keys(existingPlac).length > 0 || Object.keys(existingApports).length > 0 || existing.epargne !== undefined || existing.immobilier !== undefined || existing.heritage !== undefined || existing.mouvements !== undefined
       ? '<div class="mt-4 pt-3 border-t border-dark-400/30"><button id="actu-clear" class="text-xs text-red-400 hover:text-red-300 transition">Supprimer cette actualisation</button></div>'
       : ''}
   `;
@@ -1499,11 +1515,17 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
     const actu = { placements: {} };
     let hasAny = false;
 
-    // Collect placement values
+    // Collect placement values + real invested amounts
+    actu.apports = {};
     placements.forEach(p => {
       const input = modalBody.querySelector(`[name="plac-${p.id}"]`);
       if (input && input.value !== '') {
         actu.placements[p.id] = Number(input.value);
+        hasAny = true;
+      }
+      const inv = modalBody.querySelector(`[name="inv-${p.id}"]`);
+      if (inv && inv.value !== '') {
+        actu.apports[p.id] = Number(inv.value);
         hasAny = true;
       }
     });
@@ -1534,6 +1556,7 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
     const allActu = { ...actualisations };
     if (hasAny) {
       if (Object.keys(actu.placements).length === 0) delete actu.placements;
+      if (Object.keys(actu.apports).length === 0) delete actu.apports;
       allActu[String(calendarYear)] = actu;
     } else {
       delete allActu[String(calendarYear)];
@@ -1541,6 +1564,24 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
     store.set('parametres.actualisations', allActu);
     navigate('projection');
   });
+
+  // Gain/perte en direct sur chaque ligne : valeur − investi (saisis, sinon projetés)
+  const majGainsActu = () => {
+    sortedPlacements.forEach(p => {
+      const el = modal.querySelector(`[data-actu-gain="${p.id}"]`);
+      if (!el) return;
+      const vIn = modal.querySelector(`[name="plac-${p.id}"]`);
+      const iIn = modal.querySelector(`[name="inv-${p.id}"]`);
+      const v = vIn && vIn.value !== '' ? Number(vIn.value) : null;
+      const inv = iIn && iIn.value !== '' ? Number(iIn.value) : null;
+      if (v == null && inv == null) { el.textContent = ''; return; }
+      const g = (v != null ? v : (snapshot.placementById?.[p.id] || 0)) - (inv != null ? inv : (snapshot.apportById?.[p.id] || 0));
+      el.textContent = `${g >= 0 ? '▲ +' : '▼ −'}${Math.abs(g).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €`;
+      el.style.color = g >= 0 ? '#2F6B4F' : '#8F3A44';
+    });
+  };
+  modal.querySelectorAll('[name^="plac-"], [name^="inv-"]').forEach(i => i.addEventListener('input', majGainsActu));
+  majGainsActu();
 
   // Clear button
   modal.querySelector('#actu-clear')?.addEventListener('click', () => {
@@ -1825,7 +1866,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209j');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209k');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

@@ -1253,15 +1253,20 @@ export function computeProjection(store, overrides = {}) {
     // Check if user has entered real values for this calendar year
     const calYearStr = String(currentCalendarYear + year);
     const actu = actualisations[calYearStr];
-    const hasActu = actu && (actu.placements || actu.epargne !== undefined || actu.immobilier !== undefined || actu.surplus !== undefined || actu.donation !== undefined);
+    const hasActu = actu && (actu.placements || actu.apports || actu.epargne !== undefined || actu.immobilier !== undefined || actu.surplus !== undefined || actu.donation !== undefined);
 
     // If actualisation exists, override simulation state with real values
     // so future years project from actual performance
     if (hasActu) {
-      if (actu.placements) {
+      if (actu.placements || actu.apports) {
         placSims.forEach(ps => {
           if (ps.id === '__cto_overflow__') return;
-          if (actu.placements[ps.id] !== undefined) {
+          // Investi cumule reel saisi : remplace les apports simules (DCA
+          // theoriques) — le gain/la perte devient exact, et les annees
+          // suivantes additionnent leurs DCA sur cette base corrigee
+          const realApports = actu.apports && actu.apports[ps.id] !== undefined ? Number(actu.apports[ps.id]) : undefined;
+          if (realApports !== undefined) ps.totalApports = realApports;
+          if (actu.placements && actu.placements[ps.id] !== undefined) {
             const realValue = Number(actu.placements[ps.id]);
             // Adjust gains: new gains = real value - apports
             ps.totalGains = realValue - ps.totalApports;
@@ -1269,6 +1274,8 @@ export function computeProjection(store, overrides = {}) {
             if (ps.isAirLiquide && ps.prixAction > 0) {
               ps.quantite = realValue / ps.prixAction;
             }
+          } else if (realApports !== undefined) {
+            ps.totalGains = ps.value - ps.totalApports;
           }
         });
         // Recompute group values after actualisation
@@ -1333,6 +1340,7 @@ export function computeProjection(store, overrides = {}) {
       isActualise: !!hasActu,
       isActualiseMensuel: !!(hasActu && actu?._fromMonthly),
       placementById: Object.fromEntries(placSims.filter(ps => ps.id !== '__cto_overflow__').map(ps => [ps.id, Math.round(ps.value)])),
+      apportById: Object.fromEntries(placSims.filter(ps => ps.id !== '__cto_overflow__').map(ps => [ps.id, Math.round(ps.totalApports)])),
       immobilier: Math.round(immo),
       placementDetail: detail,
       dcaMensuelEffectif,
