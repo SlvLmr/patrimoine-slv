@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210m';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210o';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -580,13 +580,26 @@ function afficherPerf(store) {
     };
     selEl.querySelectorAll('[data-perf-env]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnv[b.dataset.perfEnv] || [])));
     selEl.querySelectorAll('[data-perf-enf]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnfant[b.dataset.perfEnf] || [])));
-    // Barre de defilement masquee : un fondu sur le bord droit signale le
-    // contenu restant, et s'efface en fin de course (ou si tout tient)
+    // Barre masquee : fondu sur le bord droit + chevrons cliquables quand le
+    // contenu depasse (acces souris), molette = defilement horizontal
     const majFondu = () => {
+      const deborde = selEl.scrollWidth > selEl.clientWidth + 4;
       const fin = selEl.scrollLeft + selEl.clientWidth >= selEl.scrollWidth - 4;
-      selEl.classList.toggle('hz-fade-droite', selEl.scrollWidth > selEl.clientWidth + 4 && !fin);
+      selEl.classList.toggle('hz-fade-droite', deborde && !fin);
+      const g = document.getElementById('pl-sel-gauche');
+      const d = document.getElementById('pl-sel-droite');
+      if (g) { g.classList.toggle('hidden', !(deborde && selEl.scrollLeft > 4)); g.classList.toggle('flex', deborde && selEl.scrollLeft > 4); }
+      if (d) { d.classList.toggle('hidden', !(deborde && !fin)); d.classList.toggle('flex', deborde && !fin); }
     };
     selEl.addEventListener('scroll', majFondu, { passive: true });
+    document.getElementById('pl-sel-gauche')?.addEventListener('click', () => selEl.scrollBy({ left: -260, behavior: 'smooth' }));
+    document.getElementById('pl-sel-droite')?.addEventListener('click', () => selEl.scrollBy({ left: 260, behavior: 'smooth' }));
+    selEl.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && selEl.scrollWidth > selEl.clientWidth + 4) {
+        e.preventDefault();
+        selEl.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
     majFondu();
   }
   majRecap(store);
@@ -984,7 +997,11 @@ function contenuHtml(store) {
           <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
           <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
         </div>
-        <div id="pl-perf-sel" class="flex items-center gap-1 overflow-x-auto hz-scroll-sans-barre pb-1 mb-1.5"></div>
+        <div class="relative mb-1.5">
+          <div id="pl-perf-sel" class="flex items-center gap-1 overflow-x-auto hz-scroll-sans-barre pb-1"></div>
+          <button id="pl-sel-gauche" class="hidden absolute -left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full shadow-md items-center justify-center text-[13px] text-gray-400 hover:text-gray-100 transition" style="background:#FCFBF9;border:1px solid rgba(173,170,161,.5)">◂</button>
+          <button id="pl-sel-droite" class="hidden absolute -right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full shadow-md items-center justify-center text-[13px] text-gray-400 hover:text-gray-100 transition" style="background:#FCFBF9;border:1px solid rgba(173,170,161,.5)">▸</button>
+        </div>
         <div class="relative" style="height:200px"><canvas id="pl-chart-perf"></canvas></div>
         <p id="pl-perf-note" class="text-[9.5px] text-gray-600 mt-1.5 hidden">Lignes sans versements datés : quantité supposée constante sur la période — date tes versements (✎) pour un historique exact.</p>
       </div>

@@ -1,6 +1,6 @@
-import { getConseilsTransmission } from './hypotheses.js?v=20261210m';
-import { getConseilsLiberte } from './liberte.js?v=20261210m';
-import { getConseilsContrats } from './contrats.js?v=20261210m';
+import { getConseilsTransmission } from './hypotheses.js?v=20261210o';
+import { getConseilsLiberte } from './liberte.js?v=20261210o';
+import { getConseilsContrats } from './contrats.js?v=20261210o';
 
 // ============================================================
 // LE CONSEILLER — le tableau de bord des décisions : agrège les
@@ -31,8 +31,8 @@ const SOURCES = [
 
 const PRIO = {
   1: { color: '#f87171', label: 'Prioritaire', text: 'text-red-400', bg: 'bg-red-500/10' },
-  2: { color: '#fbbf24', label: 'Important', text: 'text-amber-400', bg: 'bg-amber-500/10' },
-  3: { color: '#60a5fa', label: 'Optimisation', text: 'text-blue-400', bg: 'bg-blue-500/10' },
+  2: { color: '#947A36', label: 'Important', text: 'text-[#947A36]', bg: 'bg-[#B9A05C]/12' },
+  3: { color: '#3A567A', label: 'Optimisation', text: 'text-[#3A567A]', bg: 'bg-[#3A567A]/10' },
 };
 
 function badgePrio(prio) {
@@ -78,8 +78,8 @@ export function render(store) {
         <div class="p-5 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
             <div class="flex items-center gap-3 flex-1">
-              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500/25 to-purple-500/25 flex items-center justify-center flex-shrink-0">
-                <svg class="w-6 h-6 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div class="w-12 h-12 rounded-2xl bg-[#B9A05C]/15 flex items-center justify-center flex-shrink-0">
+                <svg class="w-6 h-6 text-[#947A36]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/>
                 </svg>
               </div>
@@ -93,20 +93,20 @@ export function render(store) {
                 <p class="text-lg font-extrabold ${nb1 > 0 ? 'text-red-400' : 'text-gray-600'} leading-none">${nb1}</p>
                 <p class="text-[9px] uppercase tracking-wider ${nb1 > 0 ? 'text-red-400/70' : 'text-gray-600'} mt-1">à traiter</p>
               </div>
-              <div class="rounded-xl px-4 py-2.5 text-center border ${nb2 > 0 ? 'border-amber-500/30 bg-amber-500/10' : 'border-dark-400/20 bg-dark-800/40'}">
-                <p class="text-lg font-extrabold ${nb2 > 0 ? 'text-amber-400' : 'text-gray-600'} leading-none">${nb2}</p>
-                <p class="text-[9px] uppercase tracking-wider ${nb2 > 0 ? 'text-amber-400/70' : 'text-gray-600'} mt-1">à surveiller</p>
+              <div class="rounded-xl px-4 py-2.5 text-center border ${nb2 > 0 ? 'border-[#B9A05C]/35 bg-[#B9A05C]/12' : 'border-dark-400/20 bg-dark-800/40'}">
+                <p class="text-lg font-extrabold ${nb2 > 0 ? 'text-[#947A36]' : 'text-gray-600'} leading-none">${nb2}</p>
+                <p class="text-[9px] uppercase tracking-wider ${nb2 > 0 ? 'text-[#947A36]/70' : 'text-gray-600'} mt-1">à surveiller</p>
               </div>
-              <div class="rounded-xl px-4 py-2.5 text-center border ${nb3 > 0 ? 'border-blue-500/30 bg-blue-500/10' : 'border-dark-400/20 bg-dark-800/40'}">
-                <p class="text-lg font-extrabold ${nb3 > 0 ? 'text-blue-400' : 'text-gray-600'} leading-none">${nb3}</p>
-                <p class="text-[9px] uppercase tracking-wider ${nb3 > 0 ? 'text-blue-400/70' : 'text-gray-600'} mt-1">optimisations</p>
+              <div class="rounded-xl px-4 py-2.5 text-center border ${nb3 > 0 ? 'border-[#3A567A]/30 bg-[#3A567A]/10' : 'border-dark-400/20 bg-dark-800/40'}">
+                <p class="text-lg font-extrabold ${nb3 > 0 ? 'text-[#3A567A]' : 'text-gray-600'} leading-none">${nb3}</p>
+                <p class="text-[9px] uppercase tracking-wider ${nb3 > 0 ? 'text-[#3A567A]/70' : 'text-gray-600'} mt-1">optimisations</p>
               </div>
             </div>
           </div>
 
           ${top.length > 0 ? `
           <div class="mt-6">
-            <p class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold mb-2.5">⚡ À regarder en premier</p>
+            <p class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold mb-2.5"><span style="color:#947A36">⚡</span> À regarder en premier</p>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               ${top.map((r, i) => {
                 const p = PRIO[r.prio] || PRIO[3];
