@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209v';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209w';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -385,7 +385,7 @@ async function majSparklines(store) {
 let _perfEnCours = false;
 let _perfH = null;        // dernier historique reconstruit
 let _perfSelIds = new Set(); // ids des produits selectionnes (vide = Tous)
-let _perfFamille = false;    // vue agregee Moi + enfants (pilule « Famille »)
+let _perfVue = 'tous';       // 'tous' (moi seul) | 'famille' (moi + enfants) | 'enfants' (eux seuls)
 
 // Enveloppe d'une ligne pour le regroupement des pastilles
 function envDeLigne(store, id) {
@@ -453,15 +453,19 @@ function majRecap(store) {
         : envs.size === 1 ? [...envs][0] : `Sélection (${ids.length})`;
     }
   } else {
-    // « Tous » = mes lignes seules ; « Famille » = moi + enfants
+    // « Tous » = mes lignes ; « Famille » = moi + enfants ; « Enfants » = eux seuls
     for (const l of lignes) {
-      if (!_perfFamille && titulaireDe(l)) continue;
+      const t = titulaireDe(l);
+      if (_perfVue === 'tous' && t) continue;
+      if (_perfVue === 'enfants' && !t) continue;
       const r = valoriser(l, cache);
       if (r.ok) { v += r.valeur; i += r.investi; if (r.varJour != null) jour += r.varJour; }
     }
-    // Vue globale : versements nets (comme l'accueil TR) ; vue produit : cout
-    i -= Number(store.get('perfLive')?.gainsRealises) || 0;
-    if (_perfFamille) nom = 'Famille';
+    // Vue globale : versements nets (comme l'accueil TR) — les gains reinvestis
+    // sont a moi, ils ne s'appliquent pas a la vue Enfants
+    if (_perfVue !== 'enfants') i -= Number(store.get('perfLive')?.gainsRealises) || 0;
+    if (_perfVue === 'famille') nom = 'Famille';
+    if (_perfVue === 'enfants') nom = 'Enfants';
   }
   const pv = v - i;
   const pct = i > 0 ? pv / i * 100 : null;
@@ -493,9 +497,16 @@ function afficherPerf(store) {
   if (!h) return;
   for (const id of [..._perfSelIds]) if (!h.parLigne[id]) _perfSelIds.delete(id);
   const ids = [..._perfSelIds];
-  const serie = ids.length ? serieSelection(h, ids)
-    : (_perfFamille ? { v: h.totVF || h.totV, i: h.totIF || h.totI } : { v: h.totV, i: h.totI });
-  const libelle = ids.length ? libelleSelection(store, h, ids) : (_perfFamille ? 'Famille' : null);
+  let serie;
+  if (ids.length) serie = serieSelection(h, ids);
+  else if (_perfVue === 'famille') serie = { v: h.totVF || h.totV, i: h.totIF || h.totI };
+  else if (_perfVue === 'enfants') serie = {
+    v: (h.totVF || h.totV).map((x, k) => x - h.totV[k]),
+    i: (h.totIF || h.totI).map((x, k) => x - h.totI[k]),
+  };
+  else serie = { v: h.totV, i: h.totI };
+  const libelle = ids.length ? libelleSelection(store, h, ids)
+    : (_perfVue === 'famille' ? 'Famille' : _perfVue === 'enfants' ? 'Enfants' : null);
 
   // Selecteur : « Tous » (moi), « Famille » (moi + enfants), puis mes produits
   // groupes par enveloppe, puis un groupe par enfant (etiquette a son prenom)
@@ -528,22 +539,25 @@ function afficherPerf(store) {
         </div>`;
     };
     selEl.innerHTML = `
-      <button data-perf-tous class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && !_perfFamille)}">Tous</button>
-      ${nomsEnfants.length ? `<button data-perf-famille class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfFamille)}">Famille</button>` : ''}
+      <button data-perf-vue="tous" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'tous')}">Tous</button>
+      ${nomsEnfants.length ? `
+      <button data-perf-vue="famille" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'famille')}">Famille</button>
+      <button data-perf-vue="enfants" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'enfants')}">Enfants</button>` : ''}
       ${ordreEnv.map(env => groupeHtml(env, 'data-perf-env', parEnv[env])).join('')}
       ${nomsEnfants.map(p => groupeHtml(p, 'data-perf-enf', parEnfant[p])).join('')}`;
-    selEl.querySelector('[data-perf-tous]')?.addEventListener('click', () => { _perfSelIds.clear(); _perfFamille = false; afficherPerf(store); });
-    selEl.querySelector('[data-perf-famille]')?.addEventListener('click', () => { _perfSelIds.clear(); _perfFamille = true; afficherPerf(store); });
+    selEl.querySelectorAll('[data-perf-vue]').forEach(b => b.addEventListener('click', () => {
+      _perfSelIds.clear(); _perfVue = b.dataset.perfVue; afficherPerf(store);
+    }));
     selEl.querySelectorAll('[data-perf-sel]').forEach(b => b.addEventListener('click', () => {
       const id = b.dataset.perfSel;
       if (_perfSelIds.has(id)) _perfSelIds.delete(id); else _perfSelIds.add(id);
-      _perfFamille = false;
+      _perfVue = 'tous';
       afficherPerf(store);
     }));
     const basculeGroupe = (idsGrp) => {
       if (idsGrp.every(id => _perfSelIds.has(id))) idsGrp.forEach(id => _perfSelIds.delete(id));
       else idsGrp.forEach(id => _perfSelIds.add(id));
-      _perfFamille = false;
+      _perfVue = 'tous';
       afficherPerf(store);
     };
     selEl.querySelectorAll('[data-perf-env]').forEach(b => b.addEventListener('click', () => basculeGroupe(parEnv[b.dataset.perfEnv] || [])));
@@ -553,7 +567,7 @@ function afficherPerf(store) {
 
   // Pastilles : du jour, periodes, et globale (depuis le debut).
   // Sur « Tous », la pastille Début inclut les gains deja realises.
-  const gainsRealises = !ids.length ? (Number(store.get('perfLive')?.gainsRealises) || 0) : 0;
+  const gainsRealises = (!ids.length && _perfVue !== 'enfants') ? (Number(store.get('perfLive')?.gainsRealises) || 0) : 0;
   const periodes = [['Auj.', 1], ['7 j', 7], ['1 mois', 30], ['6 mois', 182], ['1 an', 365], ['Début', Infinity]];
   const chips = periodes.map(([lbl, j]) => {
     let g = gainPeriode(h.jours, serie.v, serie.i, j);
@@ -586,7 +600,10 @@ function afficherPerf(store) {
   // selection, avec le montant verse inscrit le long du trait (et repris dans
   // l'infobulle au survol de ce jour-la).
   const lignesSel = (store.get('perfLive')?.lignes || []).filter(l =>
-    ids.length ? _perfSelIds.has(l.id) : (_perfFamille || !titulaireDe(l)));
+    ids.length ? _perfSelIds.has(l.id)
+      : _perfVue === 'famille' ? true
+      : _perfVue === 'enfants' ? !!titulaireDe(l)
+      : !titulaireDe(l));
   const versParJour = {};
   for (const l of lignesSel) {
     for (const a of (l.apports || [])) {
@@ -877,8 +894,9 @@ function contenuHtml(store) {
   const miennes = lignes.filter(l => !titulaireDe(l));
   const enfantsNoms = [...new Set(lignes.filter(l => titulaireDe(l)).map(l => titulaireDe(l)))].sort();
   const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(miennes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
+  const monPrenom = (store.get('userInfo')?.prenom || '').trim() || 'Moi';
   const groupes = [
-    ...ordre.map(pf => ({ titre: pf, ls: miennes.filter(l => (l.plateforme || 'Autre') === pf), fond: 'rgba(240,238,233,.75)' })),
+    ...ordre.map(pf => ({ titre: `👤 ${monPrenom} — ${pf}`, ls: miennes.filter(l => (l.plateforme || 'Autre') === pf), fond: 'rgba(240,238,233,.75)' })),
     ...enfantsNoms.map(prenom => ({ titre: `👤 ${prenom}`, ls: lignes.filter(l => titulaireDe(l) === prenom), fond: 'rgba(185,160,92,.14)' })),
   ].filter(g => g.ls.length);
   const sections = groupes.map(g => `
@@ -928,7 +946,7 @@ function contenuHtml(store) {
           <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
           <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
         </div>
-        <div id="pl-perf-sel" class="flex gap-1.5 overflow-x-auto pb-1 mb-1.5"></div>
+        <div id="pl-perf-sel" class="flex flex-wrap items-center gap-1.5 gap-y-2 pb-1 mb-1.5"></div>
         <div class="relative" style="height:200px"><canvas id="pl-chart-perf"></canvas></div>
         <p id="pl-perf-note" class="text-[9.5px] text-gray-600 mt-1.5 hidden">Lignes sans versements datés : quantité supposée constante sur la période — date tes versements (✎) pour un historique exact.</p>
       </div>
