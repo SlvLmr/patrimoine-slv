@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209w';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209y';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -531,18 +531,18 @@ function afficherPerf(store) {
     const groupeHtml = (cle, attr, idsGrp) => {
       const toutPris = idsGrp.every(id => _perfSelIds.has(id));
       return `
-        <div class="flex items-center gap-1.5 pl-2 ml-0.5 border-l" style="border-color:rgba(85,94,107,.3)">
-          <button ${attr}="${cle}" title="Tout ${cle}" class="text-[9.5px] font-bold uppercase tracking-wider px-2 py-1.5 rounded-md transition whitespace-nowrap"
+        <div class="flex items-center gap-1 pl-1.5 border-l flex-shrink-0" style="border-color:rgba(85,94,107,.3)">
+          <button ${attr}="${cle}" title="Tout ${cle}" class="text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-1 rounded-md transition whitespace-nowrap"
             style="${toutPris && ids.length ? 'background:#947A36;color:#FCFBF9' : 'background:rgba(185,160,92,.14);color:#8A702E'}">${cle}</button>
           ${idsGrp.map(id => `
-          <button data-perf-sel="${id}" class="text-[12px] font-semibold px-3.5 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(_perfSelIds.has(id))}">${h.parLigne[id].nom}</button>`).join('')}
+          <button data-perf-sel="${id}" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(_perfSelIds.has(id))}">${h.parLigne[id].nom}</button>`).join('')}
         </div>`;
     };
     selEl.innerHTML = `
-      <button data-perf-vue="tous" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'tous')}">Tous</button>
+      <button data-perf-vue="tous" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'tous')}">Tous</button>
       ${nomsEnfants.length ? `
-      <button data-perf-vue="famille" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'famille')}">Famille</button>
-      <button data-perf-vue="enfants" class="text-[12px] font-semibold px-4 py-1.5 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'enfants')}">Enfants</button>` : ''}
+      <button data-perf-vue="famille" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'famille')}">Famille</button>
+      <button data-perf-vue="enfants" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'enfants')}">Enfants</button>` : ''}
       ${ordreEnv.map(env => groupeHtml(env, 'data-perf-env', parEnv[env])).join('')}
       ${nomsEnfants.map(p => groupeHtml(p, 'data-perf-enf', parEnfant[p])).join('')}`;
     selEl.querySelectorAll('[data-perf-vue]').forEach(b => b.addEventListener('click', () => {
@@ -946,7 +946,7 @@ function contenuHtml(store) {
           <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
           <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
         </div>
-        <div id="pl-perf-sel" class="flex flex-wrap items-center gap-1.5 gap-y-2 pb-1 mb-1.5"></div>
+        <div id="pl-perf-sel" class="flex items-center gap-1 overflow-x-auto pb-1 mb-1.5"></div>
         <div class="relative" style="height:200px"><canvas id="pl-chart-perf"></canvas></div>
         <p id="pl-perf-note" class="text-[9.5px] text-gray-600 mt-1.5 hidden">Lignes sans versements datés : quantité supposée constante sur la période — date tes versements (✎) pour un historique exact.</p>
       </div>

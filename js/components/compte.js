@@ -1,5 +1,5 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261209w';
+import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261209y';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -402,12 +402,32 @@ export function render(store) {
 
       <!-- Saved indicator -->
       <div id="save-indicator" class="text-center text-xs text-gray-600 opacity-0 transition-opacity duration-300">Sauvegardé</div>
+
+      <!-- Bouton de sauvegarde explicite : tout s'enregistre deja tout seul a
+           chaque frappe, mais un geste de validation rassure — il force aussi
+           l'envoi cloud immediat et confirme clairement. -->
+      <div class="flex items-center justify-center pt-1 pb-3">
+        <button id="btn-sauvegarder" class="btn-or px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+          Sauvegarder
+        </button>
+      </div>
     </div>
   `;
 }
 
 export function mount(store, navigate) {
   let saveTimeout = null;
+
+  // Sauvegarde explicite : re-enregistre l'etat tel quel (local) et force
+  // l'envoi cloud immediat, puis confirme — purement rassurant, l'autosave
+  // fait deja le travail a chaque frappe.
+  document.getElementById('btn-sauvegarder')?.addEventListener('click', () => {
+    store.set('userInfo', getUserInfo(store));
+    try { store.flushPendingSync(); } catch (e) { /* hors connexion : le local suffit */ }
+    const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    showToast(`✓ Tout est enregistré (${heure}) — valeurs sauvegardées et synchronisation lancée.`, 'success', 4000);
+  });
 
   function showSaved() {
     const el = document.getElementById('save-indicator');
