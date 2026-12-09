@@ -1044,3 +1044,7 @@ body .hover\:text-gray-300:hover { color: #2A313B; }
 
 /* ── Patrimoine : l'organigramme reutilise masque son propre en-tete de page ── */
 #pat-arbre > .space-y-0 > .mb-4:first-child { display: none; }
+
+/* Où ça va : la carte du score remplit sa moitié de colonne (même hauteur
+   totale que le bloc courbe de gauche) */
+#pat-score > * { height: 100%; box-sizing: border-box; }

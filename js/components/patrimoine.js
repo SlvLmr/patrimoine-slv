@@ -315,7 +315,7 @@ export function render(store) {
 
       <section id="pat-futur">
         <h3 class="font-bold text-gray-100 mb-2.5" style="font-family:'Fraunces',Georgia,serif;font-size:1.05rem">Où ça va <span class="text-[11px] text-gray-500 font-normal" style="font-family:'Inter',sans-serif">— un seul curseur pilote la courbe, la répartition projetée et la table</span></h3>
-        <div class="grid grid-cols-1 lg:grid-cols-[7fr_5fr] gap-3 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-[7fr_5fr] gap-3 items-stretch">
           <div class="card-dark rounded-2xl p-4 sm:p-5 min-w-0">
             <div class="flex items-center gap-3 mb-3">
               <span class="text-[11px] text-gray-500 tabular-nums">${annee}</span>
@@ -325,9 +325,10 @@ export function render(store) {
             </div>
             <div class="relative" style="height:260px"><canvas id="pat-chart-area"></canvas></div>
           </div>
-          <div class="space-y-3 min-w-0">
-            <div class="card-dark rounded-2xl p-4 sm:p-5" id="pat-futur-bloc"></div>
-            <div id="pat-score"></div>
+          <!-- Colonne droite : les 2 cartes se partagent exactement la hauteur du bloc de gauche -->
+          <div class="flex flex-col gap-3 min-w-0">
+            <div class="card-dark rounded-2xl p-4 sm:p-5 flex-1 min-h-0" id="pat-futur-bloc"></div>
+            <div id="pat-score" class="flex-1 min-h-0"></div>
           </div>
         </div>
       </section>
