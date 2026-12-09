@@ -1,7 +1,7 @@
-import { ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210t';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210u';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210t';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210t';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210u';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210u';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210t';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210u';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -779,6 +779,7 @@ export function render(store) {
                     ${s.label}${isRetirement ? ' <span class="text-[9px] text-accent-amber font-semibold">R</span>' : ''}
                     ${s.isActualiseMensuel ? '<span class="text-[9px] text-cyan-400" title="Actualisé (mensuel)">&#9783;</span>' : s.isActualise ? '<span class="text-[9px] text-accent-green" title="Actualisé">&#10003;</span>' : ''}
                     <button class="btn-actualiser text-[9px] text-gray-600 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-0.5" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">&#9998;</button>
+                    ${(() => { const note = (store.get('notesAnnees') || {})[String(s.calendarYear)]; return `<button class="btn-note-annee text-[10px] transition ml-0.5 ${note ? '' : 'opacity-0 group-hover/row:opacity-100'}" style="${note ? 'color:#947A36' : 'color:#9AA0AA'}" data-year="${s.calendarYear}" title="${note ? note.replace(/"/g, '&quot;') : 'Ajouter une note sur cette année'}">💬</button>`; })()}
                   </span>
                 </td>
                 <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.annee + 1}</td>
@@ -1878,7 +1879,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210t');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210u');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2450,6 +2451,21 @@ export function mount(store, navigate) {
   });
 
   // Actualisation buttons (enter real values for past years)
+  // Notes d'annee : une vision, une intention, posee sur une annee precise
+  document.querySelectorAll('.btn-note-annee').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const annee = btn.dataset.year;
+      const notes = { ...(store.get('notesAnnees') || {}) };
+      promptModal(`Note sur ${annee}`, notes[annee] || '', (val) => {
+        const texte = String(val || '').trim();
+        if (texte) notes[annee] = texte; else delete notes[annee];
+        store.set('notesAnnees', notes);
+        navigate('projection');
+      }, { label: 'Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre… Vide = supprimer la note.', placeholder: 'Ex. : solde du crédit maison cette année-là' });
+    });
+  });
+
   document.querySelectorAll('.btn-actualiser').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
