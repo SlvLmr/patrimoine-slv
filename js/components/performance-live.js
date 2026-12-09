@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209t';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209u';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -636,6 +636,11 @@ function afficherPerf(store) {
     },
   };
 
+  // Couleur de la courbe : vert si la selection est en gain aujourd'hui
+  // (valeur >= investi), rouge charte si elle est en perte — comme les tuiles
+  const n9 = h.jours.length - 1;
+  const enPerte = (serie.v[n9] || 0) < (serie.i[n9] || 0);
+  const coulCourbe = enPerte ? '#8F3A44' : '#2F6B4F';
   createChart('pl-chart-perf', {
     plugins: [marqueursDca],
     type: 'line',
@@ -644,7 +649,7 @@ function afficherPerf(store) {
       datasets: [
         // Valeur : aire pleine en degrade jusqu'en bas (facon TR) ;
         // Investi : escalier ardoise bien visible par-dessus.
-        { label: libelle ? `${libelle} — valeur` : 'Valeur (investi + gains)', data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: '#2F6B4F', borderWidth: 2.5, fill: 'origin', backgroundColor: (ctx2) => createVerticalGradient(ctx2.chart.ctx, '#2F6B4F', 0.32, 0.02), tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
+        { label: libelle ? `${libelle} — valeur` : 'Valeur (investi + gains)', data: idxs.map(i => Math.round(serie.v[i] * 100) / 100), borderColor: coulCourbe, borderWidth: 2.5, fill: 'origin', backgroundColor: (ctx2) => createVerticalGradient(ctx2.chart.ctx, coulCourbe, 0.32, 0.02), tension: 0.25, pointRadius: 0, pointHitRadius: 8 },
         { label: 'Investi', data: idxs.map(i => Math.round(serie.i[i] * 100) / 100), borderColor: '#555E6B', borderDash: [6, 4], borderWidth: 2, stepped: true, fill: false, pointRadius: 0, pointHitRadius: 8 },
       ],
     },
