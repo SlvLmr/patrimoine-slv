@@ -1048,3 +1048,24 @@ body .hover\:text-gray-300:hover { color: #2A313B; }
 /* Où ça va : la carte du score remplit sa moitié de colonne (même hauteur
    totale que le bloc courbe de gauche) */
 #pat-score > * { height: 100%; box-sizing: border-box; }
+
+/* ── Pastille « cours en quasi-reel » : point vert qui pulse ── */
+@keyframes hz-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(47,107,79,.40); }
+  50%      { opacity: .55; box-shadow: 0 0 0 5px rgba(47,107,79,0); }
+}
+.hz-dot-live {
+  display: inline-block; width: 8px; height: 8px; border-radius: 9999px;
+  background: #2F6B4F; flex-shrink: 0;
+  animation: hz-pulse 1.6s ease-in-out infinite;
+}
+.hz-badge-live {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 3px 11px; border-radius: 9999px;
+  background: rgba(47,107,79,.10); border: 1px solid rgba(47,107,79,.28);
+}
+.hz-badge-saisie {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 3px 11px; border-radius: 9999px;
+  background: rgba(185,160,92,.12); border: 1px solid rgba(185,160,92,.35);
+}

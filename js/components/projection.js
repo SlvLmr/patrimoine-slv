@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209m';
+import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261209n';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209m';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261209m';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261209n';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261209n';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209m';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261209n';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -91,7 +91,7 @@ function majDonneesHtml() {
   try { t = localStorage.getItem('patrimoine-slv-data-maj'); } catch (e) { /* ignore */ }
   if (!t) return '';
   const d = new Date(t);
-  return `<p class="text-[11px] mt-1 font-medium" style="color:#947A36">✓ Données renseignées — dernière saisie le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>`;
+  return `<p class="mt-1.5"><span class="hz-badge-saisie"><span class="text-[11.5px] font-bold" style="color:#947A36">✓ Dernière saisie le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span><span class="text-[10.5px]" style="color:#8A702E">placements · hypothèses · actualisations</span></span></p>`;
 }
 
 export function render(store) {
@@ -1878,7 +1878,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209m');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261209n');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
