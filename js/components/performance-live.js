@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211r';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211s';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -28,11 +28,11 @@ let _refreshEnCours = false;
 // decembre 2026, mises a jour manuelles ~2 fois/an) — base du look-through.
 const EXPO_REF = 'déc. 2026';
 const EXPO = {
-  'FR0011550185': { themes: { ia: 24, dc: 14 }, geo: { 'États-Unis': 100 }, secteurs: { Tech: 35, Finance: 13, 'Santé': 10, 'Conso. discr.': 10, Industrie: 8, Communication: 10, 'Énergie': 3, 'Conso.': 5, Autres: 6 }, top: { Nvidia: 7.5, Apple: 6.5, Microsoft: 6.0, Alphabet: 4.3, Amazon: 3.9, Meta: 2.5, Broadcom: 2.3, Tesla: 1.9, 'Berkshire H.': 1.6, JPMorgan: 1.4, 'Eli Lilly': 1.3, Visa: 1.1, Exxon: 1.0, Mastercard: 0.9, UnitedHealth: 0.9, Costco: 0.9, Netflix: 0.9, Walmart: 0.8, 'Procter & Gamble': 0.8, 'Home Depot': 0.7 } },
-  'FR0011550193': { themes: { ia: 5, dc: 3 }, geo: { Europe: 100 }, secteurs: { Finance: 22, Industrie: 17, 'Santé': 14, 'Conso.': 12, Tech: 8, 'Conso. discr.': 7, 'Énergie': 5, Communication: 3, Autres: 12 }, top: { ASML: 2.6, SAP: 2.4, 'Novo Nordisk': 1.9, 'Nestlé': 1.8, AstraZeneca: 1.7, Novartis: 1.6, Shell: 1.5, Roche: 1.5, LVMH: 1.3, HSBC: 1.3, Siemens: 1.2, TotalEnergies: 1.1, Allianz: 1.1, 'Schneider Electric': 1.0, Unilever: 1.0, Sanofi: 0.9, Airbus: 0.9, 'BNP Paribas': 0.8, Richemont: 0.8, Safran: 0.8 } },
-  'FR0013412020': { themes: { ia: 14, dc: 4 }, geo: { 'Émergents': 100 }, secteurs: { Tech: 24, Finance: 22, 'Conso. discr.': 13, Communication: 9, Industrie: 6, 'Conso.': 5, 'Énergie': 4, 'Santé': 3, Autres: 14 }, top: { TSMC: 10.5, Tencent: 4.5, Samsung: 3.5, Alibaba: 2.8, Xiaomi: 1.3, Meituan: 1.0, 'HDFC Bank': 1.0, Reliance: 0.9, BYD: 0.8, ICBC: 0.7, 'SK Hynix': 1.5, Pinduoduo: 0.7, Infosys: 0.6, NetEase: 0.6, Vale: 0.5 } },
-  'IE00BK5BQT80': { themes: { ia: 20, dc: 11 }, geo: { 'États-Unis': 62, Europe: 15, 'Émergents': 10, Japon: 6, Autres: 7 }, secteurs: { Tech: 28, Finance: 16, 'Conso. discr.': 11, 'Santé': 10, Industrie: 9, Communication: 8, 'Conso.': 5, 'Énergie': 4, Autres: 9 }, top: { Nvidia: 4.8, Apple: 4.6, Microsoft: 4.0, Alphabet: 2.7, Amazon: 2.5, Meta: 1.7, Broadcom: 1.6, TSMC: 1.3, Tesla: 1.2, 'Berkshire H.': 1.0, 'Eli Lilly': 0.9, JPMorgan: 0.9, Visa: 0.7, Exxon: 0.6, Tencent: 0.6, Samsung: 0.4, 'Novo Nordisk': 0.4, ASML: 0.4, 'Nestlé': 0.3 } },
-  'IE00B53SZB19': { themes: { ia: 42, dc: 22 }, geo: { 'États-Unis': 97, Autres: 3 }, secteurs: { Tech: 60, 'Conso. discr.': 18, 'Santé': 6, Communication: 12, 'Conso.': 3, Autres: 1 }, top: { Nvidia: 9.5, Apple: 8.5, Microsoft: 7.8, Alphabet: 5.5, Amazon: 5.3, Broadcom: 5.0, Meta: 3.5, Tesla: 2.8, Netflix: 2.6, Costco: 2.4, AMD: 2.2, Palantir: 1.9, Cisco: 1.6, Linde: 1.2, Adobe: 1.2, PepsiCo: 1.1, Intuit: 1.1, Qualcomm: 1.0, 'Texas Instruments': 0.9, 'Booking Holdings': 0.9 } },
+  'FR0011550185': { themes: { ia: 24, dc: 14 }, geo: { 'États-Unis': 100 }, secteurs: { Tech: 35, Finance: 13, 'Santé': 10, 'Conso. discr.': 10, Industrie: 8, Communication: 10, 'Énergie': 3, 'Conso.': 5, Autres: 6 }, top: { Nvidia: 7.5, Apple: 6.5, Microsoft: 6.0, Alphabet: 4.3, Amazon: 3.9, Meta: 2.5, Broadcom: 2.3, Tesla: 1.9, 'Berkshire H.': 1.6, JPMorgan: 1.4, 'Eli Lilly': 1.3, Visa: 1.1, Exxon: 1.0, Mastercard: 0.9, UnitedHealth: 0.9, Costco: 0.9, Netflix: 0.9, Walmart: 0.8, 'Procter & Gamble': 0.8, 'Home Depot': 0.7, 'Johnson & Johnson': 0.7, Oracle: 0.7, AMD: 0.6, Palantir: 0.6, 'Coca-Cola': 0.6, 'Bank of America': 0.6, Chevron: 0.5, Merck: 0.5, Cisco: 0.5, 'Wells Fargo': 0.5 } },
+  'FR0011550193': { themes: { ia: 5, dc: 3 }, geo: { Europe: 100 }, secteurs: { Finance: 22, Industrie: 17, 'Santé': 14, 'Conso.': 12, Tech: 8, 'Conso. discr.': 7, 'Énergie': 5, Communication: 3, Autres: 12 }, top: { ASML: 2.6, SAP: 2.4, 'Novo Nordisk': 1.9, 'Nestlé': 1.8, AstraZeneca: 1.7, Novartis: 1.6, Shell: 1.5, Roche: 1.5, LVMH: 1.3, HSBC: 1.3, Siemens: 1.2, TotalEnergies: 1.1, Allianz: 1.1, 'Schneider Electric': 1.0, Unilever: 1.0, Sanofi: 0.9, Airbus: 0.9, 'BNP Paribas': 0.8, Richemont: 0.8, Safran: 0.8, "L'Oréal": 0.8, 'Deutsche Telekom': 0.8, 'Air Liquide': 0.7, Iberdrola: 0.7, 'Banco Santander': 0.7, UBS: 0.7, AXA: 0.6, GSK: 0.6, BP: 0.6, Glencore: 0.5 } },
+  'FR0013412020': { themes: { ia: 14, dc: 4 }, geo: { 'Émergents': 100 }, secteurs: { Tech: 24, Finance: 22, 'Conso. discr.': 13, Communication: 9, Industrie: 6, 'Conso.': 5, 'Énergie': 4, 'Santé': 3, Autres: 14 }, top: { TSMC: 10.5, Tencent: 4.5, Samsung: 3.5, Alibaba: 2.8, Xiaomi: 1.3, Meituan: 1.0, 'HDFC Bank': 1.0, Reliance: 0.9, BYD: 0.8, ICBC: 0.7, 'SK Hynix': 1.5, Pinduoduo: 0.7, Infosys: 0.6, NetEase: 0.6, Vale: 0.5, 'Hon Hai': 0.5, MediaTek: 0.5, 'JD.com': 0.4, 'Bank Central Asia': 0.4, 'Al Rajhi Bank': 0.3 } },
+  'IE00BK5BQT80': { themes: { ia: 20, dc: 11 }, geo: { 'États-Unis': 62, Europe: 15, 'Émergents': 10, Japon: 6, Autres: 7 }, secteurs: { Tech: 28, Finance: 16, 'Conso. discr.': 11, 'Santé': 10, Industrie: 9, Communication: 8, 'Conso.': 5, 'Énergie': 4, Autres: 9 }, top: { Nvidia: 4.8, Apple: 4.6, Microsoft: 4.0, Alphabet: 2.7, Amazon: 2.5, Meta: 1.7, Broadcom: 1.6, TSMC: 1.3, Tesla: 1.2, 'Berkshire H.': 1.0, 'Eli Lilly': 0.9, JPMorgan: 0.9, Visa: 0.7, Exxon: 0.6, Tencent: 0.6, Samsung: 0.4, 'Novo Nordisk': 0.4, ASML: 0.4, 'Nestlé': 0.3, 'Home Depot': 0.4, 'Johnson & Johnson': 0.4, Walmart: 0.4, Mastercard: 0.4, Toyota: 0.3, 'Procter & Gamble': 0.3, Costco: 0.3, Netflix: 0.3, Oracle: 0.3, SAP: 0.3, Roche: 0.25, Shell: 0.25, AstraZeneca: 0.25 } },
+  'IE00B53SZB19': { themes: { ia: 42, dc: 22 }, geo: { 'États-Unis': 97, Autres: 3 }, secteurs: { Tech: 60, 'Conso. discr.': 18, 'Santé': 6, Communication: 12, 'Conso.': 3, Autres: 1 }, top: { Nvidia: 9.5, Apple: 8.5, Microsoft: 7.8, Alphabet: 5.5, Amazon: 5.3, Broadcom: 5.0, Meta: 3.5, Tesla: 2.8, Netflix: 2.6, Costco: 2.4, AMD: 2.2, Palantir: 1.9, Cisco: 1.6, Linde: 1.2, Adobe: 1.2, PepsiCo: 1.1, Intuit: 1.1, Qualcomm: 1.0, 'Texas Instruments': 0.9, 'Booking Holdings': 0.9, Micron: 0.8, 'Applied Materials': 0.8, Amgen: 0.8, 'Intuitive Surgical': 0.7, 'Lam Research': 0.7, Comcast: 0.7, Honeywell: 0.7, Intel: 0.6, Starbucks: 0.6, Mondelez: 0.5 } },
   'FR0013416716': { geo: { Or: 100 }, secteurs: { 'Or physique': 100 }, top: {} },
   'cg:bitcoin': { geo: { Crypto: 100 }, secteurs: { Crypto: 100 }, top: {} },
   'generic:actions-euro': { themes: { ia: 2, dc: 1 }, geo: { Europe: 95, 'États-Unis': 5 }, secteurs: { Finance: 22, Industrie: 20, Tech: 13, 'Conso. discr.': 10, 'Santé': 7, 'Conso.': 7, 'Énergie': 5, Communication: 4, Autres: 12 }, top: { ASML: 6, Siemens: 5, Allianz: 4.5, 'Intesa Sanpaolo': 3.5, SAP: 3.5, TotalEnergies: 3, 'Schneider Electric': 3, 'Air Liquide': 2.5, LVMH: 2.5, Sanofi: 2.5 } },
@@ -173,35 +173,15 @@ function expositionHtml(store, cache) {
       ${barresDevises}
       <p class="text-[9px] text-gray-500 mt-1.5 leading-snug">≈ ${usdPct.toFixed(0)} % du portefeuille vit en dollar : une variation EUR/USD de 10 % fait bouger le total d'environ ${(usdPct / 10).toFixed(0)} %, sans qu'aucun cours ne bouge.</p>`;
 
-    // --- Marches : variations 1 j / 1 mois des indices detenus, depuis le cache des series ---
-    const INDICES_LBL = { 'FR0011550185': 'S&P 500', 'FR0011550193': 'Stoxx 600', 'FR0013412020': 'MSCI Émergents', 'IE00B53SZB19': 'Nasdaq 100', 'IE00BK5BQT80': 'FTSE All-World', 'FR0013416716': 'Or', 'cg:bitcoin': 'Bitcoin' };
-    const seriesCache = lireCache(CACHE_SERIES);
-    const fmtVar = (v) => v === null ? '<span class="text-gray-600">—</span>' : `<span class="font-bold tabular-nums" style="color:${v >= 0 ? '#2F6B4F' : '#8F3A44'}">${v >= 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')} %</span>`;
-    const lignesMarches = [...new Set(parts.map(p => p.cle))].filter(c => INDICES_LBL[c]).map(cle => {
-      const serie = seriesCache[cle]?.serie;
-      if (!serie || serie.length < 2) return null;
-      const dernier = serie[serie.length - 1], veille = serie[serie.length - 2];
-      const v1j = (dernier[1] / veille[1] - 1) * 100;
-      const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-      let m = null;
-      for (let i = serie.length - 1; i >= 0; i--) { if (serie[i][0] <= cutoff) { m = serie[i]; break; } }
-      const v1m = m ? (dernier[1] / m[1] - 1) * 100 : null;
-      return `
-      <div class="flex items-center gap-2 py-[2.5px] text-[10px]">
-        <span class="text-gray-400 w-[7.2rem] flex-shrink-0 truncate">${INDICES_LBL[cle]}</span>
-        <span class="flex-1 text-right">1 j ${fmtVar(v1j)}</span>
-        <span class="flex-1 text-right">1 mois ${fmtVar(v1m)}</span>
-      </div>`;
-    }).filter(Boolean).join('');
-    const slideMarches = `
-      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Marchés — tes indices</p>
-      ${lignesMarches || '<p class="text-[9.5px] text-gray-500">Les variations s\'afficheront après le premier chargement des cours.</p>'}
-      ${lignesMarches ? '<p class="text-[9px] text-gray-500 mt-1.5">Variations en euros, issues des cours de tes propres lignes.</p>' : ''}`;
+    const slideNews = `
+      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Actus marchés</p>
+      <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>`;
+    setTimeout(chargerNews, 0);
 
     const blocAlterne = `
       <div class="hz-alt-wrap relative mt-3">
         <div class="hz-alt-a">${slideDevises}</div>
-        <div class="hz-alt-b absolute inset-0">${slideMarches}</div>
+        <div class="hz-alt-b absolute inset-0">${slideNews}</div>
       </div>
       <style>
         .hz-alt-a{animation:hz-alt-un 22s ease-in-out infinite}
@@ -228,6 +208,7 @@ function expositionHtml(store, cache) {
     Tech: [ico('<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>'), '#1F3A5F'],
     Finance: [ico('<path d="M3 21h18M5 21v-9M9.5 21v-9M14.5 21v-9M19 21v-9M3 8l9-5.5L21 8z"/>'), '#2B6B7A'],
     'Santé': [ico('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/>'), '#2F6B4F'],
+    Consommation: [ico('<circle cx="9.5" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/><path d="M3 4h2.2L7.6 16h10.9l1.9-8.5H6.5"/>'), '#7C94B5'],
     'Conso. discr.': [ico('<path d="M6.2 8h11.6l1 12.5H5.2z"/><path d="M9 8a3 3 0 0 1 6 0"/>'), '#7C94B5'],
     'Conso.': [ico('<circle cx="9.5" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/><path d="M3 4h2.2L7.6 16h10.9l1.9-8.5H6.5"/>'), '#7C94B5'],
     Industrie: [ico('<path d="M3 21v-9.5l5.5 3v-3l5.5 3v-3l7 3.8V21z"/><path d="M17.5 11V5.5h3V21"/>'), '#555E6B'],
@@ -245,6 +226,7 @@ function expositionHtml(store, cache) {
     Tech: 'Nvidia · Apple · Microsoft · TSMC · Broadcom · ASML · SAP',
     Finance: 'Berkshire · JPMorgan · Visa · Mastercard · HSBC · BNP',
     'Santé': 'Eli Lilly · Novo Nordisk · UnitedHealth · J&J · AstraZeneca',
+    Consommation: 'Amazon · Tesla · LVMH · Nestlé · Procter & Gamble · Costco',
     'Conso. discr.': 'Amazon · Tesla · LVMH · Home Depot · McDonald\'s',
     'Conso.': 'Nestlé · Procter & Gamble · Costco · Walmart · Coca-Cola',
     Industrie: 'GE Aerospace · Siemens · Caterpillar · Airbus · Honeywell',
@@ -254,7 +236,12 @@ function expositionHtml(store, cache) {
     Obligations: "Obligations d'États et d'entreprises",
     Solidaire: 'Entreprises solidaires — emploi, logement, santé, éducation',
   };
-  const barresSecteurs = Object.entries(secteurs).sort((a, b) => b[1] - a[1]).map(([k, pct]) => {
+  const secteursAff = { ...secteurs };
+  {
+    const consoTot = (secteursAff['Conso. discr.'] || 0) + (secteursAff['Conso.'] || 0);
+    if (consoTot > 0) { secteursAff['Consommation'] = consoTot; delete secteursAff['Conso. discr.']; delete secteursAff['Conso.']; }
+  }
+  const barresSecteurs = Object.entries(secteursAff).sort((a, b) => b[1] - a[1]).map(([k, pct]) => {
     const [pic, coul] = SECT_META[k] || [ico('<circle cx="12" cy="12" r="8"/>'), '#9AA0AA'];
     const sousTexte = k === 'Non ventilé' && nonVentileNoms.length ? `${nonVentileNoms.join(' · ')} — composition non renseignée` : SECT_TOP[k];
     const boites = sousTexte ? `<div class="text-[9px] text-gray-500 mt-0.5 leading-tight">${sousTexte}</div>` : '';
@@ -272,7 +259,7 @@ function expositionHtml(store, cache) {
 
   const THEMES = [
     ['IA', ico('<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M12 4.5h3"/><circle cx="12" cy="4" r="0.4"/><path d="M8.8 13v1.6M15.2 13v1.6M9.5 16.8h5"/>'), themeIA, '#1F3A5F', 'Nvidia · Microsoft · Alphabet · Meta · TSMC · Broadcom · Anthropic <span class="text-gray-600">— déjà comptés plus haut, surtout dans Tech &amp; Communication</span>'],
-    ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon · Microsoft · Alphabet · Oracle · Equinix <span class="text-gray-600">— déjà comptés plus haut dans Tech, Communication &amp; Conso. discr.</span>'],
+    ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon · Microsoft · Alphabet · Oracle · Equinix <span class="text-gray-600">— déjà comptés plus haut dans Tech, Communication &amp; Consommation</span>'],
   ].filter(([, , p]) => p > 0.1);
   const barresThemes = THEMES.length === 0 ? '' : `
     <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Thèmes transverses <span class="font-normal normal-case tracking-normal">— un même titre peut compter dans plusieurs thèmes et dans son secteur</span></p>
@@ -287,7 +274,7 @@ function expositionHtml(store, cache) {
       <span class="text-[11px] font-bold tabular-nums w-12 text-right" style="color:${coul}">${pct.toFixed(1).replace('.', ',')} %</span>
     </div>`).join('')}`;
 
-  const topN = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 60).filter(([, p]) => p >= 0.05);
+  const topN = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 100).filter(([, p]) => p >= 0.05);
   const cumulTop = topN.reduce((sm, [, p]) => sm + p, 0);
   return `
     <details class="card-dark rounded-2xl border border-dark-400/30 mt-4 overflow-hidden group/expo">
@@ -520,6 +507,44 @@ function versementsDe(l) {
     .filter(a => a.date && Number(a.montant) > 0)
     .map(a => ({ date: a.date, montant: Number(a.montant) }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const CACHE_NEWS = 'patrimoine-slv-news';
+let _newsEnCours = false;
+function tempsRelatif(ts) {
+  const m = Math.max(1, Math.round((Date.now() - ts) / 60000));
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return `il y a ${Math.round(h / 24)} j`;
+}
+function rendreNews(items) {
+  const el = document.getElementById('hz-news-liste');
+  if (!el) return;
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  el.innerHTML = items.slice(0, 5).map(n => `
+    <a href="${esc(n.lien)}" target="_blank" rel="noopener" class="block py-[3px] group/n">
+      <span class="block text-[10px] text-gray-300 leading-snug group-hover/n:underline">${esc(n.titre)}</span>
+      <span class="text-[9px] text-gray-500">${esc(n.source || '')}${n.ts ? ' · ' + tempsRelatif(n.ts) : ''}</span>
+    </a>`).join('') + '<p class="text-[8.5px] text-gray-600 mt-1">Google Actualités — s\'ouvre dans un nouvel onglet</p>';
+}
+async function chargerNews() {
+  const el = document.getElementById('hz-news-liste');
+  if (!el) return;
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_NEWS) || 'null');
+    if (c && Date.now() - c.ts < 30 * 60 * 1000 && c.items?.length) return rendreNews(c.items);
+    if (_newsEnCours) return;
+    _newsEnCours = true;
+    const r = await fetch(RELAIS + '/api/news');
+    const j = await r.json();
+    if (!j.items?.length) throw new Error('vide');
+    try { localStorage.setItem(CACHE_NEWS, JSON.stringify({ ts: Date.now(), items: j.items })); } catch (e) { /* plein */ }
+    rendreNews(j.items);
+  } catch (e) {
+    const el2 = document.getElementById('hz-news-liste');
+    if (el2) el2.innerHTML = '<p class="text-[9.5px] text-gray-500">Actualités indisponibles pour le moment.</p>';
+  } finally { _newsEnCours = false; }
 }
 
 async function chargerSerie(l, fromDate) {
