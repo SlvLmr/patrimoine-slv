@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261210p';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261210q';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -403,11 +403,12 @@ export function render(store) {
           <div id="viz-sankey" class="flex-1 relative" style="min-height:200px;">
             <div id="sankey-wrap" class="cursor-pointer overflow-x-hidden overflow-y-auto group/sankey absolute inset-0" title="Cliquer pour agrandir">
               <svg id="sankey-svg" width="100%" height="100%"></svg>
-              <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div class="w-12 h-12 rounded-full bg-dark-700/60 border border-dark-400/40 flex items-center justify-center opacity-60 group-hover/sankey:opacity-100 transition">
-                  <svg class="w-6 h-6 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"/>
+              <div class="absolute bottom-2 right-2 pointer-events-none">
+                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-sm opacity-80 group-hover/sankey:opacity-100 group-hover/sankey:shadow-md transition" style="background:#FCFBF9;border:1px solid rgba(185,160,92,.45)">
+                  <svg class="w-3.5 h-3.5" style="color:#947A36" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"/>
                   </svg>
+                  <span class="text-[11px] font-semibold" style="color:#947A36">Agrandir</span>
                 </div>
               </div>
             </div>
@@ -781,7 +782,7 @@ export function mount(store, navigate) {
     if (!svg || !wrap) return;
     const W = wrap.clientWidth || 800;
     const H = wrap.clientHeight || 250;
-    drawSankeyInto(svg, W, H, mode, false);
+    drawSankeyInto(svg, W, H, mode, true, 0.82);
   }
 
   // Popup: full-size Sankey
