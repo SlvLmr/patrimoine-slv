@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211z';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -170,8 +170,7 @@ function expositionHtml(store, cache) {
             <span class="text-[9.5px] text-gray-400 w-[4.2rem] flex-shrink-0 truncate">${k}</span>
             <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
             <span class="text-[10px] font-bold tabular-nums w-12 text-right" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span>
-          </div>`).join('')}</div>
-        <p class="text-[8.5px] text-gray-500 mt-1.5 leading-snug">≈ ${usdPct.toFixed(0)}\u00a0% en dollar — une variation EUR/USD de ±10\u00a0% fait bouger le total d'environ ${(usdPct / 10).toFixed(0)}\u00a0%</p>` : '';
+          </div>`).join('')}</div>` : '';
 
     return `
       <svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:280px">${svgPays}${etiquettes}</svg>
