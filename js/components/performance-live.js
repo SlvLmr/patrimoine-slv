@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211q';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211r';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -35,11 +35,15 @@ const EXPO = {
   'IE00B53SZB19': { themes: { ia: 42, dc: 22 }, geo: { 'États-Unis': 97, Autres: 3 }, secteurs: { Tech: 60, 'Conso. discr.': 18, 'Santé': 6, Communication: 12, 'Conso.': 3, Autres: 1 }, top: { Nvidia: 9.5, Apple: 8.5, Microsoft: 7.8, Alphabet: 5.5, Amazon: 5.3, Broadcom: 5.0, Meta: 3.5, Tesla: 2.8, Netflix: 2.6, Costco: 2.4, AMD: 2.2, Palantir: 1.9, Cisco: 1.6, Linde: 1.2, Adobe: 1.2, PepsiCo: 1.1, Intuit: 1.1, Qualcomm: 1.0, 'Texas Instruments': 0.9, 'Booking Holdings': 0.9 } },
   'FR0013416716': { geo: { Or: 100 }, secteurs: { 'Or physique': 100 }, top: {} },
   'cg:bitcoin': { geo: { Crypto: 100 }, secteurs: { Crypto: 100 }, top: {} },
+  'generic:actions-euro': { themes: { ia: 2, dc: 1 }, geo: { Europe: 95, 'États-Unis': 5 }, secteurs: { Finance: 22, Industrie: 20, Tech: 13, 'Conso. discr.': 10, 'Santé': 7, 'Conso.': 7, 'Énergie': 5, Communication: 4, Autres: 12 }, top: { ASML: 6, Siemens: 5, Allianz: 4.5, 'Intesa Sanpaolo': 3.5, SAP: 3.5, TotalEnergies: 3, 'Schneider Electric': 3, 'Air Liquide': 2.5, LVMH: 2.5, Sanofi: 2.5 } },
+  'generic:equilibre-solidaire': { themes: { ia: 2, dc: 1 }, geo: { Europe: 32, 'États-Unis': 8, 'Émergents': 2, Autres: 1, Obligations: 50, Solidaire: 7 }, secteurs: { Obligations: 50, Finance: 9, Industrie: 7, Tech: 6, 'Conso. discr.': 4, 'Santé': 4, 'Conso.': 3, Communication: 2, 'Énergie': 2, Solidaire: 7, Autres: 6 }, top: {} },
   'generic:ls80': { themes: { ia: 16, dc: 9 }, geo: { 'États-Unis': 50, Europe: 12, 'Émergents': 8, Japon: 5, Autres: 5, Obligations: 20 }, secteurs: { Tech: 22, Finance: 13, 'Conso. discr.': 9, 'Santé': 8, Industrie: 7, Communication: 6, 'Conso.': 4, 'Énergie': 3, Autres: 8, Obligations: 20 }, top: { Nvidia: 3.8, Apple: 3.7, Microsoft: 3.2, Alphabet: 2.2, Amazon: 2.0, Meta: 1.4, Broadcom: 1.3, TSMC: 1.0, Tesla: 1.0 } },
 };
 
 // ISIN inconnu mais nom d'indice reconnaissable → appliquer la composition de l'indice
 const EXPO_PAR_NOM = [
+  [/[ée]quilibre.*solidaire/i, 'generic:equilibre-solidaire'],
+  [/s[ée]lect\w*\s*euro|euro\s*s[ée]lect/i, 'generic:actions-euro'],
   [/lifestrategy\s*80/i, 'generic:ls80'],
   [/s\s*&\s*p\s*500|sp\s*500/i, 'FR0011550185'],
   [/nasdaq/i, 'IE00B53SZB19'],
@@ -101,7 +105,7 @@ function expositionHtml(store, cache) {
     });
     const etiq = (k, x, y) => w(k) > 0.5 ? `<text x="${x}" y="${y}" text-anchor="middle" font-size="34" font-weight="700" fill="#1F242B" stroke="#FCFBF9" stroke-width="7" paint-order="stroke" font-family="Inter,sans-serif">${w(k).toFixed(0)}%</text>` : '';
     const etiquettes = etiq('États-Unis', 180, 320) + etiq('Europe', 496, 288) + etiq('Émergents', 752, 362) + etiq('Japon', 882, 345) + etiq('Autres', 850, 545);
-    const horsCarte = ['Or', 'Crypto', 'Obligations', 'Non ventilé'].filter(k => w(k) > 0.05)
+    const horsCarte = ['Or', 'Crypto', 'Obligations', 'Solidaire', 'Non ventilé'].filter(k => w(k) > 0.05)
       .map(k => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums" style="background:rgba(185,160,92,.14);color:#8A702E"><b>${k}</b> ${w(k).toFixed(1).replace('.', ',')} %</span>`).join(' ');
     const legende = ['États-Unis', 'Europe', 'Émergents', 'Japon', 'Autres'].map(k => w(k) > 0.05 ? `<span class="text-[10px] text-gray-500 tabular-nums"><span class="inline-block w-2 h-2 rounded-sm mr-1" style="background:#1F3A5F;opacity:${opaciteDe(k)}"></span>${k} <b class="text-gray-300">${w(k).toFixed(1).replace('.', ',')} %</b></span>` : '').filter(Boolean).join(' <span class="text-gray-600">·</span> ');
     // --- Top pays : poids indicatif par pays (ventilation type des indices par region) ---
@@ -146,13 +150,76 @@ function expositionHtml(store, cache) {
         <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Top pays</p>
         ${lignesPays}
       </div>` : '';
+    // --- Devises : derivees des regions (l'or sous-jacent en USD, les obligations LS couvertes en EUR) ---
+    const zonesEuro = 0.47, gbPart = 0.22, chPart = 0.14, scandPart = 0.09;
+    const devises = [
+      ['USD', w('États-Unis') + w('Or')],
+      ['EUR', w('Europe') * zonesEuro + w('Obligations') + w('Solidaire')],
+      ['GBP', w('Europe') * gbPart],
+      ['CHF', w('Europe') * chPart],
+      ['Devises émergentes', w('Émergents')],
+      ['JPY', w('Japon')],
+      ['Autres', w('Europe') * (1 - zonesEuro - gbPart - chPart - scandPart) + w('Europe') * scandPart + w('Autres')],
+    ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]);
+    const usdPct = w('États-Unis') + w('Or');
+    const barresDevises = devises.map(([k, p]) => `
+      <div class="flex items-center gap-2 py-[2px]">
+        <span class="text-[9.5px] text-gray-400 w-[7.2rem] flex-shrink-0 truncate">${k}</span>
+        <div class="flex-1 h-2 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
+        <span class="text-[10px] font-bold tabular-nums w-11 text-right" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span>
+      </div>`).join('');
+    const slideDevises = `
+      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Devises</p>
+      ${barresDevises}
+      <p class="text-[9px] text-gray-500 mt-1.5 leading-snug">≈ ${usdPct.toFixed(0)} % du portefeuille vit en dollar : une variation EUR/USD de 10 % fait bouger le total d'environ ${(usdPct / 10).toFixed(0)} %, sans qu'aucun cours ne bouge.</p>`;
+
+    // --- Marches : variations 1 j / 1 mois des indices detenus, depuis le cache des series ---
+    const INDICES_LBL = { 'FR0011550185': 'S&P 500', 'FR0011550193': 'Stoxx 600', 'FR0013412020': 'MSCI Émergents', 'IE00B53SZB19': 'Nasdaq 100', 'IE00BK5BQT80': 'FTSE All-World', 'FR0013416716': 'Or', 'cg:bitcoin': 'Bitcoin' };
+    const seriesCache = lireCache(CACHE_SERIES);
+    const fmtVar = (v) => v === null ? '<span class="text-gray-600">—</span>' : `<span class="font-bold tabular-nums" style="color:${v >= 0 ? '#2F6B4F' : '#8F3A44'}">${v >= 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')} %</span>`;
+    const lignesMarches = [...new Set(parts.map(p => p.cle))].filter(c => INDICES_LBL[c]).map(cle => {
+      const serie = seriesCache[cle]?.serie;
+      if (!serie || serie.length < 2) return null;
+      const dernier = serie[serie.length - 1], veille = serie[serie.length - 2];
+      const v1j = (dernier[1] / veille[1] - 1) * 100;
+      const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      let m = null;
+      for (let i = serie.length - 1; i >= 0; i--) { if (serie[i][0] <= cutoff) { m = serie[i]; break; } }
+      const v1m = m ? (dernier[1] / m[1] - 1) * 100 : null;
+      return `
+      <div class="flex items-center gap-2 py-[2.5px] text-[10px]">
+        <span class="text-gray-400 w-[7.2rem] flex-shrink-0 truncate">${INDICES_LBL[cle]}</span>
+        <span class="flex-1 text-right">1 j ${fmtVar(v1j)}</span>
+        <span class="flex-1 text-right">1 mois ${fmtVar(v1m)}</span>
+      </div>`;
+    }).filter(Boolean).join('');
+    const slideMarches = `
+      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Marchés — tes indices</p>
+      ${lignesMarches || '<p class="text-[9.5px] text-gray-500">Les variations s\'afficheront après le premier chargement des cours.</p>'}
+      ${lignesMarches ? '<p class="text-[9px] text-gray-500 mt-1.5">Variations en euros, issues des cours de tes propres lignes.</p>' : ''}`;
+
+    const blocAlterne = `
+      <div class="hz-alt-wrap relative mt-3">
+        <div class="hz-alt-a">${slideDevises}</div>
+        <div class="hz-alt-b absolute inset-0">${slideMarches}</div>
+      </div>
+      <style>
+        .hz-alt-a{animation:hz-alt-un 22s ease-in-out infinite}
+        .hz-alt-b{animation:hz-alt-deux 22s ease-in-out infinite;opacity:0;pointer-events:none}
+        .hz-alt-wrap:hover .hz-alt-a,.hz-alt-wrap:hover .hz-alt-b{animation-play-state:paused}
+        @keyframes hz-alt-un{0%,42%{opacity:1}50%,92%{opacity:0}100%{opacity:1}}
+        @keyframes hz-alt-deux{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}
+        @media (prefers-reduced-motion: reduce){.hz-alt-a,.hz-alt-b{animation:none}.hz-alt-b{position:static;opacity:1;margin-top:12px}}
+      </style>`;
+
     return `
       <div class="flex flex-col-reverse sm:flex-row gap-3 sm:items-center">
         ${colonnePays}
         <div class="flex-1 min-w-0"><svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:230px">${svgPays}${etiquettes}</svg></div>
       </div>
       <div class="flex flex-wrap gap-x-2 gap-y-1 mt-1 items-center">${legende}</div>
-      ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}`;
+      ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}
+      ${blocAlterne}`;
   })();
 
   // --- Secteurs : pictos filaires monochromes + barres colorees ---
@@ -168,6 +235,7 @@ function expositionHtml(store, cache) {
     'Énergie': [ico('<path d="M13 2.5L5.5 13h4.5l-1.5 8.5L16 11h-4.5z"/>'), '#A85A2E'],
     'Or physique': [ico('<circle cx="9" cy="9.5" r="5.2"/><path d="M14.6 7.3a5.2 5.2 0 1 1-6.9 7"/>'), '#947A36'],
     Obligations: [ico('<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>'), '#7C94B5'],
+    Solidaire: [ico('<path d="M12 20s-7.2-4.4-9.3-8.6C1.1 8.3 3 5.4 6 5.4c2 0 3.2 1 4 2.3.8-1.3 2-2.3 4-2.3 3 0 4.9 2.9 3.3 6-2.1 4.2-9.3 8.6-9.3 8.6z"/>'), '#8A702E'],
     Crypto: [ico('<path d="M9.5 6.5h4.2a2.6 2.6 0 0 1 0 5.2H9.5m0 0h5a2.6 2.6 0 0 1 0 5.2h-5M9.5 4.5v15M12.3 3v1.5M12.3 19.5V21"/>'), '#8A93A0'],
     Autres: [ico('<circle cx="8" cy="8" r="4"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>'), '#9AA0AA'],
     'Non ventilé': [ico('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.4 2.4c-.8.4-1 1-1 1.8"/><path d="M12 16.8h.01"/>'), '#ADAAA1'],
@@ -183,6 +251,8 @@ function expositionHtml(store, cache) {
     Communication: 'Alphabet · Meta · Netflix · Tencent · Disney',
     'Énergie': 'Exxon · Chevron · Shell · TotalEnergies',
     Autres: 'Linde · BHP · Prologis · NextEra — matériaux, immobilier, services publics',
+    Obligations: "Obligations d'États et d'entreprises",
+    Solidaire: 'Entreprises solidaires — emploi, logement, santé, éducation',
   };
   const barresSecteurs = Object.entries(secteurs).sort((a, b) => b[1] - a[1]).map(([k, pct]) => {
     const [pic, coul] = SECT_META[k] || [ico('<circle cx="12" cy="12" r="8"/>'), '#9AA0AA'];
