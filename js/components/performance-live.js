@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212c';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -148,33 +148,19 @@ function expositionHtml(store, cache) {
     const colonnePays = topPays.length ? `
         <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Top pays</p>
         <div class="space-y-[3px]">${lignesPays}</div>` : '';
-    // --- Devises : derivees des regions (l'or sous-jacent en USD, les obligations LS couvertes en EUR) ---
-    const zonesEuro = 0.47, gbPart = 0.22, chPart = 0.14, scandPart = 0.09;
-    const devises = [
-      ['USD', w('États-Unis') + w('Or')],
-      ['EUR', w('Europe') * zonesEuro + w('Obligations') + w('Solidaire')],
-      ['GBP', w('Europe') * gbPart],
-      ['CHF', w('Europe') * chPart],
-      ['Émergentes', w('Émergents')],
-      ['JPY', w('Japon')],
-      ['Autres', w('Europe') * (1 - zonesEuro - gbPart - chPart) + w('Autres')],
-    ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const usdPct = w('États-Unis') + w('Or');
-    const SYMBOLE_DEVISE = { USD: '$', EUR: '€', GBP: '£', CHF: '₣', JPY: '¥', 'Émergentes': '¤', Autres: '¤' };
-    const DETAIL_DEVISE = {
-      USD: 'Dollar américain — actions US, or et une partie des indices monde',
-      EUR: 'Euro — zone euro (France, Allemagne, Pays-Bas, Italie, Espagne…) et obligations couvertes',
-      GBP: 'Livre sterling — actions britanniques (HSBC, AstraZeneca, Shell…)',
-      CHF: 'Franc suisse — actions suisses (Nestlé, Novartis, Roche, UBS…)',
-      JPY: 'Yen — actions japonaises (Toyota, Sony…)',
-      'Émergentes': 'Panier émergent — yuan (Tencent), dollar taïwanais (TSMC), roupie (Infosys), won (Samsung), réal (Vale)…',
-      Autres: 'Couronnes suédoise et danoise (Novo Nordisk…), autres devises européennes, dollars canadien et australien',
-    };
-    const badgeDevise = (k) => `<span class="inline-block w-[20px] h-[13px] rounded-[2px] flex-shrink-0 text-center" style="background:rgba(31,58,95,.12);color:#1F3A5F;font-size:9.5px;font-weight:700;line-height:13px">${SYMBOLE_DEVISE[k] || '¤'}</span>`;
+    // --- Devises : 7 premieres vraies devises, derivees des poids par pays ---
+    const DEV_PAYS = { us: 'USD', gb: 'GBP', fr: 'EUR', de: 'EUR', nl: 'EUR', it: 'EUR', es: 'EUR', ch: 'CHF', se: 'SEK', dk: 'DKK', cn: 'CNY', tw: 'TWD', in: 'INR', kr: 'KRW', br: 'BRL', ca: 'CAD', au: 'AUD', jp: 'JPY' };
+    const SYMBOLE_DEVISE = { USD: '$', EUR: '€', GBP: '£', CHF: '₣', SEK: 'kr', DKK: 'kr', CNY: '¥', TWD: 'NT$', INR: '₹', KRW: '₩', BRL: 'R$', CAD: 'C$', AUD: 'A$', JPY: '¥' };
+    const devPoids = {};
+    paysPoids.forEach(([cc, p]) => { const d = DEV_PAYS[cc]; if (d) devPoids[d] = (devPoids[d] || 0) + p; });
+    devPoids.USD = (devPoids.USD || 0) + w('Or');
+    devPoids.EUR = (devPoids.EUR || 0) + w('Obligations') + w('Solidaire');
+    const devises = Object.entries(devPoids).filter(([, p]) => p >= 0.1).sort((a, b) => b[1] - a[1]).slice(0, 7);
+    const badgeDevise = (k) => { const sym = SYMBOLE_DEVISE[k] || '¤'; return `<span class="inline-block w-[20px] h-[13px] rounded-[2px] flex-shrink-0 text-center" style="background:rgba(31,58,95,.12);color:#1F3A5F;font-size:${sym.length > 1 ? 7.5 : 9.5}px;font-weight:700;line-height:13px">${sym}</span>`; };
     const colonneDevises = devises.length ? `
         <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Devises</p>
         <div class="space-y-[3px]">${devises.map(([k, p]) => `
-          <div class="flex items-center gap-1.5 cursor-help" title="${DETAIL_DEVISE[k] || ''}">
+          <div class="flex items-center gap-1.5">
             ${badgeDevise(k)}
             <span class="text-[9.5px] text-gray-400 w-[4.2rem] flex-shrink-0 truncate">${k}</span>
             <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
