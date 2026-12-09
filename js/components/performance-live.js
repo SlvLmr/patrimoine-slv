@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209c';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -1176,6 +1176,14 @@ function ouvrirModalLigne(store, ligne) {
     body.querySelector('[data-champ="qte"]').classList.toggle('hidden', regime === 'annuel');
   };
   body.querySelector('[name="regime"]').addEventListener('change', applique);
+  // Enveloppe « Crypto » choisie → bascule d'office sur le regime CoinGecko
+  // (le Bitcoin n'a pas d'ISIN ; evite le blocage « ISIN invalide »)
+  body.querySelector('[name="enveloppe"]').addEventListener('change', (e) => {
+    if (e.target.value === 'Crypto') {
+      body.querySelector('[name="regime"]').value = 'crypto';
+      applique();
+    }
+  });
   applique();
 
   document.getElementById('pl-suppr')?.addEventListener('click', () => {
