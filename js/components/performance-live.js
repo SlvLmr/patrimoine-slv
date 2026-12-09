@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209z';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -538,8 +538,9 @@ function afficherPerf(store) {
           <button data-perf-sel="${id}" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(_perfSelIds.has(id))}">${h.parLigne[id].nom}</button>`).join('')}
         </div>`;
     };
+    const prenomPilule = (store.get('userInfo')?.prenom || '').trim() || 'Moi';
     selEl.innerHTML = `
-      <button data-perf-vue="tous" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'tous')}">Tous</button>
+      <button data-perf-vue="tous" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'tous')}">${prenomPilule}</button>
       ${nomsEnfants.length ? `
       <button data-perf-vue="famille" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'famille')}">Famille</button>
       <button data-perf-vue="enfants" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition whitespace-nowrap" style="${pilule(!ids.length && _perfVue === 'enfants')}">Enfants</button>` : ''}
