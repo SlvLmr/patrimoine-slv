@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211s';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211t';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -146,10 +146,8 @@ function expositionHtml(store, cache) {
     const lignesPays = topPays.map(([cc, p]) => `
       <div class="flex items-center gap-1.5">${drapeau(cc)}<span class="text-[9.5px] text-gray-400 flex-1 truncate">${NOMS_PAYS[cc] || cc.toUpperCase()}</span><span class="text-[9.5px] font-bold tabular-nums" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span></div>`).join('');
     const colonnePays = topPays.length ? `
-      <div class="w-[8.6rem] flex-shrink-0 space-y-[3px]">
         <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Top pays</p>
-        ${lignesPays}
-      </div>` : '';
+        <div class="space-y-[3px]">${lignesPays}</div>` : '';
     // --- Devises : derivees des regions (l'or sous-jacent en USD, les obligations LS couvertes en EUR) ---
     const zonesEuro = 0.47, gbPart = 0.22, chPart = 0.14, scandPart = 0.09;
     const devises = [
@@ -157,49 +155,37 @@ function expositionHtml(store, cache) {
       ['EUR', w('Europe') * zonesEuro + w('Obligations') + w('Solidaire')],
       ['GBP', w('Europe') * gbPart],
       ['CHF', w('Europe') * chPart],
-      ['Devises émergentes', w('Émergents')],
+      ['Émergentes', w('Émergents')],
       ['JPY', w('Japon')],
-      ['Autres', w('Europe') * (1 - zonesEuro - gbPart - chPart - scandPart) + w('Europe') * scandPart + w('Autres')],
-    ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]);
+      ['Autres', w('Europe') * (1 - zonesEuro - gbPart - chPart) + w('Autres')],
+    ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const usdPct = w('États-Unis') + w('Or');
-    const barresDevises = devises.map(([k, p]) => `
-      <div class="flex items-center gap-2 py-[2px]">
-        <span class="text-[9.5px] text-gray-400 w-[7.2rem] flex-shrink-0 truncate">${k}</span>
-        <div class="flex-1 h-2 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
-        <span class="text-[10px] font-bold tabular-nums w-11 text-right" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span>
-      </div>`).join('');
-    const slideDevises = `
-      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Devises</p>
-      ${barresDevises}
-      <p class="text-[9px] text-gray-500 mt-1.5 leading-snug">≈ ${usdPct.toFixed(0)} % du portefeuille vit en dollar : une variation EUR/USD de 10 % fait bouger le total d'environ ${(usdPct / 10).toFixed(0)} %, sans qu'aucun cours ne bouge.</p>`;
+    const miniDevises = devises.length ? `
+      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Devises</p>
+      <div class="space-y-[3px]">${devises.map(([k, p]) => `
+        <div class="flex items-center gap-1.5">
+          <span class="text-[9.5px] text-gray-400 w-14 flex-shrink-0 truncate">${k}</span>
+          <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
+          <span class="text-[9.5px] font-bold tabular-nums w-10 text-right" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span>
+        </div>`).join('')}</div>
+      <p class="text-[8.5px] text-gray-500 mt-1 leading-snug">≈ ${usdPct.toFixed(0)}\u00a0% en dollar — EUR/USD ±10\u00a0% fait bouger le total d'environ ${(usdPct / 10).toFixed(0)}\u00a0%</p>` : '';
 
-    const slideNews = `
-      <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Actus marchés</p>
-      <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>`;
+    // --- Actus marches : bloc principal sous la carte ---
+    const blocNews = `
+      <div class="mt-3">
+        <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Actus marchés</p>
+        <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>
+      </div>`;
     setTimeout(chargerNews, 0);
-
-    const blocAlterne = `
-      <div class="hz-alt-wrap relative mt-3">
-        <div class="hz-alt-a">${slideDevises}</div>
-        <div class="hz-alt-b absolute inset-0">${slideNews}</div>
-      </div>
-      <style>
-        .hz-alt-a{animation:hz-alt-un 22s ease-in-out infinite}
-        .hz-alt-b{animation:hz-alt-deux 22s ease-in-out infinite;opacity:0;pointer-events:none}
-        .hz-alt-wrap:hover .hz-alt-a,.hz-alt-wrap:hover .hz-alt-b{animation-play-state:paused}
-        @keyframes hz-alt-un{0%,42%{opacity:1}50%,92%{opacity:0}100%{opacity:1}}
-        @keyframes hz-alt-deux{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}
-        @media (prefers-reduced-motion: reduce){.hz-alt-a,.hz-alt-b{animation:none}.hz-alt-b{position:static;opacity:1;margin-top:12px}}
-      </style>`;
 
     return `
       <div class="flex flex-col-reverse sm:flex-row gap-3 sm:items-center">
-        ${colonnePays}
+        <div class="w-[8.6rem] flex-shrink-0">${colonnePays}${miniDevises}</div>
         <div class="flex-1 min-w-0"><svg viewBox="${MONDE_VIEWBOX}" class="w-full" style="max-height:230px">${svgPays}${etiquettes}</svg></div>
       </div>
       <div class="flex flex-wrap gap-x-2 gap-y-1 mt-1 items-center">${legende}</div>
       ${horsCarte ? `<div class="flex flex-wrap gap-1.5 mt-2">${horsCarte}</div>` : ''}
-      ${blocAlterne}`;
+      ${blocNews}`;
   })();
 
   // --- Secteurs : pictos filaires monochromes + barres colorees ---
@@ -522,11 +508,18 @@ function rendreNews(items) {
   const el = document.getElementById('hz-news-liste');
   if (!el) return;
   const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  el.innerHTML = items.slice(0, 5).map(n => `
-    <a href="${esc(n.lien)}" target="_blank" rel="noopener" class="block py-[3px] group/n">
-      <span class="block text-[10px] text-gray-300 leading-snug group-hover/n:underline">${esc(n.titre)}</span>
-      <span class="text-[9px] text-gray-500">${esc(n.source || '')}${n.ts ? ' · ' + tempsRelatif(n.ts) : ''}</span>
-    </a>`).join('') + '<p class="text-[8.5px] text-gray-600 mt-1">Google Actualités — s\'ouvre dans un nouvel onglet</p>';
+  el.innerHTML = '<style>.hz-news-item{background:rgba(31,58,95,.045);border:1px solid rgba(31,58,95,.09);transition:background .15s,border-color .15s}.hz-news-item:hover{background:rgba(31,58,95,.09);border-color:rgba(31,58,95,.18)}</style>'
+    + '<div class="grid grid-cols-1 md:grid-cols-2 gap-1.5">'
+    + items.slice(0, 6).map(n => `
+    <a href="${esc(n.lien)}" target="_blank" rel="noopener" class="hz-news-item block rounded-xl px-3 py-2 group/n">
+      <span class="flex items-center gap-1.5 mb-0.5 min-w-0">
+        <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:#B9A05C"></span>
+        <span class="text-[8.5px] font-bold uppercase tracking-wider truncate" style="color:#8A702E">${esc(n.source || 'Presse')}</span>
+        <span class="text-[8.5px] text-gray-500 ml-auto flex-shrink-0 tabular-nums">${n.ts ? tempsRelatif(n.ts) : ''}</span>
+      </span>
+      <span class="block text-[10.5px] font-medium text-gray-300 leading-snug" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(n.titre)}</span>
+    </a>`).join('')
+    + '</div><p class="text-[8.5px] text-gray-600 mt-1.5">Google Actualités · s\'ouvre dans un nouvel onglet · rafraîchi toutes les 30 min</p>';
 }
 async function chargerNews() {
   const el = document.getElementById('hz-news-liste');
