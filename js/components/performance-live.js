@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212f';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212g';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -255,7 +255,7 @@ function expositionHtml(store, cache) {
   const topN = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 100).filter(([, p]) => p >= 0.05);
   const cumulTop = topN.reduce((sm, [, p]) => sm + p, 0);
   return `
-    <details class="card-dark rounded-2xl border border-dark-400/30 mt-4 overflow-hidden group/expo">
+    <details open class="card-dark rounded-2xl border border-dark-400/30 mt-4 overflow-hidden group/expo">
       <summary class="px-5 py-3.5 cursor-pointer select-none flex items-center justify-between" style="list-style:none">
         <span class="text-[11px] uppercase tracking-widest font-bold text-gray-500">🌍 Exposition réelle (look-through)</span>
         <svg class="w-3 h-3 text-gray-600 transition-transform group-open/expo:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
