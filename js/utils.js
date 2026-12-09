@@ -47,9 +47,11 @@ export function formatNumber(value) {
 }
 
 export function parseNumberInput(str) {
-  if (typeof str === 'number') return Math.round(str * 100) / 100;
+  // 8 decimales, pas 2 : une quantite crypto (0,008216 BTC) doit garder tous
+  // ses chiffres ; les montants en euros n'en ont de toute facon jamais plus de 2.
+  if (typeof str === 'number') return Math.round(str * 1e8) / 1e8;
   const n = parseFloat(String(str).replace(/\s/g, '').replace(',', '.')) || 0;
-  return Math.round(n * 100) / 100;
+  return Math.round(n * 1e8) / 1e8;
 }
 
 export function formatDate(dateStr) {
@@ -1444,7 +1446,9 @@ export async function computeTax(revenuImposable, nbParts) {
 
 // Input field helper - dark theme
 export function inputField(name, label, value = '', type = 'text', extra = '') {
-  const displayValue = type === 'number' && typeof value === 'number' ? Math.round(value * 100) / 100 : value;
+  // 8 decimales : on gomme le bruit des flottants sans JAMAIS arrondir une
+  // vraie valeur (quantites crypto du type 0,008216 comprises)
+  const displayValue = type === 'number' && typeof value === 'number' ? Math.round(value * 1e8) / 1e8 : value;
   return `
     <div class="mb-4">
       <label for="${name}" class="block text-sm font-medium text-gray-300 mb-1.5">${label}</label>

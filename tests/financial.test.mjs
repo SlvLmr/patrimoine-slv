@@ -49,7 +49,9 @@ test('parseNumberInput : formats français et cas limites', () => {
   assert.equal(parseNumberInput('1000'), 1000);
   assert.equal(parseNumberInput(''), 0);
   assert.equal(parseNumberInput('abc'), 0);
-  assert.equal(parseNumberInput(12.345), 12.35); // arrondi au centime
+  assert.equal(parseNumberInput(12.345), 12.345); // la precision est conservee
+  assert.equal(parseNumberInput('0,008216'), 0.008216); // quantite crypto intacte
+  assert.equal(parseNumberInput(0.1 + 0.2), 0.3); // bruit flottant gomme (8 dec.)
 });
 
 // ---------- getDcaForYear ----------
