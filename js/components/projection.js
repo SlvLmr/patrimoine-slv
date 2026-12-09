@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210x';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210y';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210x';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210x';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210y';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210y';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210x';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210y';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -290,6 +290,20 @@ export function render(store) {
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                 Actu. rapide
               </button>
+              <span class="ml-3 text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
+              ${(() => {
+                const scn = store.get('parametres')?.scenariosRendements || {};
+                const actif = store.get('parametres')?.scenarioActif || '';
+                return ['pessimiste', 'neutre', 'optimiste'].map(id => {
+                  const plein = !!scn[id];
+                  const lbl = id.charAt(0).toUpperCase() + id.slice(1);
+                  const style = actif === id && plein ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F'
+                    : plein ? 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'
+                    : 'background:transparent;color:#9AA0AA;border-color:rgba(173,170,161,.4)';
+                  return `<button data-scn-charge="${id}" ${plein ? '' : 'disabled'} class="text-[11px] font-semibold px-2.5 py-1 rounded-full border transition ${plein ? 'hover:opacity-80' : 'cursor-default'}" style="${style}" title="${plein ? 'Charger ce jeu de rendements' : 'Vide — mémorise d\'abord tes % dedans'}">${lbl}</button>`;
+                }).join('');
+              })()}
+              <button id="btn-scn-memoriser" class="text-[11px] font-semibold px-2 py-1 rounded-lg transition hover:opacity-80" style="color:#947A36;background:rgba(185,160,92,.14)" title="Mémoriser les % actuels dans un scénario">💾 Mémoriser sous…</button>
             </div>
             ${(() => {
                 const groupIcons = {
@@ -1883,7 +1897,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210x');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210y');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2456,6 +2470,41 @@ export function mount(store, navigate) {
 
   // Actualisation buttons (enter real values for past years)
   // Notes d'annee : une vision, une intention, posee sur une annee precise
+  // ---- Scenarios de rendements : pessimiste / neutre / optimiste ----
+  const lireRendementsActuels = () => {
+    const out = {};
+    document.querySelectorAll('.placement-row').forEach(row => {
+      const inp = row.querySelector('.plac-rend');
+      if (inp) { const v = parseFloat(inp.value); out[row.dataset.placementId] = isNaN(v) ? 5 : v; }
+    });
+    return out;
+  };
+  document.querySelectorAll('[data-scn-charge]').forEach(btn => btn.addEventListener('click', () => {
+    const id = btn.dataset.scnCharge;
+    const jeu = (store.get('parametres')?.scenariosRendements || {})[id];
+    if (!jeu) return;
+    document.querySelectorAll('.placement-row').forEach(row => {
+      const inp = row.querySelector('.plac-rend');
+      if (inp && jeu[row.dataset.placementId] !== undefined) inp.value = jeu[row.dataset.placementId];
+    });
+    store.set('parametres.scenarioActif', id);
+    document.getElementById('btn-update-projection')?.click();
+  }));
+  document.getElementById('btn-scn-memoriser')?.addEventListener('click', () => {
+    openModal('Mémoriser les rendements actuels', `
+      <p class="text-xs text-gray-500 mb-3">Les % affichés par placement seront enregistrés dans le scénario choisi — tu pourras les recharger d'un clic, sans retaper.</p>
+      ${selectField('scnCible', 'Scénario', [{ value: 'pessimiste', label: 'Pessimiste' }, { value: 'neutre', label: 'Neutre' }, { value: 'optimiste', label: 'Optimiste' }], store.get('parametres')?.scenarioActif || 'neutre')}
+    `, () => {
+      const cible = document.querySelector('#modal-body [name="scnCible"]')?.value || 'neutre';
+      const scn = { ...(store.get('parametres')?.scenariosRendements || {}) };
+      scn[cible] = lireRendementsActuels();
+      store.set('parametres.scenariosRendements', scn);
+      store.set('parametres.scenarioActif', cible);
+      showToast(`✓ Scénario « ${cible} » mémorisé — recharge-le d'un clic sur sa pilule.`, 'success', 4000);
+      navigate('projection');
+    });
+  });
+
   // ---- Notes par cellule : double-clic sur un chiffre precis du tableau ----
   const tableAnnees = document.querySelector('tr[data-annee]')?.closest('table');
   const appliquerNotesCellules = () => {
