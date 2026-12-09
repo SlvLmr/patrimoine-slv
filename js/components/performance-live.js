@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211v';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261211w';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -258,9 +258,6 @@ function expositionHtml(store, cache) {
           <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Géographie</p>${carteMonde}</div>
           <div><p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mb-1">Secteurs</p>${barresSecteurs}${barresThemes}</div>
         </div>
-        <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Actus marchés</p>
-        <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>
-        ${(() => { setTimeout(chargerNews, 0); return ''; })()}
         ${topN.length ? (() => {
           const puce = ([k, p]) => `<span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap mr-1.5 inline-block" style="background:rgba(31,58,95,.08);color:#1F3A5F"><b>${k}</b> ${p.toFixed(1).replace('.', ',')} %</span>`;
           const serie = topN.map(puce).join('');
@@ -276,6 +273,9 @@ function expositionHtml(store, cache) {
           @media (prefers-reduced-motion: reduce){.hz-ticker{animation:none;flex-wrap:wrap;width:auto}}
         </style>`;
         })() : ''}
+        <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-3 mb-1">Actus marchés</p>
+        <div id="hz-news-liste"><p class="text-[9.5px] text-gray-500">Chargement des actualités…</p></div>
+        ${(() => { setTimeout(chargerNews, 0); return ''; })()}
       </div>
     </details>`;
 }
