@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209y';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209z';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -895,16 +895,28 @@ function contenuHtml(store) {
   const enfantsNoms = [...new Set(lignes.filter(l => titulaireDe(l)).map(l => titulaireDe(l)))].sort();
   const ordre = [...PLATEFORMES.slice(0, 3), ...[...new Set(miennes.map(l => l.plateforme || 'Autre'))].filter(p => !PLATEFORMES.slice(0, 3).includes(p)).sort()];
   const monPrenom = (store.get('userInfo')?.prenom || '').trim() || 'Moi';
-  const groupes = [
-    ...ordre.map(pf => ({ titre: `👤 ${monPrenom} — ${pf}`, ls: miennes.filter(l => (l.plateforme || 'Autre') === pf), fond: 'rgba(240,238,233,.75)' })),
-    ...enfantsNoms.map(prenom => ({ titre: `👤 ${prenom}`, ls: lignes.filter(l => titulaireDe(l) === prenom), fond: 'rgba(185,160,92,.14)' })),
-  ].filter(g => g.ls.length);
-  const sections = groupes.map(g => `
-      <tr><td colspan="8" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:${g.fond}">${enTeteSection(g.titre, g.ls)}</td></tr>
-      ${g.ls.map(l => ligneHtml(l, cache)).join('')}`).join('');
-  const cartes = groupes.map(g => `
-      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:${g.fond}">${enTeteSection(g.titre, g.ls)}</div>
-      <div class="divide-y divide-dark-400/15">${g.ls.map(l => carteHtml(l, cache)).join('')}</div>`).join('');
+  // Une seule banniere a mon nom (fond or, comme les enfants), puis les
+  // plateformes en sous-titres neutres — sans repeter le prenom
+  const FOND_PERSONNE = 'rgba(185,160,92,.14)';
+  const FOND_PLATEFORME = 'rgba(240,238,233,.75)';
+  const teteTr = (contenu, fond) => `
+      <tr><td colspan="8" class="text-left text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:${fond}">${contenu}</td></tr>`;
+  const teteDiv = (contenu, fond) => `
+      <div class="text-[10px] uppercase tracking-widest font-bold text-gray-500 px-4 py-1.5" style="background:${fond}">${contenu}</div>`;
+  const blocs = [];
+  if (miennes.length) {
+    blocs.push({ tete: enTeteSection(`👤 ${monPrenom}`, miennes), fond: FOND_PERSONNE, ls: [] });
+    for (const pf of ordre) {
+      const ls = miennes.filter(l => (l.plateforme || 'Autre') === pf);
+      if (ls.length) blocs.push({ tete: enTeteSection(pf, ls), fond: FOND_PLATEFORME, ls });
+    }
+  }
+  for (const prenom of enfantsNoms) {
+    const ls = lignes.filter(l => titulaireDe(l) === prenom);
+    blocs.push({ tete: enTeteSection(`👤 ${prenom}`, ls), fond: FOND_PERSONNE, ls });
+  }
+  const sections = blocs.map(b => teteTr(b.tete, b.fond) + b.ls.map(l => ligneHtml(l, cache)).join('')).join('');
+  const cartes = blocs.map(b => teteDiv(b.tete, b.fond) + (b.ls.length ? `<div class="divide-y divide-dark-400/15">${b.ls.map(l => carteHtml(l, cache)).join('')}</div>` : '')).join('');
 
   return `
     <div class="card-dark rounded-2xl border border-dark-400/30 overflow-hidden">
