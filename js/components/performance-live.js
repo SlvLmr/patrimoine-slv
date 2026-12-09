@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209h';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209i';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -233,15 +233,20 @@ async function chargerSerie(l, fromDate) {
 async function reconstituerHistorique(store) {
   const lignes = store.get('perfLive')?.lignes || [];
   const cache = lireCache(CACHE_COURS);
-  const eligibles = lignes.filter(l => (l.regime === 'auto' || l.regime === 'crypto') && valoriser(l, cache).ok);
-  if (!eligibles.length) return null;
+  // Toutes les lignes valorisables entrent au graphe : cours quotidien pour
+  // auto/crypto ; pour annuel (fonds euros) et manuel (FCPE), pas de serie
+  // publique — investi en escalier aux dates de versement, plus-value etalee
+  // lineairement jusqu'a aujourd'hui.
+  const eligibles = lignes.filter(l => valoriser(l, cache).ok);
+  const quotidiennes = eligibles.filter(l => l.regime === 'auto' || l.regime === 'crypto');
+  if (!quotidiennes.length) return null;
   const today = new Date().toISOString().slice(0, 10);
   const unAnAvant = new Date(Date.now() - 370 * 86400000).toISOString().slice(0, 10);
   const departsDates = eligibles.map(l => { const vs = versementsDe(l); return vs.length ? vs[0].date : null; }).filter(Boolean).sort();
   const globalFrom = departsDates.length && departsDates[0] < unAnAvant ? departsDates[0] : unAnAvant;
 
   const series = {};
-  await Promise.all(eligibles.map(async (l) => {
+  await Promise.all(quotidiennes.map(async (l) => {
     try { series[cleCours(l)] = await chargerSerie(l, globalFrom); } catch (e) { series[cleCours(l)] = null; }
   }));
 
@@ -253,6 +258,28 @@ async function reconstituerHistorique(store) {
   let note = false, couvertes = 0;
 
   for (const l of eligibles) {
+    if (l.regime === 'annuel' || l.regime === 'manuel') {
+      const r = valoriser(l, cache);
+      const vs = versementsDe(l);
+      const iArr = new Array(jours.length), vArr = new Array(jours.length);
+      const invTotal = investiCalcule(l);
+      let vi = 0, k = 0;
+      for (let i = 0; i < jours.length; i++) {
+        while (k < vs.length && vs[k].date <= jours[i]) { vi += vs[k].montant; k++; }
+        iArr[i] = vs.length ? vi : invTotal;
+      }
+      let i0 = vs.length ? jours.indexOf(vs[0].date) : 0;
+      if (i0 < 0) i0 = 0;
+      const pv = r.valeur - invTotal;
+      const span = Math.max(1, jours.length - 1 - i0);
+      for (let i = 0; i < jours.length; i++) {
+        vArr[i] = iArr[i] + (i <= i0 ? 0 : pv * ((i - i0) / span));
+      }
+      couvertes++;
+      parLigne[l.id] = { nom: l.nom || 'Ligne', v: vArr, i: iArr };
+      for (let i = 0; i < jours.length; i++) { totV[i] += vArr[i]; totI[i] += iArr[i]; }
+      continue;
+    }
     const s = series[cleCours(l)];
     if (!s || !s.length) continue;
     couvertes++;
