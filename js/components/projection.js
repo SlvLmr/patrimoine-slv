@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210b';
+import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210c';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210b';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210b';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210c';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210c';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210b';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210c';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1878,7 +1878,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210b');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210c');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -1972,6 +1972,29 @@ export function mount(store, navigate) {
       borderWidth: 1.5,
       borderDash: [6, 3],
       hidden: true
+    });
+
+    // Lecture des gains esperes, meme grammaire que Performance : trait fin
+    // encre = total des placements, pointille ardoise = investi cumule —
+    // l'ecart entre les deux, ce sont les gains esperes.
+    datasets.push({
+      label: 'Placements — total',
+      data: snapshots.map(s => s.placements || 0),
+      borderColor: '#1F242B',
+      borderWidth: 1.5,
+      tension: 0.45,
+      pointRadius: 0,
+      fill: false
+    });
+    datasets.push({
+      label: 'Investi cumulé',
+      data: snapshots.map(s => Object.values(s.apportById || {}).reduce((a, b) => a + (Number(b) || 0), 0)),
+      borderColor: '#555E6B',
+      borderWidth: 1.5,
+      borderDash: [6, 4],
+      tension: 0,
+      pointRadius: 0,
+      fill: false
     });
 
     // Retirement milestones as vertical annotations

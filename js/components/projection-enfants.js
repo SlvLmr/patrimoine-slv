@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210b';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210c';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -477,9 +477,9 @@ function renderKPICards(snapshots, first, last, horizonYears) {
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="card-dark rounded-xl p-5">
         <p class="text-sm text-gray-400 mb-2">${first?.label || currentYear}</p>
-        <p class="text-2xl font-bold text-gray-200">${formatCurrency(firstTotal)}</p>
-        <div class="flex gap-3 mt-2 text-xs text-gray-500">
-          <span>Livrets ${formatCurrency(first?.livrets || 0)}</span><span>·</span><span>Invest. ${formatCurrency(first?.placements || 0)}</span>
+        <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstTotal).replace(/[\u202f\u00a0]/g, ' ')}</p>
+        <div class="flex gap-3 mt-2 text-xs">
+          <span style="color:#3A567A">Livrets ${formatCurrency(first?.livrets || 0)}</span><span class="text-gray-600">·</span><span style="color:#8A702E">Invest. ${formatCurrency(first?.placements || 0)}</span>
         </div>
       </div>
       ${targetYears.map((yr, i) => {
@@ -490,9 +490,9 @@ function renderKPICards(snapshots, first, last, horizonYears) {
         return `
       <div class="card-dark rounded-xl p-5">
         <p class="text-sm text-gray-400 mb-2">${snap?.label || ''} <span class="text-gray-600">(+${yr} ans)</span></p>
-        <p class="text-2xl font-bold gradient-text">${formatCurrency(net)}</p>
+        <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#947A36">${formatCurrency(net).replace(/[\u202f\u00a0]/g, ' ')}</p>
         <div class="flex gap-3 mt-2 text-xs">
-          <span class="text-amber-400">Livrets ${formatCurrency(snap?.livrets || 0)}</span><span class="text-gray-600">·</span><span class="text-purple-400">Invest. ${formatCurrency(snap?.placements || 0)}</span>
+          <span style="color:#3A567A">Livrets ${formatCurrency(snap?.livrets || 0)}</span><span class="text-gray-600">·</span><span style="color:#8A702E">Invest. ${formatCurrency(snap?.placements || 0)}</span>
         </div>
         <div class="flex items-center gap-2 mt-2">
           <span class="text-sm ${evol >= 0 ? 'text-accent-green' : 'text-accent-red'}">${evol >= 0 ? '+' : ''}${formatCurrency(evol)}</span>
@@ -637,7 +637,10 @@ function drawChildChart(enfant, horizonYears, store) {
     datasets.push({ label: k, data: snapshots.map(s => s.placementDetail[k] || 0), borderColor: color, backgroundColor: createVerticalGradient(ctx, color, 0.15, 0.02), fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 });
   });
 
-  datasets.push({ label: 'Total', data: snapshots.map(s => s.total), borderColor: '#1F4A7D', borderWidth: 2.5, borderDash: [6, 3], tension: 0.4, pointRadius: 0, fill: false });
+  datasets.push({ label: 'Total', data: snapshots.map(s => s.total), borderColor: '#1F4A7D', borderWidth: 1.5, borderDash: [6, 3], tension: 0.4, pointRadius: 0, fill: false });
+  // Investi cumule (apports + DCA, hors livrets) : le pointille ardoise qui
+  // mesure les gains esperes — meme grammaire que la page Performance
+  datasets.push({ label: 'Investi cumulé (invest.)', data: snapshots.map(s => s.totalApports), borderColor: '#555E6B', borderWidth: 1.5, borderDash: [6, 4], tension: 0, pointRadius: 0, fill: false });
 
   createChart('pe-chart-child', { type: 'line', data: { labels, datasets }, options: {
     interaction: { intersect: false, mode: 'index' },
