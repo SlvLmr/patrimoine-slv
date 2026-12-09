@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209f';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209g';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -199,13 +199,20 @@ function versementsDe(l) {
 }
 
 async function chargerSerie(l, fromDate) {
+  // CoinGecko sans cle refuse au-dela de 365 jours (erreur 10012) : on borne la
+  // fenetre crypto — avant cette date la courbe demarre a plat sur le premier
+  // cours connu, ce qui evite surtout d'exclure la ligne du graphe en silence.
+  if (l.regime === 'crypto') {
+    const min365 = new Date(Date.now() - 364 * 86400000).toISOString().slice(0, 10);
+    if (fromDate < min365) fromDate = min365;
+  }
   const cle = cleCours(l);
   const cache = lireCache(CACHE_SERIES);
   const c = cache[cle];
   if (c && c.from <= fromDate && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c.serie;
   let serie;
   if (l.regime === 'crypto') {
-    const jours = Math.min(Math.ceil((Date.now() - new Date(fromDate).getTime()) / 86400000) + 2, 1800);
+    const jours = Math.min(Math.ceil((Date.now() - new Date(fromDate).getTime()) / 86400000) + 2, 365);
     const r = await fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(l.coinId)}/market_chart?vs_currency=eur&days=${jours}`);
     const j = await r.json();
     const m = {};
