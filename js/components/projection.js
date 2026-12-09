@@ -1,10 +1,15 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261211j';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261211k';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211j';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261211j';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211k';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261211k';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
+// Etat UI du panneau Parametres (survit aux re-rendus de la page)
+let _paramsOpen = false;
+let _keepScroll = null;
+let _flashRecalc = false;
+
 function microInvestToggleHtml(store) {
   const state = store.getAll();
   const trF = state.trFeatures || {};
@@ -56,7 +61,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261211j';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261211k';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -244,7 +249,7 @@ export function render(store) {
       ${renderProjTabs(store)}
 
       <!-- Parameters — collapsible -->
-      <details class="card-dark rounded-xl group">
+      <details id="proj-params" class="card-dark rounded-xl group" ${_paramsOpen ? 'open' : ''}>
         <summary class="flex items-center justify-between px-4 py-2 cursor-pointer select-none">
           <div class="flex items-center gap-2">
             <svg class="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
@@ -602,7 +607,9 @@ export function render(store) {
           </div><!-- end Scénarios -->
 
           <!-- Actions -->
-          <div class="flex flex-wrap justify-end">
+          <div class="flex flex-wrap items-center justify-end gap-3">
+            <span class="text-[10px] text-gray-500">Recalcul automatique à la saisie</span>
+            <span id="proj-recalc-flash" class="hidden text-[11px] font-bold" style="color:#2F6B4F">✓ Recalculé</span>
             <button id="btn-update-projection" class="btn-or px-5 py-2 text-sm font-semibold rounded-xl hover:opacity-90 transition">
               Recalculer
             </button>
@@ -1857,6 +1864,26 @@ function openTransferModal(store, navigate, editItem = null) {
 }
 
 export function mount(store, navigate) {
+  // ── Panneau Paramètres : état ouvert conservé, recalcul auto à la saisie, scroll préservé
+  {
+    const dP = document.getElementById('proj-params');
+    if (dP) {
+      dP.addEventListener('toggle', () => { _paramsOpen = dP.open; });
+      let autoT = null;
+      dP.addEventListener('input', (e) => {
+        if (!(e.target instanceof HTMLInputElement) || e.target.type === 'checkbox') return;
+        clearTimeout(autoT);
+        autoT = setTimeout(() => { _flashRecalc = true; document.getElementById('btn-update-projection')?.click(); }, 900);
+      });
+    }
+    if (_keepScroll != null) { const y = _keepScroll; _keepScroll = null; requestAnimationFrame(() => window.scrollTo(0, y)); }
+    if (_flashRecalc) {
+      _flashRecalc = false;
+      const f = document.getElementById('proj-recalc-flash');
+      if (f) { f.classList.remove('hidden'); setTimeout(() => f.classList.add('hidden'), 1800); }
+    }
+  }
+
   // Coche micro-investissements (Saveback + Round-up dans la projection)
   document.getElementById('proj-micro-invest')?.addEventListener('change', (e) => {
     const p = store.get('parametres') || {};
@@ -1897,7 +1924,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261211j');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261211k');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2280,6 +2307,7 @@ export function mount(store, navigate) {
     store.set('parametres.swr', isNaN(swrVal) ? 4 : swrVal);
     store.set('parametres.fireDepensesMensuelles', parseInt(document.getElementById('param-fire-depenses')?.value) || 1750);
 
+    _keepScroll = window.scrollY;
     navigate('projection');
   });
 
