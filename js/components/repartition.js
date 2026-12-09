@@ -1,6 +1,6 @@
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, openModal, getFormData, confirmModal } from '../utils.js?v=20261211e';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, openModal, getFormData, confirmModal } from '../utils.js?v=20261211g';
 import { createChart, VIVID_PALETTE, GRADIENT_PAIRS, createVerticalGradient, createSliceGradient, legendStrikethroughPlugin, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211e';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211g';
 
 // Color map for envelope groups
 const GROUP_COLORS = ASSET_COLORS;

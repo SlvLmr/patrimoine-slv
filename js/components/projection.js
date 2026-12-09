@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261211e';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261211g';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211e';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261211e';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261211g';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261211g';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261211e';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261211g';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -840,7 +840,7 @@ export function render(store) {
               </tr>
               ${(() => { const note = (store.get('notesAnnees') || {})[String(s.calendarYear)]; return note ? `
               <tr class="note-annee-ligne cursor-pointer hover:opacity-80 transition" data-year="${s.calendarYear}" title="Cliquer pour modifier">
-                <td colspan="50" class="text-left px-3 py-1.5 text-[10.5px] font-medium" style="background:rgba(185,160,92,.14);color:#8A702E;border-left:3px solid #B9A05C">💬 <span class="font-bold">${s.calendarYear}</span> — ${note.replace(/</g, '&lt;')}</td>
+                <td colspan="${18 + groupKeys.length}" class="text-left px-3 py-1.5 text-[10.5px] font-medium" style="background:rgba(185,160,92,.14);color:#8A702E;border-left:3px solid #B9A05C">💬 <span class="font-bold">${s.calendarYear}</span> — ${note.replace(/</g, '&lt;')}</td>
               </tr>` : ''; })()}`;
               }).join('')}
             </tbody>
@@ -1897,7 +1897,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261211e');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261211g');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2543,6 +2543,13 @@ export function mount(store, navigate) {
     });
   }
 
+  // Le colspan des bandeaux de note epouse exactement le nombre de colonnes
+  // du tableau (un colspan trop grand cree des colonnes fantomes en
+  // table-fixed et ecrase toute la mise en page)
+  document.querySelectorAll('.note-annee-ligne td[colspan]').forEach(td => {
+    const t = td.closest('table');
+    if (t) td.setAttribute('colspan', t.querySelectorAll('thead th').length);
+  });
   document.querySelectorAll('.note-annee-ligne').forEach(tr => {
     tr.addEventListener('click', () => {
       const annee = tr.dataset.year;
