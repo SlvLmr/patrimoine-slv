@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210g';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210h';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -341,7 +341,16 @@ function gainPeriode(jours, v, i, joursEnArriere) {
   return (v[n - 1] - v[idx]) - (i[n - 1] - i[idx]);
 }
 
-// Sparklines : evolution du support sur 1 an, collee a la colonne Cours.
+// Fenetres des sparklines : fleches dans l'en-tete de colonne, un clic
+// change toutes les mini-courbes d'un coup
+const SPARK_FENETRES = [
+  { id: 'achat', titre: "Depuis l'achat" },
+  { id: '1an', titre: 'Évolution 1 an' },
+  { id: '1mois', titre: 'Évolution 1 mois' },
+];
+let _sparkFenetre = '1an';
+
+// Sparklines : evolution du support sur la fenetre choisie, collee a la colonne Cours.
 // Trois reperes pour la rendre lisible : pointille au niveau de depart
 // (au-dessus = le support a monte depuis un an), point sur le dernier cours,
 // et % sur 1 an affiche en clair a cote — vert/rouge selon le signe.
@@ -350,13 +359,21 @@ async function majSparklines(store) {
   const svgs = [...document.querySelectorAll('svg[data-spark]')];
   if (!svgs.length) return;
   const lignes = store.get('perfLive')?.lignes || [];
+  const fenetre = _sparkFenetre;
+  const fen = SPARK_FENETRES.find(f => f.id === fenetre) || SPARK_FENETRES[1];
   const unAn = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  const unMois = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   for (const svg of svgs) {
     const l = lignes.find(x => x.id === svg.dataset.spark);
     if (!l) continue;
     const pctEl = document.querySelector(`[data-spark-pct="${l.id}"]`);
     try {
-      const serie = (await chargerSerie(l, unAn)).filter(p => p[0] >= unAn);
+      // Borne de la fenetre : 1 an, 1 mois, ou le premier versement de la ligne
+      let depuis = unAn;
+      if (fen.id === '1mois') depuis = unMois;
+      else if (fen.id === 'achat') { const vs = versementsDe(l); if (vs.length) depuis = vs[0].date; }
+      const serie = (await chargerSerie(l, depuis < unAn ? depuis : unAn)).filter(p => p[0] >= depuis);
+      if (_sparkFenetre !== fenetre) continue; // l'utilisateur a rechange pendant le chargement
       if (serie.length < 2) { svg.remove(); if (pctEl) pctEl.remove(); continue; }
       const pas = Math.max(1, Math.ceil(serie.length / 70));
       const pts = serie.filter((_, i) => i % pas === 0 || i === serie.length - 1);
@@ -372,12 +389,12 @@ async function majSparklines(store) {
       const pct1an = ((vals[vals.length - 1] / vals[0]) - 1) * 100;
       const y0 = y(vals[0]).toFixed(1);
       svg.innerHTML = `
-        <title>Support sur 1 an : ${pct1an >= 0 ? '+' : ''}${pct1an.toFixed(1)} % (pointillé = niveau d'il y a un an)</title>
+        <title>${fen.titre} : ${pct1an >= 0 ? '+' : ''}${pct1an.toFixed(1)} % (pointillé = niveau de départ)</title>
         <line x1="0" y1="${y0}" x2="${W}" y2="${y0}" stroke="#555E6B" stroke-width="0.75" stroke-dasharray="2,3" opacity="0.55"/>
         <path d="${chemin}L${x(pts.length - 1).toFixed(1)},${H}L1,${H}Z" fill="${coul}" opacity="0.10"/>
         <path d="${chemin}" fill="none" stroke="${coul}" stroke-width="1.5"/>
         <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(vals[vals.length - 1]).toFixed(1)}" r="2" fill="${coul}"/>`;
-      if (pctEl) { pctEl.textContent = fmtPct(pct1an, 1); pctEl.style.color = coul; pctEl.title = 'Évolution du cours sur 1 an'; }
+      if (pctEl) { pctEl.textContent = fmtPct(pct1an, 1); pctEl.style.color = coul; pctEl.title = fen.titre; }
     } catch (e) { svg.remove(); if (pctEl) pctEl.remove(); }
   }
 }
@@ -979,7 +996,13 @@ function contenuHtml(store) {
             <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2">Ligne</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Quantité</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Investi</th>
-            <th class="text-center text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2" title="Évolution du cours du support sur 1 an">Évolution 1 an</th>
+            <th class="text-center text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2" title="Fenêtre des mini-graphes — change toutes les lignes d'un coup">
+              <span class="inline-flex items-center gap-1 whitespace-nowrap">
+                <button data-spark-prev class="px-1 text-[10px] text-gray-500 hover:text-gray-200 transition">◂</button>
+                <span id="pl-spark-fen">${(SPARK_FENETRES.find(f => f.id === _sparkFenetre) || SPARK_FENETRES[1]).titre}</span>
+                <button data-spark-next class="px-1 text-[10px] text-gray-500 hover:text-gray-200 transition">▸</button>
+              </span>
+            </th>
             <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2 whitespace-nowrap" title="Cours à l'instant">Cours du jour</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Valeur</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">+/- value</th>
@@ -1346,6 +1369,16 @@ function cablerZone(store) {
   zone.querySelectorAll('[data-add-ligne]').forEach(b => b.addEventListener('click', () => ouvrirModalLigne(store, null)));
   zone.querySelectorAll('[data-import]').forEach(b => b.addEventListener('click', () => ouvrirModalImport(store)));
   zone.querySelector('[data-refresh]')?.addEventListener('click', () => rafraichir(store, { force: true }));
+  const cycleSpark = (dir) => {
+    const i = SPARK_FENETRES.findIndex(f => f.id === _sparkFenetre);
+    const fen = SPARK_FENETRES[(i + dir + SPARK_FENETRES.length) % SPARK_FENETRES.length];
+    _sparkFenetre = fen.id;
+    const lbl = document.getElementById('pl-spark-fen');
+    if (lbl) lbl.textContent = fen.titre;
+    majSparklines(store);
+  };
+  zone.querySelectorAll('[data-spark-prev]').forEach(b => b.addEventListener('click', () => cycleSpark(-1)));
+  zone.querySelectorAll('[data-spark-next]').forEach(b => b.addEventListener('click', () => cycleSpark(1)));
   zone.querySelector('[data-gains-realises]')?.addEventListener('click', () => {
     const actuel = Number(store.get('perfLive')?.gainsRealises) || 0;
     promptModal('Gains réalisés réinvestis (€)', actuel ? String(actuel).replace('.', ',') : '', (val) => {
