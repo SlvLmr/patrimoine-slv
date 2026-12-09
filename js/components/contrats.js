@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, inputField, selectField, getFormData, confirmModal, showToast, showModalError, conseilCardHtml } from '../utils.js?v=20261210r';
+import { formatCurrencyCents, openModal, inputField, selectField, getFormData, confirmModal, showToast, showModalError, conseilCardHtml } from '../utils.js?v=20261210s';
 import { createChart } from '../charts/chart-config.js';
 
 // ============================================================
@@ -962,7 +962,7 @@ export function mount(store, navigate) {
             ticks: { stepSize: 1, color: '#7a7a88', backdropColor: 'transparent', font: { size: 9 } },
             grid: { color: 'rgba(72, 72, 82, 0.35)' },
             angleLines: { color: 'rgba(72, 72, 82, 0.35)' },
-            pointLabels: { color: '#e5e7eb', font: { size: 10, family: 'Inter' } }
+            pointLabels: { color: '#39414C', font: { size: 11.5, family: 'Inter', weight: '600' } }
           }
         },
         plugins: {
