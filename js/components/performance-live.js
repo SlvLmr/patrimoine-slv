@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212e';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212f';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -225,7 +225,7 @@ function expositionHtml(store, cache) {
     return `
     <div class="flex items-center gap-2 py-1">
       <span class="w-5 flex-shrink-0 flex items-center justify-center" style="color:${coul}">${pic}</span>
-      <span class="text-[10.5px] text-gray-400 w-20 flex-shrink-0 truncate">${k}</span>
+      <span class="text-[10.5px] text-gray-400 w-28 flex-shrink-0 truncate">${k}</span>
       <div class="flex-1 min-w-0">
         <div class="h-2.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%;background:${coul}"></div></div>
         ${boites}
@@ -237,14 +237,14 @@ function expositionHtml(store, cache) {
   const THEMES = [
     ['IA', ico('<rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M12 4.5h3"/><circle cx="12" cy="4" r="0.4"/><path d="M8.8 13v1.6M15.2 13v1.6M9.5 16.8h5"/>'), themeIA, '#1F3A5F', 'Nvidia · Microsoft · Alphabet · Meta · TSMC · Broadcom · Anthropic <span class="text-gray-600">— déjà comptés plus haut, surtout dans Tech &amp; Communication</span>'],
     ['Data centers', ico('<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.2 7.2h.01M7.2 16.7h.01M10.2 7.2h4M10.2 16.7h4"/>'), themeDC, '#2B6B7A', 'Amazon · Microsoft · Alphabet · Oracle · Equinix <span class="text-gray-600">— déjà comptés plus haut dans Tech, Communication &amp; Consommation</span>'],
-    ['Puces', ico('<circle cx="12" cy="12" r="8.5"/><path d="M4 12h16M12 3.5v17M6.5 7h11M6.5 17h11"/>'), themeSC, '#947A36', 'Nvidia · TSMC · Broadcom · ASML · AMD · Samsung · SK Hynix <span class="text-gray-600">— les semi-conducteurs, déjà comptés plus haut, surtout dans Tech</span>'],
+    ['Semi-conducteurs', ico('<circle cx="12" cy="12" r="8.5"/><path d="M4 12h16M12 3.5v17M6.5 7h11M6.5 17h11"/>'), themeSC, '#947A36', 'Nvidia · TSMC · Broadcom · ASML · AMD · Samsung · SK Hynix <span class="text-gray-600">— déjà comptés plus haut, surtout dans Tech</span>'],
   ].filter(([, , p]) => p > 0.1);
   const barresThemes = THEMES.length === 0 ? '' : `
     <p class="text-[9.5px] uppercase tracking-wider font-bold text-gray-500 mt-7 mb-1.5">Thèmes transverses <span class="font-normal normal-case tracking-normal">— un même titre peut compter dans plusieurs thèmes et dans son secteur</span></p>
     ${THEMES.map(([lbl, pic, pct, coul, noms]) => `
     <div class="flex items-center gap-2 py-1">
       <span class="w-5 flex-shrink-0 flex items-center justify-center" style="color:${coul}">${pic}</span>
-      <span class="text-[10.5px] text-gray-400 w-20 flex-shrink-0 whitespace-nowrap">${lbl}</span>
+      <span class="text-[10.5px] text-gray-400 w-28 flex-shrink-0 whitespace-nowrap">${lbl}</span>
       <div class="flex-1 min-w-0">
         <div class="h-2.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%;background:${coul}"></div></div>
         <div class="text-[9px] text-gray-500 mt-0.5 leading-tight">${noms}</div>
