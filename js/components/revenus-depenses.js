@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261210q';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261210r';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -634,7 +634,7 @@ export function mount(store, navigate) {
     return { sources, budget, groups, totalRevenu };
   }
 
-  function drawSankeyInto(svg, W, H, mode, showLabels = true, fontScale = 1) {
+  function drawSankeyInto(svg, W, H, mode, showLabels = true, fontScale = 1, simple = false) {
     const data = buildSankeyData(mode);
     if (data.totalRevenu <= 0) {
       svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#7C828C" font-size="12">Aucun revenu à afficher</text>';
@@ -654,8 +654,8 @@ export function mount(store, navigate) {
 
     // Column x positions (leave space for labels)
     const col0x = 8;
-    const col1x = W * 0.30;
-    const col2x = W * 0.58;
+    const col1x = simple ? W * 0.40 : W * 0.30;
+    const col2x = simple ? W * 0.72 : W * 0.58;
     const col3x = W * 0.78;
 
     const minItemH = 4;
@@ -680,7 +680,7 @@ export function mount(store, navigate) {
     let itemY = padTop;
     const totalItemGapSpace = allItems.length > 1 ? (allItems.length - 1) * gap : 0;
     const itemUsableH = drawH - totalItemGapSpace;
-    data.groups.forEach(grp => {
+    if (!simple) data.groups.forEach(grp => {
       grp.items.forEach(item => {
         const h = Math.max(maxVal > 0 ? (item.value / maxVal) * itemUsableH : minItemH, minItemH);
         itemNodes.push({ ...item, x: col3x, y: itemY, h, color: grp.color });
@@ -761,9 +761,13 @@ export function mount(store, navigate) {
     if (showLabels) body += `<text x="${budgetNode.x + nodeW + labelPad}" y="${budgetNode.y + budgetNode.h / 2}" dominant-baseline="central" fill="#39414C" font-size="${fs(12)}" font-weight="600" font-family="Inter, sans-serif">Budget: ${fmtV(budgetNode.value)}</text>`;
 
     // Groups (label left of bar)
+    let yGrpLabel = -Infinity;
+    grpNodes.forEach(n => { n.labelY = Math.max(n.y + n.h / 2, yGrpLabel + fs(12) + 4); yGrpLabel = n.labelY; });
     grpNodes.forEach(n => {
       body += `<rect x="${n.x}" y="${n.y}" width="${nodeW}" height="${n.h}" rx="3" fill="${n.color}"/>`;
-      if (showLabels) body += `<text x="${n.x - labelPad}" y="${n.y + n.h / 2}" dominant-baseline="central" text-anchor="end" fill="#39414C" font-size="${fs(11)}" font-family="Inter, sans-serif">${n.label}: ${fmtV(n.value)}</text>`;
+      if (showLabels) body += simple
+        ? `<text x="${n.x + nodeW + labelPad + 2}" y="${n.labelY}" dominant-baseline="central" fill="#39414C" font-size="${fs(12)}" font-weight="500" font-family="Inter, sans-serif">${n.label}: ${fmtV(n.value)}</text>`
+        : `<text x="${n.x - labelPad}" y="${n.y + n.h / 2}" dominant-baseline="central" text-anchor="end" fill="#39414C" font-size="${fs(11)}" font-family="Inter, sans-serif">${n.label}: ${fmtV(n.value)}</text>`;
     });
 
     // Items (label right of bar + small color square)
@@ -782,7 +786,7 @@ export function mount(store, navigate) {
     if (!svg || !wrap) return;
     const W = wrap.clientWidth || 800;
     const H = wrap.clientHeight || 250;
-    drawSankeyInto(svg, W, H, mode, true, 0.82);
+    drawSankeyInto(svg, W, H, mode, true, 0.95, true);
   }
 
   // Popup: full-size Sankey
