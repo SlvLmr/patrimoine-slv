@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209c';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261209d';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -680,14 +680,14 @@ function ligneHtml(l, cache) {
       </td>
       <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${l.regime === 'annuel' ? '—' : (Number(l.quantite) > 0 ? fmtQte(l.quantite) : '—')}</td>
       <td class="py-2.5 px-2 text-right text-xs text-gray-400 tabular-nums">${formatCurrency(v.investi)}</td>
-      <td class="py-1.5 pl-2 pr-1 text-right">
+      <td class="py-1.5 px-2 text-center">
         ${(l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId) ? `
         <div class="inline-flex items-center gap-1.5 align-middle">
           <span data-spark-pct="${l.id}" class="text-[9px] font-bold tabular-nums whitespace-nowrap"></span>
           <svg data-spark="${l.id}" width="110" height="30" viewBox="0 0 110 30" class="inline-block flex-shrink-0"></svg>
         </div>` : ''}
       </td>
-      <td class="py-2.5 pl-1 pr-2 text-left text-xs text-gray-300 tabular-nums whitespace-nowrap">${coursHtml(l, v)}</td>
+      <td class="py-2.5 pl-4 pr-2 text-left text-xs text-gray-300 tabular-nums whitespace-nowrap">${coursHtml(l, v)}</td>
       ${incomplet
         ? `<td colspan="2" class="py-2.5 px-2 text-right"><button data-edit="${l.id}" class="text-[11px] font-semibold text-amber-400 hover:opacity-70 transition">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button></td>`
         : `<td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</td>
@@ -853,8 +853,8 @@ function contenuHtml(store) {
             <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2">Ligne</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Quantité</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Investi</th>
-            <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-2 pr-1">1 an</th>
-            <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-1 pr-2">Cours</th>
+            <th class="text-center text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2" title="Évolution du cours du support sur 1 an">Évolution 1 an</th>
+            <th class="text-left text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 pl-4 pr-2" title="Cours à l'instant">Cours</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">Valeur</th>
             <th class="text-right text-[9px] uppercase tracking-widest font-semibold text-gray-500 py-2 px-2">+/- value</th>
             <th class="py-2 pl-1 pr-3"></th>
