@@ -1,5 +1,5 @@
 import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast } from './utils.js?v=20261209s';
+import { showToast } from './utils.js?v=20261209t';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
