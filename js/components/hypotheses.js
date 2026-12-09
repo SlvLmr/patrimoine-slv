@@ -1,4 +1,4 @@
-import { ageFinAnneeDepuis, formatCurrency, openModal, computeProjection, getPlacementGroupKey, confirmModal, conseilCardHtml } from '../utils.js?v=20261212a';
+import { ageFinAnneeDepuis, formatCurrency, openModal, computeProjection, getPlacementGroupKey, confirmModal, conseilCardHtml } from '../utils.js?v=20261212b';
 
 // ============================================================================
 // HYPOTHÈSES — Plan théorique éditable

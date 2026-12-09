@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261212b';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -161,11 +161,20 @@ function expositionHtml(store, cache) {
     ].filter(([, p]) => p >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const usdPct = w('États-Unis') + w('Or');
     const SYMBOLE_DEVISE = { USD: '$', EUR: '€', GBP: '£', CHF: '₣', JPY: '¥', 'Émergentes': '¤', Autres: '¤' };
+    const DETAIL_DEVISE = {
+      USD: 'Dollar américain — actions US, or et une partie des indices monde',
+      EUR: 'Euro — zone euro (France, Allemagne, Pays-Bas, Italie, Espagne…) et obligations couvertes',
+      GBP: 'Livre sterling — actions britanniques (HSBC, AstraZeneca, Shell…)',
+      CHF: 'Franc suisse — actions suisses (Nestlé, Novartis, Roche, UBS…)',
+      JPY: 'Yen — actions japonaises (Toyota, Sony…)',
+      'Émergentes': 'Panier émergent — yuan (Tencent), dollar taïwanais (TSMC), roupie (Infosys), won (Samsung), réal (Vale)…',
+      Autres: 'Couronnes suédoise et danoise (Novo Nordisk…), autres devises européennes, dollars canadien et australien',
+    };
     const badgeDevise = (k) => `<span class="inline-block w-[20px] h-[13px] rounded-[2px] flex-shrink-0 text-center" style="background:rgba(31,58,95,.12);color:#1F3A5F;font-size:9.5px;font-weight:700;line-height:13px">${SYMBOLE_DEVISE[k] || '¤'}</span>`;
     const colonneDevises = devises.length ? `
         <p class="text-[9px] uppercase tracking-wider font-bold text-gray-500 mb-1">Devises</p>
         <div class="space-y-[3px]">${devises.map(([k, p]) => `
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 cursor-help" title="${DETAIL_DEVISE[k] || ''}">
             ${badgeDevise(k)}
             <span class="text-[9.5px] text-gray-400 w-[4.2rem] flex-shrink-0 truncate">${k}</span>
             <div class="flex-1 h-1.5 rounded-full overflow-hidden" style="background:rgba(173,170,161,.22)"><div class="h-full rounded-full" style="width:${Math.min(100, p).toFixed(1)}%;background:#1F3A5F"></div></div>
