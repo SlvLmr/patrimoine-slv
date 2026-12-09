@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Horizon — Mode d'emploi Performance</title>
+<style>
+  :root {
+    --fond: #F0EEE9; --surface: #FCFBF9; --encre: #1F242B; --gris: #555E6B;
+    --vert: #2F6B4F; --rouge: #8F3A44; --or: #B9A05C; --bronze: #947A36; --marine: #1F3A5F;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: var(--encre); background: var(--fond); font-size: 10.5pt; line-height: 1.45; }
+  .page { padding: 34px 44px; }
+  h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 23pt; letter-spacing: .2px; }
+  h1 .i { font-style: italic; color: var(--bronze); }
+  .soustitre { color: var(--gris); margin-top: 3px; font-size: 10.5pt; }
+  .filet { height: 2px; background: linear-gradient(to right, var(--or), transparent); margin: 12px 0 18px; }
+  h2 { font-family: Georgia, serif; font-size: 13.5pt; margin: 20px 0 8px; color: var(--encre); display: flex; align-items: center; gap: 8px; }
+  h2 .pic { font-size: 13pt; }
+  p { margin: 5px 0; }
+  .carte { background: var(--surface); border: 1px solid #E3DFD6; border-radius: 10px; padding: 12px 15px; margin: 8px 0; }
+  .regle { background: rgba(185,160,92,.13); border-left: 3px solid var(--bronze); border-radius: 0 8px 8px 0; padding: 9px 13px; margin: 10px 0; font-size: 10pt; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; background: var(--surface); border-radius: 8px; overflow: hidden; }
+  th { text-align: left; font-size: 8pt; text-transform: uppercase; letter-spacing: 1px; color: var(--gris); background: rgba(240,238,233,.9); padding: 6px 10px; border-bottom: 1px solid #E3DFD6; }
+  td { padding: 6px 10px; border-bottom: 1px solid #EFECE5; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .mono { font-family: 'Courier New', monospace; font-size: 9.5pt; color: var(--marine); font-weight: bold; white-space: nowrap; }
+  .etapes { counter-reset: e; list-style: none; margin: 6px 0; }
+  .etapes li { counter-increment: e; display: flex; gap: 10px; margin: 7px 0; align-items: flex-start; }
+  .etapes li::before { content: counter(e); flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--marine); color: #F7F1E8; font-size: 10pt; font-weight: bold; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .bloccode { background: #24292F; color: #E6EDF3; font-family: 'Courier New', monospace; font-size: 10pt; border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+  .note-ocre { background: rgba(185,160,92,.16); color: var(--bronze); font-weight: bold; border-radius: 6px; padding: 7px 11px; font-size: 9.5pt; margin: 6px 0; }
+  .deux-col { display: flex; gap: 12px; }
+  .deux-col > div { flex: 1; }
+  .regime { display: flex; gap: 8px; margin: 6px 0; align-items: flex-start; }
+  .badge { flex-shrink: 0; font-size: 7.5pt; font-weight: bold; letter-spacing: .5px; padding: 2px 7px; border-radius: 99px; margin-top: 2px; }
+  .b-vert { background: rgba(47,107,79,.12); color: var(--vert); }
+  .b-bleu { background: rgba(31,58,95,.10); color: var(--marine); }
+  .b-ocre { background: rgba(185,160,92,.18); color: var(--bronze); }
+  .faq { margin: 6px 0; }
+  .faq .q { font-weight: bold; }
+  .faq .r { color: var(--gris); }
+  .picli { list-style: none; }
+  .picli li { margin: 5px 0; padding-left: 2px; }
+  .saut { page-break-before: always; } @media screen { .page { max-width: 880px; margin: 0 auto; } }
+  .pied { margin-top: 20px; padding-top: 10px; border-top: 1px solid #E3DFD6; color: var(--gris); font-size: 8.5pt; display: flex; justify-content: space-between; }
+  .vert { color: var(--vert); font-weight: bold; }
+  .rouge { color: var(--rouge); font-weight: bold; }
+  .orv { color: var(--bronze); font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <h1>Hor<span class="i">i</span>zon — Mode d'emploi : l'onglet <span class="i">Performance</span></h1>
+  <p class="soustitre">Guide pour Florian · Décembre 2026 · 10 minutes pour la première ligne, 2 minutes par mois ensuite</p>
+  <div class="filet"></div>
+
+  <h2><span class="pic">🎯</span> À quoi ça sert</h2>
+  <div class="carte">
+    <p>Performance valorise tes placements <b>au cours du jour</b> : tu saisis chaque ligne <b>une seule fois</b> (quoi, combien, quand), et Horizon récupère ensuite les cours tout seul à chaque ouverture. Tu y lis ta valeur réelle, ta plus-value, ta variation du jour et ton historique — les mêmes chiffres que ton appli de courtier, mais tout au même endroit.</p>
+  </div>
+  <div class="regle">⚜️ <b>Règle d'or :</b> cette page est purement informative. Elle ne modifie jamais tes placements, ta projection ou ta répartition.</div>
+
+  <h2><span class="pic">🧾</span> Avant de commencer : les 4 infos à réunir</h2>
+  <p>Pour chaque produit, ouvre sa fiche dans l'appli du courtier (Trade Republic : touche la position → écrans « Position », « Rendement » et « À propos ») et note :</p>
+  <table>
+    <tr><th style="width:24%">Info</th><th>Où la trouver (TR)</th><th style="width:22%">Exemple</th></tr>
+    <tr><td>🔑 <b>ISIN</b></td><td>Écran « À propos » du produit</td><td class="mono">IE00B5BMR087</td></tr>
+    <tr><td>🔢 <b>Quantité détenue</b></td><td>Écran Position → « Actions » — <b>toutes les décimales</b></td><td class="mono">3,429477</td></tr>
+    <tr><td>📅 <b>Achats datés</b></td><td>Écran Rendement → Transactions (date + montant en €)</td><td class="mono">02/03/2026 → 50 €</td></tr>
+    <tr><td>💶 <b>Total investi</b></td><td>Valeur totale ± gain/perte affiché (sert de contrôle)</td><td class="mono">550,46 €</td></tr>
+  </table>
+  <p style="font-size:9.5pt;color:var(--gris)">💡 Pas de liste de transactions ? Un seul versement à la date (même approximative) du premier achat, pour le total investi, suffit : montants et % seront justes au centime — seule la forme passée de la courbe sera lissée.</p>
+
+  <h2><span class="pic">➕</span> Ajouter une ligne, pas à pas</h2>
+  <div class="carte">
+    <ol class="etapes">
+      <li><div><b>+ Ajouter une ligne</b> (en haut à droite de la page Performance).</div></li>
+      <li><div><b>Nom</b> libre, puis <b>Plateforme</b> (Trade Republic…) et <b>Enveloppe</b> (PEA, CTO, AV, PEE, Crypto).</div></li>
+      <li><div><b>Titulaire</b> : « Moi » par défaut — choisis le prénom d'un enfant si c'est son compte. Ses lignes auront leur propre section et ne se mélangeront jamais à tes totaux.</div></li>
+      <li><div><b>Récupération du cours</b> — 4 régimes selon le produit <i>(voir ci-dessous)</i>.</div></li>
+      <li><div><b>Quantité détenue</b> : recopie-la entière, avec toutes les décimales — c'est elle qui fait la valorisation.</div></li>
+      <li><div>Colle tes <b>versements datés</b> (page suivante), vérifie la note ocre, puis <b>Confirmer</b>.</div></li>
+    </ol>
+  </div>
+  <div class="pied"><span>Horizon · Mode d'emploi Performance</span><span>1 / 3</span></div>
+</div>
+
+<div class="page saut">
+  <h2><span class="pic">🛰️</span> Les 4 régimes de récupération du cours</h2>
+  <div class="deux-col">
+    <div class="carte">
+      <div class="regime"><span class="badge b-vert">AUTO</span><div><b>Cours par ISIN</b> — ETF &amp; actions cotées. Colle l'ISIN, le cours arrive tout seul.</div></div>
+      <div class="regime"><span class="badge b-vert">CRYPTO</span><div><b>CoinGecko</b> — Bitcoin &amp; co, pas d'ISIN. Se sélectionne tout seul avec l'enveloppe Crypto.</div></div>
+    </div>
+    <div class="carte">
+      <div class="regime"><span class="badge b-bleu">REVALO</span><div><b>Annuelle</b> — fonds euros d'assurance-vie. Valeur totale mise à jour 1 fois/an.</div></div>
+      <div class="regime"><span class="badge b-ocre">VL&nbsp;MANUELLE</span><div><b>FCPE / sans cours public</b> — tu saisis la VL quand tu la connais.</div></div>
+    </div>
+  </div>
+
+  <h2><span class="pic">📋</span> Coller l'historique des versements</h2>
+  <p>C'est ce qui rend la page précise : chaque achat daté nourrit l'investi, la courbe et les repères de DCA.</p>
+  <div class="carte">
+    <ol class="etapes">
+      <li><div>Dans la fiche de la ligne, bloc « Versements datés » → <b>📋 coller un historique</b>.</div></li>
+      <li><div>Colle <b>une ligne par achat</b>, format <span class="mono">JJ/MM/AAAA montant</span>, montant <b>en euros</b> (ce que tu as payé, pas la quantité) :</div></li>
+    </ol>
+    <div class="bloccode">15/01/2026 1000<br>02/02/2026 150<br>02/03/2026 150</div>
+    <div class="note-ocre">✓ Contrôle impératif — la note ocre : « n versements — total X € » doit s'afficher sous la zone et correspondre au total investi du courtier. Pas de note = une ligne est mal écrite.</div>
+    <p style="font-size:9.5pt">L'investi se calcule tout seul depuis les versements — ne remplis pas le champ « Montant investi » en plus.</p>
+  </div>
+
+  <div class="pied"><span>Horizon · Mode d'emploi Performance</span><span>2 / 3</span></div>
+</div>
+
+<div class="page saut">
+  <h2><span class="pic">🔁</span> Le rituel mensuel — 2 minutes après chaque DCA</h2>
+  <div class="carte">
+    <ol class="etapes">
+      <li><div>✎ sur la ligne → 📋 coller un historique → colle la ligne du mois (ex. <span class="mono">02/01/2027 150</span>).</div></li>
+      <li><div>Mets à jour la <b>Quantité détenue</b> avec le chiffre exact du courtier (elle a augmenté avec l'achat).</div></li>
+      <li><div><b>Confirmer.</b> C'est tout — cours, courbe et totaux suivent tout seuls.</div></li>
+    </ol>
+  </div>
+  <ul class="picli">
+    <li>🏦 <b>Fonds euros :</b> rien chaque mois — 1 fois/an, quand l'assureur crédite les intérêts, mets à jour « Valeur actuelle totale ».</li>
+    <li>😴 <b>Ligne sans DCA</b> (achat unique, plan arrêté) : rien à faire, jamais.</li>
+    <li>💸 <b>Vente partielle ou totale :</b> signale-le — on ajuste ensemble (quantité + gains réalisés).</li>
+  </ul>
+
+  <h2><span class="pic">👀</span> Lire la page</h2>
+  <ul class="picli">
+    <li>🟢 <b>Pastille verte</b> en haut : date/heure de la dernière mise à jour des cours (↻ Actualiser pour forcer).</li>
+    <li>🧮 <b>4 tuiles</b> : Valeur · Investi · Plus-value (€ et %) · Aujourd'hui — elles suivent la sélection du graphe.</li>
+    <li>🎚️ <b>Sélecteur</b> : ton prénom (toi seul) · Famille · Enfants · puis chaque produit par enveloppe et par enfant. Clique une étiquette (PEA, prénom…) pour prendre tout le groupe.</li>
+    <li>📈 <b>Graphe</b> : courbe pleine = valeur (<span class="vert">verte en gain</span>, <span class="rouge">rouge en perte</span>) · pointillé ardoise = investi · <span class="orv">points or</span> = tes versements (montant au survol).</li>
+    <li>📊 <b>Tableau</b> : une bannière or par personne, plateformes en sous-titres ; par ligne : quantité, investi, évolution 1 an (mini-graphe), cours du jour, valeur, +/- value. Clique une ligne à cours auto pour ses performances annuelles passées.</li>
+  </ul>
+
+  <h2><span class="pic">⚠️</span> Pièges à éviter &amp; questions fréquentes</h2>
+  <div class="faq">
+    <p class="q">« On me demande un ISIN pour une crypto »</p>
+    <p class="r">Mets l'enveloppe sur Crypto : le régime CoinGecko se sélectionne tout seul (une crypto n'a pas d'ISIN).</p>
+  </div>
+  <div class="faq">
+    <p class="q">Petits écarts avec l'appli du courtier (quelques dixièmes de %)</p>
+    <p class="r">Places de cotation différentes (Tradegate vs XETRA) et spread crypto — normal, irréductible.</p>
+  </div>
+  <div class="faq">
+    <p class="q">Le ✎ sur la tuile Investi (« gains réinvestis »)</p>
+    <p class="r">Uniquement si de l'argent investi n'est pas sorti de ta poche (plus-values de ventes réinvesties, Saveback). Tu y mets le total : la tuile affiche ta mise réelle, chaque ligne reste au coût d'acquisition pour coller au courtier. Tout vient de ta poche → laisse à 0.</p>
+  </div>
+  <div class="faq">
+    <p class="q">Une ligne affiche « ✎ à compléter »</p>
+    <p class="r">Il lui manque quantité, VL ou valeur — clique et complète ; en attendant elle est exclue des totaux.</p>
+  </div>
+  <div class="faq">
+    <p class="q">Supprimer une ligne / sauvegarde</p>
+    <p class="r">✎ → Supprimer ne touche que le suivi Performance. Tout est sauvegardé automatiquement et synchronisé entre appareils.</p>
+  </div>
+
+  <div class="pied"><span>Horizon · Mode d'emploi Performance</span><span>3 / 3</span></div>
+</div>
+
+</body>
+</html>

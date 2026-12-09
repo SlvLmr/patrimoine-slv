@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210f';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261210g';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -935,6 +935,7 @@ function contenuHtml(store) {
           <button data-refresh class="text-[11.5px] font-semibold transition hover:opacity-70 whitespace-nowrap" style="color:#B9A05C">↻ Actualiser</button>
         </div>
         <div class="flex items-center gap-4">
+          <a href="aide-performance.html" target="_blank" rel="noopener" class="text-[11.5px] font-semibold text-gray-500 hover:text-gray-300 transition" title="Guide pas à pas (nouvel onglet)">❓ Mode d'emploi</a>
           <button data-import class="text-[11.5px] font-semibold text-accent-blue hover:opacity-70 transition">⬇ Importer</button>
           <button data-add-ligne class="text-[11.5px] font-semibold text-accent-green hover:opacity-70 transition">+ Ajouter une ligne</button>
         </div>
