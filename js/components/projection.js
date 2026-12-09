@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210e';
+import { formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261210f';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210e';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261210e';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261210f';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261210f';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -56,7 +56,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210e';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261210f';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1878,7 +1878,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210e');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261210f');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -1980,9 +1980,10 @@ export function mount(store, navigate) {
     datasets.push({
       label: 'Placements — total',
       data: snapshots.map(s => s.placements || 0),
-      borderColor: '#1F4A7D',
+      borderColor: '#1F242B',
       borderWidth: 1.5,
-      borderDash: [6, 3],
+      borderDash: [2, 4],
+      borderCapStyle: 'round',
       tension: 0.45,
       pointRadius: 0,
       fill: false

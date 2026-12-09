@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210e';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261210f';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -637,7 +637,7 @@ function drawChildChart(enfant, horizonYears, store) {
     datasets.push({ label: k, data: snapshots.map(s => s.placementDetail[k] || 0), borderColor: color, backgroundColor: createVerticalGradient(ctx, color, 0.15, 0.02), fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 });
   });
 
-  datasets.push({ label: 'Total', data: snapshots.map(s => s.total), borderColor: '#1F4A7D', borderWidth: 1.5, borderDash: [6, 3], tension: 0.4, pointRadius: 0, fill: false });
+  datasets.push({ label: 'Total', data: snapshots.map(s => s.total), borderColor: '#1F242B', borderWidth: 1.5, borderDash: [2, 4], borderCapStyle: 'round', tension: 0.4, pointRadius: 0, fill: false });
   // Investi cumule (apports + DCA, hors livrets) : le pointille ardoise qui
   // mesure les gains esperes — meme grammaire que la page Performance
   datasets.push({ label: 'Investi cumulé (invest.)', data: snapshots.map(s => s.totalApports), borderColor: '#555E6B', borderWidth: 1.5, borderDash: [6, 4], tension: 0, pointRadius: 0, fill: false });
