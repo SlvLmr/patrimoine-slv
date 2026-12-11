@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261212h';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261212i';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261212h';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261212h';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261212i';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261212i';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -61,7 +61,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261212h';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261212i';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1447,8 +1447,10 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
   const existing = actualisations[String(calendarYear)] || {};
   const existingPlac = existing.placements || {};
 
-  // Find the snapshot for this year to show projected values
-  const snapshot = snapshots.find(s => s.calendarYear === calendarYear);
+  // Find the snapshot for this year to show projected values.
+  // Annee deja ecoulee (cloture validee debut janvier) : le 1er snapshot sert de reference.
+  const snapshot = snapshots.find(s => s.calendarYear === calendarYear)
+    || (calendarYear < (snapshots[0]?.calendarYear ?? Infinity) ? snapshots[0] : null);
   if (!snapshot) return;
 
   // Sort placements by table column order (GROUP_KEY_ORDER)
@@ -1860,6 +1862,41 @@ function openTransferModal(store, navigate, editItem = null) {
 }
 
 export function mount(store, navigate) {
+  // ── Rappel de clôture annuelle : en tout début d'année, tant que « fin N-1 » n'est pas validée
+  {
+    const now = new Date();
+    const prec = now.getFullYear() - 1;
+    const actus = (store.get('parametres') || {}).actualisations || {};
+    const placOk = (store.get('actifs.placements') || []).length > 0;
+    let rappel = '';
+    try { rappel = localStorage.getItem('patrimoine-slv-rappel-cloture') || ''; } catch (e) { /* ignore */ }
+    const aujourdhui = now.toISOString().slice(0, 10);
+    const ignore = rappel === `${prec}:${aujourdhui}` || rappel === `${prec}:fait`;
+    if (now.getMonth() <= 1 && placOk && !actus[String(prec)] && !ignore) {
+      setTimeout(() => {
+        const snapshotsRappel = computeProjection(store);
+        const modal = openModal(`Clôture ${prec} à valider`, `
+          <p class="text-sm text-gray-300 leading-relaxed">L'année <b>${prec}</b> est terminée, mais ses valeurs réelles n'ont pas encore été enregistrées dans la projection.</p>
+          <p class="text-xs text-gray-500 mt-2 leading-relaxed">Saisis la valeur au 31/12 et l'investi cumulé de chaque placement (colonnes Valeur et Investi de la page Performance), plus l'épargne : toute la projection se recalera sur le réel.</p>
+          <p class="text-[11px] mt-3"><button id="rappel-cloture-stop" class="text-gray-500 hover:text-gray-300 underline transition">Ne plus me le rappeler pour ${prec}</button></p>
+        `, () => {
+          openActualisationModal(store, navigate, prec, snapshotsRappel);
+        });
+        const btnOk = modal.querySelector('#modal-confirm');
+        if (btnOk) btnOk.textContent = `Valider fin ${prec}`;
+        const btnCancel = modal.querySelector('#modal-cancel');
+        if (btnCancel) {
+          btnCancel.textContent = 'Plus tard';
+          btnCancel.addEventListener('click', () => { try { localStorage.setItem('patrimoine-slv-rappel-cloture', `${prec}:${aujourdhui}`); } catch (e) { /* ignore */ } });
+        }
+        modal.querySelector('#rappel-cloture-stop')?.addEventListener('click', () => {
+          try { localStorage.setItem('patrimoine-slv-rappel-cloture', `${prec}:fait`); } catch (e) { /* ignore */ }
+          btnCancel?.click();
+        });
+      }, 400);
+    }
+  }
+
   // ── Panneau Paramètres : état ouvert conservé, recalcul auto à la saisie, scroll préservé
   {
     const dP = document.getElementById('proj-params');
@@ -1920,7 +1957,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261212h');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261212i');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

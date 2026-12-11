@@ -653,6 +653,35 @@ export function computeProjection(store, overrides = {}) {
   const cashOutYear = params.cashOutYear ? Number(params.cashOutYear) : null;
   let cashedOut = false;
 
+  // Ancrage sur les actualisations passees : une cloture validee pour une annee
+  // deja ecoulee (ex. "fin 2026" saisie debut janvier 2027) sert d'etat initial,
+  // sinon elle serait ignoree des que l'annee calendaire a tourne.
+  Object.keys(actualisations).map(Number).filter(y => y >= 2000 && y < currentCalendarYear).sort((a, b) => a - b).forEach(py => {
+    const actu = actualisations[String(py)];
+    if (!actu) return;
+    if (actu.placements || actu.apports) {
+      placSims.forEach(ps => {
+        if (ps.id === '__cto_overflow__') return;
+        const realApports = actu.apports && actu.apports[ps.id] !== undefined ? Number(actu.apports[ps.id]) : undefined;
+        if (realApports !== undefined) ps.totalApports = realApports;
+        if (actu.placements && actu.placements[ps.id] !== undefined) {
+          const realValue = Number(actu.placements[ps.id]);
+          ps.totalGains = realValue - ps.totalApports;
+          ps.value = realValue;
+          if (ps.isAirLiquide && ps.prixAction > 0) {
+            ps.quantite = realValue / ps.prixAction;
+          }
+        } else if (realApports !== undefined) {
+          ps.totalGains = ps.value - ps.totalApports;
+        }
+      });
+    }
+    if (actu.epargne !== undefined) epar = Number(actu.epargne);
+    if (actu.immobilier !== undefined) immo = Number(actu.immobilier);
+    if (actu.surplus !== undefined) surplus = Number(actu.surplus);
+    if (actu.donation !== undefined) donation = Number(actu.donation);
+  });
+
   for (let year = 0; year <= years; year++) {
     // Inject heritage
     if (heritageByYear[year]) {

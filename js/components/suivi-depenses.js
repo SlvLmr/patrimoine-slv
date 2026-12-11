@@ -1,5 +1,5 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261212h';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261212h';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261212i';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261212i';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -2078,6 +2078,34 @@ export function mount(store, navigate) {
   document.getElementById('btn-archive-month')?.addEventListener('click', () => {
     openClosureFlow(getCurrentMonthKey(), false);
   });
+
+  // ── Rappel de clôture mensuelle : modal à l'arrivée tant que le mois précédent n'est pas archivé.
+  // Rien ne s'archive automatiquement : le modal propose, l'utilisateur dispose.
+  {
+    const btnPrev = document.getElementById('btn-archive-prev-month');
+    if (btnPrev) {
+      const prevKey = getPreviousMonthKey();
+      let rappel = '';
+      try { rappel = localStorage.getItem('patrimoine-slv-rappel-mois') || ''; } catch (e) { /* ignore */ }
+      const aujourdhui = new Date().toISOString().slice(0, 10);
+      if (rappel !== `${prevKey}:${aujourdhui}`) {
+        const libelle = new Date(prevKey + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+        setTimeout(() => {
+          const modal = openModal(`Clôturer ${libelle} ?`, `
+            <p class="text-sm text-gray-300 leading-relaxed">Le mois de <b class="capitalize">${libelle}</b> est terminé mais pas encore archivé.</p>
+            <p class="text-xs text-gray-500 mt-2 leading-relaxed">Rien ne s'archive sans toi : tu peux d'abord retoucher les opérations du mois (coches, montants, oublis), puis lancer la clôture — un récapitulatif s'affichera avant l'archivage définitif.</p>
+          `, () => { btnPrev.click(); });
+          const ok = modal.querySelector('#modal-confirm');
+          if (ok) ok.textContent = 'Clôturer maintenant';
+          const ko = modal.querySelector('#modal-cancel');
+          if (ko) {
+            ko.textContent = "Retoucher d'abord";
+            ko.addEventListener('click', () => { try { localStorage.setItem('patrimoine-slv-rappel-mois', `${prevKey}:${aujourdhui}`); } catch (e) { /* ignore */ } });
+          }
+        }, 400);
+      }
+    }
+  }
 
   document.getElementById('btn-archive-prev-month')?.addEventListener('click', () => {
     openClosureFlow(getPreviousMonthKey(), true);
