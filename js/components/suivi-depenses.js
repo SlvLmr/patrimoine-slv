@@ -1,5 +1,5 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261212i';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261212i';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261212j';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261212j';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
