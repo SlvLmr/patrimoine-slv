@@ -8,6 +8,9 @@
 
 import { deciderOrdres, executerJournee, thermostatMacro, adapterAuMontant, GARDE_FOUS_DEFAUT } from './moteur.js?v=20261213a';
 import { tauxMonetaireQuotidien } from './donnees.js?v=20261213a';
+import { creerFiscCTO, creerFiscCrypto, PFU_DEFAUT } from './fiscalite.js?v=20261213a';
+
+function etatCashAvant(res) { return res.cash; } // la valeur de la veille sert d'assiette (pas quotidien : écart négligeable)
 
 // Cadence des décisions : socle re-évalué chaque fin de mois, satellite chaque
 // semaine (vendredi soir). `dureeSatellite` module la vitesse de rotation via
@@ -30,6 +33,10 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
   }
   const tauxJour = tauxMonetaireQuotidien(macroSeries.bceDepot);
   const adapt = adapterAuMontant(montant, gardeFous);
+  const regles = params.regles || {};          // { fractions, spread, fiscalite: 'cto'|'crypto'|null, tauxPFU }
+  const fisc = regles.fiscalite === 'cto' ? creerFiscCTO(regles.tauxPFU ?? PFU_DEFAUT)
+    : regles.fiscalite === 'crypto' ? creerFiscCrypto(regles.tauxPFU ?? PFU_DEFAUT) : null;
+  let impotsPayes = 0;
 
   let etat = { cash: montant, positions: {} };
   let ordresEnAttente = [];
@@ -83,7 +90,8 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
           barres[cle] = { o: s.o[k], h: s.h[k], l: s.l[k], c: s.c[k] };
         }
       }
-      const res = executerJournee({ etatPortefeuille: etat, ordres: ordresEnAttente, barres });
+      const valeurVeille = courbe.length ? courbe[courbe.length - 1][1] : montant;
+      const res = executerJournee({ etatPortefeuille: etat, ordres: ordresEnAttente, barres, spread: regles.spread || 0 });
       for (const ex of res.executions) {
         nbOrdresExecutes++;
         journal.push({ date: d, ...ex, nom: noms[ex.cle] || ex.cle });
@@ -91,9 +99,27 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
           res.positions[ex.cle] = { ...res.positions[ex.cle], entree: t };
         }
         if (ex.type === 'vente' && ex.raison === 'stop') sortiesStop[ex.cle] = t;
+        if (fisc) {
+          const annee = Number(d.slice(0, 4));
+          if (regles.fiscalite === 'cto') {
+            if (ex.type === 'vente') fisc.onVente(annee, ex.pv);
+          } else if (regles.fiscalite === 'crypto') {
+            if (ex.type === 'achat') fisc.onAchat(ex.qte * ex.prix);
+            if (ex.type === 'vente') fisc.onCession(annee, ex.qte * ex.prix, Math.max(ex.qte * ex.prix, valeurVeille - etat.cash));
+          }
+        }
       }
       etat = { cash: res.cash, positions: res.positions };
       ordresEnAttente = [];
+    }
+
+    // Clôture fiscale au passage d'année
+    if (fisc && t > idxDebut) {
+      const anneePrec = dates[t - 1].slice(0, 4);
+      if (d.slice(0, 4) !== anneePrec) {
+        const impot = fisc.cloturerAnnee(Number(anneePrec));
+        if (impot > 0) { etat.cash -= impot; impotsPayes += impot; journal.push({ date: d, type: 'impot', nom: 'Impôt (PFU)', montant: Math.round(impot) }); }
+      }
     }
 
     const valeur = valeurDuJour(i);
@@ -154,24 +180,44 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
   const valeurFinale = courbe[courbe.length - 1][1];
   let pic = -Infinity, pireBaisse = 0;
   for (const [, v] of courbe) { pic = Math.max(pic, v); pireBaisse = Math.min(pireBaisse, v / pic - 1); }
+  let impotLiquidation = 0;
+  if (fisc) {
+    const anneeFin = Number(dFinal.slice(0, 4));
+    if (regles.fiscalite === 'cto') {
+      let gainsLatents = 0;
+      for (const [cle, pos] of Object.entries(etat.positions)) {
+        const k = iFinal[cle];
+        if (k !== undefined) gainsLatents += (series[cle].c[k] - pos.pru) * pos.qte;
+      }
+      impotLiquidation = fisc.impotLiquidation(anneeFin, gainsLatents);
+    } else {
+      let valeurCrypto = 0;
+      for (const [cle, pos] of Object.entries(etat.positions)) {
+        const k = iFinal[cle];
+        if (k !== undefined) valeurCrypto += series[cle].c[k] * pos.qte;
+      }
+      impotLiquidation = fisc.impotLiquidation(anneeFin, valeurCrypto);
+    }
+  }
   return {
     courbe, journal, valeurFinale, pireBaisse, nbOrdresExecutes, alerte: adapt.alerte,
     compositions, ordresDuJour: decisionFinale.ordres, macroFinale: decisionFinale.macroEtat,
     positionsFinales: etat.positions, derniereDate: dFinal,
+    impotsPayes, impotLiquidation, valeurFinaleNette: Math.round((valeurFinale - impotLiquidation) * 100) / 100,
   };
 }
 
 // ---------- Références ----------
 // Versement unique au départ (ou DCA mensuel en option), actions entières,
 // 1 € par ordre, même capital, même période.
-export function referenceVersementUnique({ serie, montant, debut, fin }) {
+export function referenceVersementUnique({ serie, montant, debut, fin, fractions = false }) {
   const dates = serie.dates;
   const i0 = dates.findIndex(d => d >= debut);
   if (i0 < 0) throw new Error('début hors historique');
   let iFin = dates.length - 1;
   if (fin) { const f = dates.findIndex(d => d > fin); if (f > 0) iFin = f - 1; }
   const prix0 = serie.c[i0];
-  const qte = Math.floor((montant - 1) / prix0); // frais de 1 €, parts entières
+  const qte = fractions ? (montant - 1) / prix0 : Math.floor((montant - 1) / prix0); // frais de 1 € ; parts entières en PEA
   let cash = montant - 1 - qte * prix0;
   const courbe = [];
   let pic = -Infinity, pire = 0;
@@ -184,9 +230,9 @@ export function referenceVersementUnique({ serie, montant, debut, fin }) {
 }
 
 // Mix pondéré (ton DCA 375/80/35) : versement unique réparti au prorata.
-export function referenceMix({ seriesParCle, parts, montant, debut, fin }) {
+export function referenceMix({ seriesParCle, parts, montant, debut, fin, fractions = false }) {
   const total = parts.reduce((s, [, p]) => s + p, 0);
-  const jambes = parts.map(([cle, p]) => referenceVersementUnique({ serie: seriesParCle[cle], montant: montant * p / total, debut, fin }));
+  const jambes = parts.map(([cle, p]) => referenceVersementUnique({ serie: seriesParCle[cle], montant: montant * p / total, debut, fin, fractions }));
   // Alignement sur la 1re jambe
   const courbe = jambes[0].courbe.map(([d], idx) => {
     let v = 0;

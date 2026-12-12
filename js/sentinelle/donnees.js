@@ -41,6 +41,30 @@ export const REFERENCES_PEA_DEFAUT = [
   { cle: 'em', nom: 'Émergents', type: 'socle' },
 ];
 
+// ---------- Univers CTO (grandes capitalisations US/monde, converties en EUR) ----------
+export const UNIVERS_CTO_ACTIONS = [
+  ['NVDA', 'Nvidia'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['GOOGL', 'Alphabet'],
+  ['META', 'Meta'], ['AMZN', 'Amazon'], ['TSLA', 'Tesla'], ['AVGO', 'Broadcom'],
+  ['ASML', 'ASML (US)'], ['TSM', 'TSMC'], ['V', 'Visa'], ['MA', 'Mastercard'],
+  ['JPM', 'JPMorgan'], ['BRK-B', 'Berkshire Hathaway'], ['LLY', 'Eli Lilly'], ['UNH', 'UnitedHealth'],
+  ['COST', 'Costco'], ['NFLX', 'Netflix'], ['AMD', 'AMD'], ['ORCL', 'Oracle'],
+  ['CRM', 'Salesforce'], ['XOM', 'Exxon'], ['JNJ', 'Johnson & Johnson'], ['PG', 'Procter & Gamble'], ['HD', 'Home Depot'],
+];
+
+// Socle CTO : MSCI World (ETF réel en EUR depuis 2009), S&P 500 et Nasdaq 100
+// (indices convertis en EUR, nets de frais d'ETF types).
+export const SOCLE_CTO = [
+  { cle: 'world', nom: 'MSCI World (ETF)', symbole: 'IWDA.AS', ter: 0 },
+  { cle: 'sp500c', nom: 'S&P 500 (ETF)', indice: '^GSPC', deviseIndice: 'USD', ter: 0.0007 },
+  { cle: 'nasdaq', nom: 'Nasdaq 100 (ETF)', indice: '^NDX', deviseIndice: 'USD', ter: 0.003 },
+];
+
+// ---------- Univers Crypto ----------
+export const SOCLE_CRYPTO = [
+  { cle: 'btc', nom: 'Bitcoin', symbole: 'BTC-EUR' },
+  { cle: 'eth', nom: 'Ethereum', symbole: 'ETH-EUR' },
+];
+
 // Parking cash : ETF monétaire FR0013346681 (€STR capitalisé) — simulé par le
 // taux de dépôt BCE − 0,10 % de frais annuels, capitalisé par jour ouvré.
 export const MONETAIRE = { isin: 'FR0013346681', fraisAnnuels: 0.001 };
@@ -171,6 +195,21 @@ export async function chargerSupportSocle(socle, from) {
     out.o.push(idx.o[i] * fraisCumules * coef);
     out.h.push(idx.h[i] * fraisCumules * coef);
     out.l.push(idx.l[i] * fraisCumules * coef);
+  }
+  return out;
+}
+
+// Indice converti en EUR, net des frais annuels d'un ETF type (pour le CTO,
+// pas de raccord justETF : la reference est l'indice investissable net de frais).
+export async function chargerIndiceNetFrais({ indice, symbole, deviseIndice, ter = 0 }, from) {
+  const brut = await chargerOHLC(symbole || indice, from, deviseIndice || 'EUR');
+  if (!ter) return brut;
+  const terJour = ter / 252;
+  let f = 1;
+  const out = { dates: brut.dates, o: [], h: [], l: [], c: [], devise: 'EUR' };
+  for (let i = 0; i < brut.dates.length; i++) {
+    f *= 1 - terJour;
+    out.o.push(brut.o[i] * f); out.h.push(brut.h[i] * f); out.l.push(brut.l[i] * f); out.c.push(brut.c[i] * f);
   }
   return out;
 }

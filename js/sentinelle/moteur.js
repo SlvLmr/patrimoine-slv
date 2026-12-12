@@ -191,9 +191,10 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
     const detenu = pos ? pos.qte * prix : 0;
     const viseEUR = valeurTotale * poids;
     const ecart = viseEUR - detenu;
-    if (ecart < Math.max(params.tailleMin || 0, prix, viseEUR * 0.15)) continue; // bande morte anti-frais
-    const qte = Math.floor(ecart / prix); // ACTIONS ENTIÈRES, toujours
-    if (qte < 1) continue;
+    const planchers = params.fractions ? [params.tailleMin || 0, viseEUR * 0.15] : [params.tailleMin || 0, prix, viseEUR * 0.15];
+    if (ecart < Math.max(...planchers)) continue; // bande morte anti-frais
+    const qte = params.fractions ? Math.round(ecart / prix * 1e6) / 1e6 : Math.floor(ecart / prix);
+    if (params.fractions ? qte <= 0 : qte < 1) continue;
     const bas20 = plusBas(s.l, i, 20);
     const haut60 = plusHaut(s.h, i, 60);
     const stop = estSocle(cle)
@@ -263,14 +264,15 @@ const fmtE = (p) => `${arrondiPrix(p).toLocaleString('fr-FR')} €`;
 // Règle prudente : si le stop ET l'objectif sont touchés le même jour, le stop
 // passe en premier. Frais : 1 € par ordre exécuté. Actions entières garanties
 // par la génération d'ordres.
-export function executerJournee({ etatPortefeuille, ordres, barres, fraisOrdre = FRAIS_ORDRE }) {
+export function executerJournee({ etatPortefeuille, ordres, barres, fraisOrdre = FRAIS_ORDRE, spread = 0 }) {
   const executions = [];
   let cash = etatPortefeuille.cash;
   const positions = { ...etatPortefeuille.positions };
 
-  const vendre = (cle, qte, prix, raison) => {
+  const vendre = (cle, qte, prixBrut, raison) => {
     const pos = positions[cle];
     if (!pos || pos.qte < qte) return;
+    const prix = prixBrut * (1 - spread);
     cash += qte * prix - fraisOrdre;
     const pv = (prix - pos.pru) * qte - fraisOrdre;
     positions[cle] = { ...pos, qte: pos.qte - qte };
@@ -306,7 +308,7 @@ export function executerJournee({ etatPortefeuille, ordres, barres, fraisOrdre =
     } else if (o.type === 'achat') {
       // Ordre à cours limité : exécuté si le marché passe sous la limite
       if (b.l <= o.limite) {
-        const prixExec = Math.min(o.limite, b.o); // gap favorable : prix d'ouverture
+        const prixExec = Math.min(o.limite, b.o) * (1 + spread); // gap favorable : prix d'ouverture (+ spread crypto)
         const cout = o.qte * prixExec + fraisOrdre;
         if (cout <= cash) {
           cash -= cout;

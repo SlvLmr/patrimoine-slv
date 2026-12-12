@@ -8,6 +8,7 @@ import {
 } from '../js/sentinelle/moteur.js';
 import { referenceVersementUnique } from '../js/sentinelle/backtest.js';
 import { tauxMonetaireQuotidien } from '../js/sentinelle/donnees.js';
+import { creerFiscCTO, creerFiscCrypto } from '../js/sentinelle/fiscalite.js';
 
 // ---------- outils ----------
 const serieSynthetique = (n, depart = 100, pente = 0.001) => {
@@ -170,4 +171,73 @@ test('parking monétaire : taux BCE en escalier, net des frais, jamais appliqué
 test('score de tendance : null tant que l\'historique est insuffisant (pas de triche)', () => {
   const s = serieSynthetique(100);
   assert.equal(scoreTendance(s.c, 99), null); // moins de 252 jours
+});
+
+
+// ---------- Lot 3 : fiscalité, fractions, spread ----------
+
+test('CTO : PFU sur les PV, moins-values imputées puis reportées 10 ans', () => {
+  const f = creerFiscCTO(0.314);
+  f.onVente(2020, 1000);
+  assert.ok(Math.abs(f.cloturerAnnee(2020) - 314) < 0.01);
+  f.onVente(2021, -500);
+  assert.equal(f.cloturerAnnee(2021), 0); // moins-value : rien à payer, report créé
+  f.onVente(2022, 800);
+  assert.ok(Math.abs(f.cloturerAnnee(2022) - (800 - 500) * 0.314) < 0.01); // report imputé
+});
+
+test('CTO : un report de moins-value périme après 10 ans', () => {
+  const f = creerFiscCTO(0.314);
+  f.onVente(2010, -1000);
+  f.cloturerAnnee(2010);
+  f.onVente(2021, 1000); // 11 ans plus tard
+  assert.ok(Math.abs(f.cloturerAnnee(2021) - 314) < 0.01); // plus d'imputation possible
+});
+
+test('Crypto : méthode du prix d\'acquisition global et seuil de 305 €', () => {
+  const f = creerFiscCrypto(0.314, 305);
+  f.onAchat(1000);
+  // Cession de 500 € quand le portefeuille vaut 2000 € : 25 % du PAG consommé
+  f.onCession(2024, 500, 2000);
+  const etat = f.etat();
+  assert.ok(Math.abs(etat.pag - 750) < 0.01);
+  assert.ok(Math.abs(etat.pvParAnnee[2024] - 250) < 0.01);
+  assert.ok(Math.abs(f.cloturerAnnee(2024) - 250 * 0.314) < 0.01);
+  // Année suivante : cession sous le seuil → exonérée
+  f.onAchat(0);
+  f.onCession(2025, 300, 1500);
+  assert.equal(f.cloturerAnnee(2025), 0);
+});
+
+test('Crypto : spread appliqué à l\'achat et à la vente', () => {
+  const spread = 0.0035;
+  const a = executerJournee({
+    etatPortefeuille: { cash: 1000, positions: {} },
+    ordres: [{ type: 'achat', cle: 'BTC', qte: 0.01, mode: 'limite', limite: 50000 }],
+    barres: { BTC: { o: 50000, h: 50500, l: 49500, c: 50200 } },
+    spread,
+  });
+  assert.ok(Math.abs(a.cash - (1000 - 0.01 * 50000 * (1 + spread) - 1)) < 0.01);
+  const b = executerJournee({
+    etatPortefeuille: { cash: 0, positions: a.positions },
+    ordres: [{ type: 'vente', cle: 'BTC', qte: 0.01, mode: 'ouverture' }],
+    barres: { BTC: { o: 52000, h: 52500, l: 51500, c: 52100 } },
+    spread,
+  });
+  assert.ok(Math.abs(b.cash - (0.01 * 52000 * (1 - spread) - 1)) < 0.01);
+});
+
+test('fractions autorisées : quantité décimale en CTO/crypto, jamais en PEA', () => {
+  const s = serieSynthetique(300, 50000, 0.002);
+  const base = {
+    etatPortefeuille: { cash: 5000, positions: {} },
+    marche: { series: { BTC: s }, i: { BTC: 299 }, noms: { BTC: 'Bitcoin' } },
+    macro: { exposition: 1, etat: 'favorable' },
+    valeurTotale: 5000, plusHautEnveloppe: 5000,
+  };
+  const avec = deciderOrdres({ ...base, params: { socleCles: ['BTC'], satelliteCles: [], lignesSocle: 1, satellites: 0, poidsSocle: 1, tailleMin: 100, fractions: true } });
+  const achat = avec.ordres.find(o => o.type === 'achat');
+  assert.ok(achat && achat.qte > 0 && achat.qte < 1, `fraction possible (${achat?.qte})`);
+  const sans = deciderOrdres({ ...base, params: { socleCles: ['BTC'], satelliteCles: [], lignesSocle: 1, satellites: 0, poidsSocle: 1, tailleMin: 100 } });
+  assert.ok(!sans.ordres.some(o => o.type === 'achat'), 'actions entières : 1 action à 50 000 € ne rentre pas dans 5 000 €');
 });
