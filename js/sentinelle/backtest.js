@@ -22,7 +22,7 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
   const idxDebut = dates.findIndex(d => d >= debut);
   let idxFin = dates.length - 1;
   if (fin) { const f = dates.findIndex(d => d > fin); if (f > 0) idxFin = f - 1; }
-  if (idxDebut < 0 || idxDebut >= idxFin) throw new Error('période introuvable dans les données');
+  if (idxDebut < 0 || idxDebut > idxFin) throw new Error('période introuvable dans les données'); // une seule séance = valide (simulation qui vient de démarrer)
 
   // Index par date et par actif (les places n'ont pas les mêmes jours fériés)
   const indexPar = {};

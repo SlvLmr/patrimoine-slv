@@ -11,6 +11,8 @@ import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213a';
 import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213a';
 import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213a';
 import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213a';
+import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213a';
+import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213a';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 
@@ -119,6 +121,35 @@ function etatEnv(store, env) {
 function sauverEnv(store, env, patch) {
   const s = store.get('sentinelle') || {};
   store.set('sentinelle', { ...s, [env]: { ...etatEnv(store, env), ...patch } });
+}
+
+function gardeFousPour(cfg, profilId) {
+  const p = PROFILS[profilId];
+  return {
+    ...cfg.gardeFousBase,
+    stopLigne: Math.min(0.5, cfg.gardeFousBase.stopLigne * p.stopFacteur),
+    pauseEnveloppe: Math.min(0.5, cfg.gardeFousBase.pauseEnveloppe * p.pauseFacteur),
+  };
+}
+function paramsPourEnv(env, etat, impot) {
+  const cfg = ENV[env];
+  const { series } = _donnees[env];
+  const socleCles = cfg.socle.map(x => x.cle);
+  return {
+    socleCles,
+    satelliteCles: Object.keys(series).filter(k => !socleCles.includes(k)),
+    fractions: cfg.fractions,
+    chartisme: env !== 'crypto' && etat.chartisme,
+    regles: { fractions: cfg.fractions, spread: cfg.spread, fiscalite: impot ? cfg.fiscalite : null, tauxPFU: PFU_DEFAUT },
+  };
+}
+function etatDirect(store, env) {
+  const s = store.get('sentinelle') || {};
+  return (s.direct || {})[env] || { simulations: [] };
+}
+function sauverDirect(store, env, d) {
+  const s = store.get('sentinelle') || {};
+  store.set('sentinelle', { ...s, direct: { ...(s.direct || {}), [env]: d } });
 }
 
 const fmt0 = (v) => Math.round(v).toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' €';
@@ -362,7 +393,8 @@ async function montageEnv(store, navigate, env) {
   try {
     await chargerDonneesEnv(env);
     const resultat = await calculer(store, env);
-    rendreCorps(store, navigate, env, resultat);
+    const direct = calculerDirect(store, env);
+    rendreCorps(store, navigate, env, resultat, direct);
     rendreCroisee();
   } catch (e) {
     const el = document.getElementById('sent-corps');
@@ -392,20 +424,8 @@ async function calculer(store, env) {
 
   const { series, noms } = _donnees[env];
   const profil = PROFILS[etat.profil];
-  const gardeFous = {
-    ...cfg.gardeFousBase,
-    stopLigne: Math.min(0.5, cfg.gardeFousBase.stopLigne * profil.stopFacteur),
-    pauseEnveloppe: Math.min(0.5, cfg.gardeFousBase.pauseEnveloppe * profil.pauseFacteur),
-  };
-  const socleCles = cfg.socle.map(s => s.cle);
-  const paramsBase = {
-    socleCles,
-    satelliteCles: Object.keys(series).filter(k => !socleCles.includes(k)),
-    expositionMax: profil.expositionMax,
-    fractions: cfg.fractions,
-    chartisme: env !== 'crypto' && etat.chartisme,
-    regles: { fractions: cfg.fractions, spread: cfg.spread, fiscalite: impot ? cfg.fiscalite : null, tauxPFU: PFU_DEFAUT },
-  };
+  const gardeFous = gardeFousPour(cfg, etat.profil);
+  const paramsBase = { ...paramsPourEnv(env, etat, impot), expositionMax: profil.expositionMax };
   const wf = walkForward({
     series, noms, macroSeries: _macro, montant: etat.montant, paramsBase, gardeFous,
     debutEntrainement: cfg.debutTrain, finEntrainement: cfg.finTrain, grille: profil.grille(cfg.grille),
@@ -455,6 +475,68 @@ async function calculer(store, env) {
     montant: etat.montant,
   };
   return resultat;
+}
+
+// ---------- simulation en direct ----------
+function calculerDirect(store, env) {
+  const d = etatDirect(store, env);
+  const sim = d.simulations.find(x => x.active);
+  if (!sim) return { sim: null, anciennes: d.simulations.filter(x => !x.active) };
+  const cfg = ENV[env];
+  const etat = etatEnv(store, env);
+  const impot = cfg.fiscalite && etat.avecImpot;
+  const { series, noms } = _donnees[env];
+  const base = paramsPourEnv(env, etat, impot);
+  const replays = {};
+  for (const pid of Object.keys(PROFILS)) {
+    try {
+      replays[pid] = rejouerSimulation({ sim, profilId: pid, series, noms, macroSeries: _macro, paramsBase: base, gardeFous: gardeFousPour(cfg, pid), expositionMax: PROFILS[pid].expositionMax });
+    } catch (e) { replays[pid] = null; }
+  }
+  // Référence principale depuis l'ancrage, nette d'impôt le cas échéant
+  let refDepuis;
+  try {
+    refDepuis = cfg.refsDefaut.find(r => r.cle === cfg.refPrincipaleCle)?.type === 'mix'
+      ? referenceMix({ seriesParCle: series, parts: cfg.refsDefaut.find(r => r.cle === cfg.refPrincipaleCle).parts, montant: sim.montant, debut: sim.ancrage, fractions: cfg.fractions })
+      : referenceVersementUnique({ serie: series[cfg.refPrincipaleCle], montant: sim.montant, debut: sim.ancrage, fractions: cfg.fractions });
+  } catch (e) { refDepuis = null; }
+  const courbeRef = refDepuis ? (impot ? courbeNetteLiquidation(refDepuis.courbe, sim.montant, PFU_DEFAUT) : refDepuis.courbe) : null;
+  const criteres = {};
+  for (const pid of Object.keys(replays)) {
+    if (replays[pid] && courbeRef) {
+      criteres[pid] = criteresPassageReel({ replay: replays[pid], refCourbe: courbeRef, refPire: refDepuis.pireBaisse, ancrage: sim.ancrage, derniereDate: _donnees[env].derniereDate });
+    }
+  }
+  return { sim, replays, criteres, courbeRef, anciennes: d.simulations.filter(x => !x.active) };
+}
+
+function demarrerDirect(store, env) {
+  const cfg = ENV[env];
+  const etat = etatEnv(store, env);
+  const impot = cfg.fiscalite && etat.avecImpot;
+  const { series, noms } = _donnees[env];
+  const grilles = {}, gardeFousParProfil = {};
+  for (const [pid, p] of Object.entries(PROFILS)) { grilles[pid] = p.grille(cfg.grille); gardeFousParProfil[pid] = gardeFousPour(cfg, pid); }
+  const sim = demarrerSimulation({
+    series, noms, macroSeries: _macro, montant: etat.montant, env,
+    profils: PROFILS, grilles, gardeFousParProfil,
+    paramsBase: paramsPourEnv(env, etat, impot),
+    debutTrain: cfg.debutTrain, finTrain: cfg.finTrain,
+    derniereDate: _donnees[env].derniereDate,
+  });
+  const d = etatDirect(store, env);
+  const fin = _donnees[env].derniereDate;
+  sauverDirect(store, env, { simulations: [...d.simulations.map(x => ({ ...x, active: false, fin: x.fin || fin })), sim] });
+}
+
+let _newsCacheDirect = null;
+async function chargerNewsScore(nomsActifs) {
+  if (_newsCacheDirect && Date.now() - _newsCacheDirect.ts < 30 * 60 * 1000) return scorerNews(_newsCacheDirect.items, nomsActifs);
+  const r = await fetch(SENT_RELAIS + '/api/news');
+  const j = await r.json();
+  if (!j.items) throw new Error('actus indisponibles');
+  _newsCacheDirect = { ts: Date.now(), items: j.items };
+  return scorerNews(j.items, nomsActifs);
 }
 
 // ---------- réglages ----------
@@ -511,7 +593,8 @@ async function recalculerEtRendre(store, navigate, env) {
   if (corps) corps.innerHTML = `<div class="card-dark rounded-2xl p-6 text-center"><div class="inline-block w-5 h-5 border-2 border-t-transparent rounded-full animate-spin mb-2" style="border-color:${OR};border-top-color:transparent"></div><p id="sent-progression" class="text-gray-500 text-sm">Recalcul en cours…</p></div>`;
   try {
     const resultat = await calculer(store, env);
-    rendreCorps(store, navigate, env, resultat);
+    const direct = calculerDirect(store, env);
+    rendreCorps(store, navigate, env, resultat, direct);
     rendreCroisee();
   } catch (e) {
     if (corps) corps.innerHTML = `<div class="card-dark rounded-2xl p-6"><p class="text-sm" style="color:${ROUGE}">Erreur de calcul : ${String(e.message || e).slice(0, 90)}</p></div>`;
@@ -550,12 +633,15 @@ function rendementsAnnuels(courbe) {
   return Object.fromEntries(Object.entries(parAn).map(([an, x]) => [an, x.dernier / x.premier - 1]));
 }
 
-function rendreCorps(store, navigate, env, resultat) {
+function rendreCorps(store, navigate, env, resultat, direct) {
   const el = document.getElementById('sent-corps');
   if (!el || !resultat) return;
   const cfg = ENV[env];
   const { wf, refs, debutTest, montant, impot, botNet } = resultat;
   const t = wf.test;
+  const etatC = etatEnv(store, env);
+  const replayActif = direct?.sim ? direct.replays[etatC.profil] : null;
+  const critActif = direct?.sim ? direct.criteres?.[etatC.profil] : null;
   const refP = refs.find(r => r.cle === cfg.refPrincipaleCle);
   const refPVal = refP.valeurNette ?? refP.valeurFinale;
 
@@ -600,8 +686,10 @@ function rendreCorps(store, navigate, env, resultat) {
         <p class="text-[10px] text-gray-600 mt-2">Entraîné sur ${cfg.debutTrain.slice(0, 4)}-${cfg.finTrain.slice(0, 4)}, évalué sur ${anneeDebut}-aujourd'hui (période jamais vue). ${impot ? 'Références affichées nettes d\'impôt « si tout était vendu ce jour-là » ; la courbe Sentinelle montre le capital réel, impôts annuels déjà payés. ' : ''}${cfg.noteUnivers}</p>
       </div>
 
+      ${carteDirectHtml(env, direct, etatC, impot)}
+
       <div class="card-dark rounded-2xl p-5">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-3">Ce que Sentinelle a fait</p>
+        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-3">Ce que Sentinelle a fait ${replayActif ? '<span class="font-normal normal-case tracking-normal text-gray-600">(simulation en direct)</span>' : '<span class="font-normal normal-case tracking-normal text-gray-600">(backtest)</span>'}</p>
         <div id="sent-journal" class="space-y-2"></div>
         <button id="sent-journal-plus" class="text-xs mt-3 font-semibold transition hover:opacity-75" style="color:#8A702E">Voir plus</button>
       </div>
@@ -615,11 +703,15 @@ function rendreCorps(store, navigate, env, resultat) {
       </div>
 
       <div class="card-dark rounded-2xl p-5">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Prêt pour le réel ?</p>
+        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Prêt pour le réel ?${critActif?.candidate ? ' <span style="color:' + VERT + '">— candidate au réel</span>' : ''}</p>
         <div class="space-y-1 text-sm text-gray-400">
-          <p>☐ Au moins 6 mois de simulation en direct <span class="text-gray-600 text-xs">(elle démarre au Lot 5 — 0 mois pour l'instant)</span></p>
+          ${critActif ? `
+          <p>${critActif.dureeOk ? '✅' : '☐'} Au moins 6 mois de simulation en direct <span class="text-gray-600 text-xs">(${critActif.moisEcoules.toLocaleString('fr-FR')} mois écoulés)</span></p>
+          <p>${critActif.batReference ? '✅' : '☐'} Bat sa référence principale (${cfg.refPrincipaleNom}) net de frais et d'impôt <span class="text-gray-600 text-xs">(${fmt0(critActif.botNet)} contre ${fmt0(critActif.refNet)})</span></p>
+          <p>${critActif.chuteOk ? '✅' : '☐'} Pire chute pas plus forte que la référence <span class="text-gray-600 text-xs">(${pct0(critActif.pireBot)} contre ${pct0(critActif.pireRef)})</span></p>` : `
+          <p>☐ Au moins 6 mois de simulation en direct <span class="text-gray-600 text-xs">(démarre-la ci-dessus — 0 mois pour l'instant)</span></p>
           <p>${ratio > 1 ? '🟡' : '☐'} Bat sa référence principale (${cfg.refPrincipaleNom}) net de frais et d'impôt <span class="text-gray-600 text-xs">(${ratio > 1 ? 'oui en backtest — à confirmer en direct' : 'non en backtest'})</span></p>
-          <p>${t.pireBaisse >= refP.pireBaisse ? '🟡' : '☐'} Pire chute pas plus forte que la référence <span class="text-gray-600 text-xs">(${pct0(t.pireBaisse)} contre ${pct0(refP.pireBaisse)})</span></p>
+          <p>${t.pireBaisse >= refP.pireBaisse ? '🟡' : '☐'} Pire chute pas plus forte que la référence <span class="text-gray-600 text-xs">(${pct0(t.pireBaisse)} contre ${pct0(refP.pireBaisse)})</span></p>`}
         </div>
         <p class="text-[11px] text-gray-600 mt-2">Même « candidate au réel », Sentinelle IA ne fait qu'afficher : c'est toujours toi qui décides et qui saisis les ordres.</p>
       </div>
@@ -646,11 +738,81 @@ function rendreCorps(store, navigate, env, resultat) {
     </div>`;
 
   dessinerChart(env, refs, t, impot, montant);
-  rendreJournal(env, t);
-  rendreOrdres(env, t);
+  rendreJournal(env, replayActif || t);
+  rendreOrdres(env, replayActif || t);
   rendreCrises(env, wf, refs, montant);
-  rendreFrise(env, t);
+  rendreFrise(env, replayActif && replayActif.compositions?.length ? replayActif : t);
   brancherAjoutReference(store, navigate, env);
+  brancherDirect(store, navigate, env, direct);
+}
+
+function carteDirectHtml(env, direct, etatC, impot) {
+  const cfg = ENV[env];
+  if (!direct?.sim) {
+    return `
+      <div class="card-dark rounded-2xl p-5">
+        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Simulation en direct</p>
+        <p class="text-xs text-gray-400 leading-relaxed mb-3">Le backtest regarde le passé ; la simulation en direct juge le moteur <b>à partir d'aujourd'hui</b>, jour après jour, avec des réglages figés au départ — c'est elle qui compte pour « passer en réel ». Les 3 profils tournent en parallèle. Le moteur étant 100 % mécanique (cours de clôture), son fil est rejoué à l'identique à chaque ouverture : aucun serveur, aucun coût.</p>
+        <button id="sent-direct-demarrer" class="btn-or px-4 py-2 text-sm font-semibold rounded-xl hover:opacity-90 transition">Démarrer la simulation en direct avec ${Math.round(etatC.montant).toLocaleString('fr-FR')} €</button>
+        ${direct?.anciennes?.length ? anciennesHtml(direct.anciennes) : ''}
+      </div>`;
+  }
+  const sim = direct.sim;
+  const refFin = direct.courbeRef ? direct.courbeRef[direct.courbeRef.length - 1][1] : null;
+  const lignesProfils = Object.entries(PROFILS).map(([pid, p]) => {
+    const r = direct.replays[pid];
+    if (!r) return '';
+    const net = r.valeurFinaleNette ?? r.valeurFinale;
+    const devant = refFin !== null && net > refFin;
+    return `<div class="flex items-center justify-between text-xs py-1 border-b border-dark-400/15 ${pid === etatC.profil ? 'font-bold text-gray-200' : 'text-gray-400'}">
+      <span>${p.label}${pid === etatC.profil ? ' ←' : ''}</span>
+      <span class="tabular-nums">${fmt0(net)} <span class="text-[10px] font-normal" style="color:${devant ? VERT : ROUGE}">${devant ? 'devant' : 'derrière'} la réf.</span> <span class="text-[10px] font-normal text-gray-500">· pire ${pct0(r.pireBaisse)}</span></span>
+    </div>`;
+  }).join('');
+  return `
+    <div class="card-dark rounded-2xl p-5">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Simulation en direct <span class="inline-block w-2 h-2 rounded-full ml-1 animate-pulse" style="background:${VERT}"></span></p>
+        <span class="text-[10px] text-gray-600">démarrée le ${dateFr(sim.ancrage)} avec ${fmt0(sim.montant)}</span>
+      </div>
+      <div class="mb-2">${lignesProfils}</div>
+      ${refFin !== null ? `<p class="text-[10.5px] text-gray-500">${cfg.refPrincipaleNom.charAt(0).toUpperCase() + cfg.refPrincipaleNom.slice(1)} sur la même période : <b class="text-gray-300">${fmt0(refFin)}</b>${impot ? ' (net d\'impôt si vendu aujourd\'hui)' : ''}.</p>` : ''}
+      <p id="sent-news-climat" class="text-[10.5px] text-gray-500 mt-1.5">Actus du jour : analyse en cours…</p>
+      <p class="text-[9.5px] text-gray-600 mt-1">Les actualités sont affichées à titre d'information (score mécanique par mots-clés) : elles n'influencent pas encore les décisions — il faudrait pour cela une capture garantie chaque jour, serveur à l'appui.</p>
+      ${etatC.montant !== sim.montant ? `<button id="sent-direct-relancer" class="mt-2 text-xs font-semibold px-3 py-1.5 rounded-xl transition hover:opacity-80" style="background:rgba(185,160,92,.14);color:#8A702E">Nouvelle simulation avec ${Math.round(etatC.montant).toLocaleString('fr-FR')} € (l'actuelle sera archivée, pas effacée)</button>` : ''}
+      ${direct.anciennes?.length ? anciennesHtml(direct.anciennes) : ''}
+    </div>`;
+}
+
+function anciennesHtml(anciennes) {
+  return `<div class="mt-3 pt-2 border-t border-dark-400/20">
+    <p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Simulations précédentes</p>
+    ${anciennes.slice(-5).reverse().map(a => `<p class="text-[10.5px] text-gray-500">Du ${dateFr(a.ancrage)}${a.fin ? ` au ${dateFr(a.fin)}` : ''} — ${fmt0(a.montant)} de départ <span class="text-gray-600">(archivée, consultable en relançant un calcul sur sa période)</span></p>`).join('')}
+  </div>`;
+}
+
+function brancherDirect(store, navigate, env, direct) {
+  document.getElementById('sent-direct-demarrer')?.addEventListener('click', async () => {
+    const btn = document.getElementById('sent-direct-demarrer');
+    if (btn) { btn.disabled = true; btn.textContent = 'Calibrage des 3 profils…'; }
+    await new Promise(r => setTimeout(r, 30));
+    demarrerDirect(store, env);
+    await recalculerEtRendre(store, navigate, env);
+    showToast('Simulation en direct démarrée : réglages figés, les 3 profils tournent en parallèle.', 'success', 5000);
+  });
+  document.getElementById('sent-direct-relancer')?.addEventListener('click', async () => {
+    demarrerDirect(store, env);
+    await recalculerEtRendre(store, navigate, env);
+  });
+  // Climat actus (informatif)
+  const elNews = document.getElementById('sent-news-climat');
+  if (elNews && _donnees[env]) {
+    chargerNewsScore(Object.values(_donnees[env].noms)).then(sc => {
+      const parActif = Object.entries(sc.parActif).filter(([, v]) => v !== 0).slice(0, 4)
+        .map(([nom, v]) => `${nom} ${v > 0 ? '↑' : '↓'}`).join(' · ');
+      elNews.textContent = `Actus du jour : climat ${sc.climat} (${sc.analyses} titre${sc.analyses > 1 ? 's' : ''} marquant${sc.analyses > 1 ? 's' : ''} sur ${sc.total})${parActif ? ' — ' + parActif : ''}.`;
+    }).catch(() => { elNews.textContent = 'Actus du jour : indisponibles pour le moment.'; });
+  }
 }
 
 // ---------- graphique ----------

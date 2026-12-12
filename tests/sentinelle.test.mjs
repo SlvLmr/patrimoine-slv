@@ -241,3 +241,31 @@ test('fractions autorisées : quantité décimale en CTO/crypto, jamais en PEA',
   const sans = deciderOrdres({ ...base, params: { socleCles: ['BTC'], satelliteCles: [], lignesSocle: 1, satellites: 0, poidsSocle: 1, tailleMin: 100 } });
   assert.ok(!sans.ordres.some(o => o.type === 'achat'), 'actions entières : 1 action à 50 000 € ne rentre pas dans 5 000 €');
 });
+
+
+// ---------- Lot 5 : simulation en direct, criteres, news ----------
+import { criteresPassageReel, scorerNews } from '../js/sentinelle/direct.js';
+
+test('critères de passage en réel : les 3 conditions du point 9', () => {
+  const replay = { valeurFinale: 5500, valeurFinaleNette: 5400, pireBaisse: -0.10 };
+  const refCourbe = [['2026-01-02', 5000], ['2026-12-11', 5200]];
+  const ok = criteresPassageReel({ replay, refCourbe, refPire: -0.15, ancrage: '2026-01-02', derniereDate: '2026-12-11' });
+  assert.ok(ok.dureeOk && ok.batReference && ok.chuteOk && ok.candidate);
+  const jeune = criteresPassageReel({ replay, refCourbe, refPire: -0.15, ancrage: '2026-10-01', derniereDate: '2026-12-11' });
+  assert.ok(!jeune.dureeOk && !jeune.candidate, 'moins de 6 mois : jamais candidate');
+  const pire = criteresPassageReel({ replay: { ...replay, pireBaisse: -0.30 }, refCourbe, refPire: -0.15, ancrage: '2026-01-02', derniereDate: '2026-12-11' });
+  assert.ok(!pire.chuteOk && !pire.candidate, 'chute plus forte que la référence : pas candidate');
+});
+
+test('score de news mécanique : lexique, climat et score par actif', () => {
+  const items = [
+    { titre: 'Nvidia dépasse les attentes au troisième trimestre' },
+    { titre: 'Bayer : avertissement sur résultats, le titre plonge' },
+    { titre: 'Le CAC 40 en forte hausse après la Fed' },
+    { titre: 'La météo de demain sera pluvieuse' },
+  ];
+  const sc = scorerNews(items, ['Nvidia', 'Bayer']);
+  assert.equal(sc.total, 4);
+  assert.equal(sc.analyses, 3);
+  assert.ok(sc.parActif['Nvidia'] > 0 && sc.parActif['Bayer'] < 0);
+});
