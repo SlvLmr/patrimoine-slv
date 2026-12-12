@@ -50,6 +50,60 @@ export function scoreTendance(c, i) {
   return score;
 }
 
+// ---------- Couche 3 : chocs de publication (proxy par les cours) ----------
+// Sans calendrier officiel (clé gratuite branchable plus tard), les publications
+// se lisent dans les cours : un saut d'ouverture de ±3,5 % est traité comme un
+// choc de résultats. La dérive post-annonce (post-earnings drift) donne un bonus
+// dégressif pendant ~2 mois après un saut haussier, un malus après un saut baissier.
+export function scoreResultats(serie, i, fenetre = 42, seuil = 0.035) {
+  if (!serie || i < 1) return { score: 0, gap: null };
+  const debut = Math.max(1, i - fenetre);
+  let dernier = null;
+  for (let j = i; j >= debut; j--) {
+    const g = serie.o[j] / serie.c[j - 1] - 1;
+    if (Math.abs(g) >= seuil) { dernier = { j, gap: g }; break; }
+  }
+  if (!dernier) return { score: 0, gap: null };
+  const age = (i - dernier.j) / fenetre;           // 0 = aujourd'hui, 1 = il y a 2 mois
+  const decay = Math.max(0, 1 - age);
+  const score = dernier.gap > 0 ? 0.04 * decay : -0.06 * decay;
+  return { score, gap: dernier.gap, age: i - dernier.j };
+}
+
+// ---------- Couche 5 (option) : figures chartistes mécaniques ----------
+// Détection simple et testable : double creux en W, double sommet en M,
+// cassure de résistance / de support (60 séances).
+export function scoreChartiste(serie, i) {
+  if (!serie || i < 70) return { score: 0, figure: null };
+  const { h, l, c } = serie;
+  const hier = i - 1;
+  const resistance = plusHaut(h, hier, 60);
+  const support = plusBas(l, hier, 60);
+  if (resistance !== null && c[i] > resistance) return { score: 0.025, figure: 'Cassure de résistance (60 séances)' };
+  if (support !== null && c[i] < support) return { score: -0.025, figure: 'Cassure de support (60 séances)' };
+  // Double creux en W / double sommet en M sur ~60 séances
+  const n = 60;
+  let min1 = Infinity, i1 = -1;
+  for (let k = i - n; k <= i - 12; k++) if (l[k] < min1) { min1 = l[k]; i1 = k; }
+  let min2 = Infinity, i2 = -1;
+  for (let k = Math.max(i1 + 8, i - 20); k <= i; k++) if (l[k] < min2) { min2 = l[k]; i2 = k; }
+  if (i1 > 0 && i2 > i1 + 7 && Math.abs(min2 / min1 - 1) < 0.04) {
+    let sommetEntre = -Infinity;
+    for (let k = i1; k <= i2; k++) sommetEntre = Math.max(sommetEntre, h[k]);
+    if (sommetEntre > min1 * 1.05 && c[i] > sommetEntre) return { score: 0.03, figure: 'Double creux en W' };
+  }
+  let max1 = -Infinity, j1 = -1;
+  for (let k = i - n; k <= i - 12; k++) if (h[k] > max1) { max1 = h[k]; j1 = k; }
+  let max2 = -Infinity, j2 = -1;
+  for (let k = Math.max(j1 + 8, i - 20); k <= i; k++) if (h[k] > max2) { max2 = h[k]; j2 = k; }
+  if (j1 > 0 && j2 > j1 + 7 && Math.abs(max2 / max1 - 1) < 0.04) {
+    let creuxEntre = Infinity;
+    for (let k = j1; k <= j2; k++) creuxEntre = Math.min(creuxEntre, l[k]);
+    if (creuxEntre < max1 * 0.95 && c[i] < creuxEntre) return { score: -0.03, figure: 'Double sommet en M' };
+  }
+  return { score: 0, figure: null };
+}
+
 // ---------- Couche 2 : thermostat macro ----------
 // Entrées : dernières valeurs connues À LA DATE d (pas de triche).
 // Sortie : exposition cible 0 → 1 (part actions du socle), et un état lisible.
@@ -136,7 +190,12 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
     .filter(k => !enCarence(k))
     .map(k => ({ k, i: marche.i[k], s: marche.series[k] }))
     .filter(x => x.s && x.i !== undefined)
-    .map(x => ({ ...x, score: scoreTendance(x.s.c, x.i), mm200: sma(x.s.c, x.i, 200) }))
+    .map(x => {
+      const tend = scoreTendance(x.s.c, x.i);
+      const resu = params.couches?.resultats === false ? { score: 0 } : scoreResultats(x.s, x.i);
+      const chart = params.chartisme ? scoreChartiste(x.s, x.i) : { score: 0, figure: null };
+      return { ...x, score: tend === null ? null : tend + resu.score + chart.score, resu, figure: chart.figure, mm200: sma(x.s.c, x.i, 200) };
+    })
     .filter(x => x.score !== null && x.mm200 !== null && x.s.c[x.i] > x.mm200 && x.score > 0.05)
     .sort((a, b) => b.score - a.score)
     .slice(0, nSat);
@@ -201,7 +260,8 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
       ? prix * (1 - gardeFous.stopLigne)
       : Math.max(bas20 ?? prix * (1 - gardeFous.stopLigne), prix * (1 - gardeFous.stopLigne));
     const objectif = Math.max(haut60 ?? prix * 1.1, prix * 1.05);
-    const scoreInfo = estSocle(cle) ? scores[cle] : (candidats.find(x => x.k === cle)?.score ?? null);
+    const candidatInfo = candidats.find(x => x.k === cle);
+    const scoreInfo = estSocle(cle) ? scores[cle] : (candidatInfo?.score ?? null);
     ordres.push({
       type: 'achat', cle, qte, mode: 'limite', limite: arrondiPrix(prix),
       stop: arrondiPrix(stop), objectif: arrondiPrix(objectif),
@@ -212,8 +272,10 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
         stopBase: bas20 !== null && !estSocle(cle) ? 'dernier point bas (20 séances)' : `garde-fou de ${Math.round(gardeFous.stopLigne * 100)} %`,
         objectifBase: haut60 !== null ? 'précédent sommet (60 séances)' : 'progression type de 10 %',
         socle: estSocle(cle),
+        figure: candidatInfo?.figure || null,
+        choc: candidatInfo?.resu?.gap ? { gap: Math.round(candidatInfo.resu.gap * 1000) / 10, age: candidatInfo.resu.age } : null,
       },
-      phrase: `Acheter ${qte} ${marche.noms[cle] || cle} à ${fmtE(prix)} maximum — Objectif ${fmtE(objectif)} — Stop ${fmtE(stop)} — Risque ${Math.round(qte * (prix - stop))} € pour viser ${Math.round(qte * (objectif - prix))} €.`,
+      phrase: `Acheter ${qte} ${marche.noms[cle] || cle} à ${fmtE(prix)} maximum — Objectif ${fmtE(objectif)} — Stop ${fmtE(stop)} — Risque ${Math.round(qte * (prix - stop))} € pour viser ${Math.round(qte * (objectif - prix))} €.${candidatInfo?.figure ? ` ${candidatInfo.figure} détecté${candidatInfo.figure.startsWith('Cassure') ? 'e' : ''} sur ${marche.noms[cle] || cle}.` : ''}`,
     });
   }
 

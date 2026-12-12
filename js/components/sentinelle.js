@@ -10,6 +10,7 @@ import {
 import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213a';
 import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213a';
 import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213a';
+import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213a';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 
@@ -113,7 +114,7 @@ let _chart = null;
 
 function etatEnv(store, env) {
   const s = store.get('sentinelle') || {};
-  return { montant: 5000, profil: 'equilibre', refsPerso: [], avecImpot: true, ...(s[env] || {}) };
+  return { montant: 5000, profil: 'equilibre', refsPerso: [], avecImpot: true, chartisme: false, ...(s[env] || {}) };
 }
 function sauverEnv(store, env, patch) {
   const s = store.get('sentinelle') || {};
@@ -151,9 +152,13 @@ export function render(store) {
 
 function placeholderRadar() {
   return `
-    <div class="card-dark rounded-2xl p-8 text-center">
-      <p class="text-gray-300 font-semibold mb-1">Onglet Radar — en construction</p>
-      <p class="text-gray-500 text-sm">Le radar à pépites hebdomadaire arrive au Lot 4.</p>
+    <div class="space-y-4">
+      <div id="sent-radar-corps">
+        <div class="card-dark rounded-2xl p-8 text-center">
+          <div class="inline-block w-6 h-6 border-2 border-t-transparent rounded-full animate-spin mb-3" style="border-color:#B9A05C;border-top-color:transparent"></div>
+          <p id="sent-progression" class="text-gray-400 text-sm">Scan des valeurs moyennes (Europe + US)…</p>
+        </div>
+      </div>
     </div>`;
 }
 
@@ -180,6 +185,176 @@ export function mount(store, navigate) {
   rendreCroisee();
   const tab = store.get('_sentTab') || 'pea';
   if (ENV[tab]) montageEnv(store, navigate, tab);
+  else if (tab === 'radar') montageRadar(store, navigate);
+}
+
+// ============================================================
+// RADAR À PÉPITES (Lot 4)
+// ============================================================
+async function montageRadar(store, navigate) {
+  try {
+    if (!_macro) _macro = await chargerMacro('2004-01-01');
+    if (!_donnees.radar) {
+      const prog = (txt) => { const el = document.getElementById('sent-progression'); if (el) el.textContent = txt; };
+      const series = {}, noms = {};
+      await chargerActions(UNIVERS_RADAR_PEA, series, noms, prog, 'Pépites Europe (PEA)');
+      await chargerActions(UNIVERS_RADAR_CTO, series, noms, prog, 'Pépites US/monde (CTO)', 'USD');
+      // IPO très récentes (ANT…) : chargerActions exige 1 500 points, on repasse sans ce filtre
+      for (const [sym, nom] of UNIVERS_RADAR_CTO) {
+        if (series[sym]) continue;
+        try { const x = await chargerOHLC(sym, '2004-01-01', 'USD'); if (x.dates.length >= 30) { series[sym] = x; noms[sym] = nom; } } catch (e) { /* introuvable */ }
+      }
+      prog('Références (S&P 500, Stoxx 600)…');
+      const [sp, sx] = await Promise.all([
+        chargerSupportSocle(SOCLE_PEA[0], '2004-01-01'),
+        chargerSupportSocle(SOCLE_PEA[1], '2004-01-01'),
+      ]);
+      const refCle = Object.keys(series)[0];
+      _donnees.radar = { series, noms, sp500: sp, stoxx: sx, derniereDate: series[refCle].dates[series[refCle].dates.length - 1] };
+    }
+    rendreRadar(store, navigate);
+  } catch (e) {
+    const el = document.getElementById('sent-radar-corps');
+    if (el) el.innerHTML = `<div class="card-dark rounded-2xl p-6"><p class="text-sm" style="color:${ROUGE}">Radar indisponible (${String(e.message || e).slice(0, 80)}). Réessaie dans une minute.</p></div>`;
+  }
+}
+
+function etatRadar(store) {
+  const s = store.get('sentinelle') || {};
+  return { dernierScan: null, candidates: [], signalees: [], ...(s.radar || {}) };
+}
+
+function rendreRadar(store, navigate) {
+  const el = document.getElementById('sent-radar-corps');
+  if (!el || !_donnees.radar) return;
+  const { series, noms } = _donnees.radar;
+  const idx = {};
+  for (const [cle, se] of Object.entries(series)) idx[cle] = se.dates.length - 1;
+  let etat = etatRadar(store);
+
+  // Scan hebdomadaire : au plus une fois tous les 6 jours
+  const aujourdhui = _donnees.radar.derniereDate;
+  if (!etat.dernierScan || (new Date(aujourdhui) - new Date(etat.dernierScan)) / 86400000 >= 6) {
+    const candidates = scanner({ series, noms, indexDuJour: (cle) => idx[cle], max: 8 })
+      .map(c => ({ ...c, isin: null, enveloppe: UNIVERS_RADAR_PEA.some(([s2]) => s2 === c.cle) ? 'PEA' : 'CTO' }));
+    const dejaSignalees = new Set(etat.signalees.map(x => x.cle));
+    const nouvelles = candidates.filter(c => !dejaSignalees.has(c.cle))
+      .map(c => ({ cle: c.cle, nom: c.nom, date: aujourdhui, prix: Math.round(c.prix * 100) / 100 }));
+    etat = { dernierScan: aujourdhui, candidates, signalees: [...etat.signalees, ...nouvelles] };
+    const sAll = store.get('sentinelle') || {};
+    store.set('sentinelle', { ...sAll, radar: etat });
+  }
+
+  // Taux de réussite du radar (toutes les signalées, achetées ou non)
+  const suivies = etat.signalees.map(x => {
+    const se = series[x.cle];
+    const prixActuel = se ? se.c[se.dates.length - 1] : null;
+    return { ...x, prixActuel, var: prixActuel ? prixActuel / x.prix - 1 : null };
+  }).filter(x => x.prixActuel !== null);
+  const montees = suivies.filter(x => x.var > 0).length;
+
+  // Panier pépites : 10 % de l'enveloppe PEA, top 5, depuis 2023
+  const montantPEA = etatEnv(store, 'pea').montant;
+  const montantPanier = Math.round(montantPEA * 0.10);
+  let panier = null, refSP = null, refSX = null;
+  try {
+    panier = courbePanier({ series, montant: montantPanier, debut: '2023-01-02', fractions: true });
+    refSP = referenceVersementUnique({ serie: _donnees.radar.sp500, montant: montantPanier, debut: '2023-01-02', fractions: true });
+    refSX = referenceVersementUnique({ serie: _donnees.radar.stoxx, montant: montantPanier, debut: '2023-01-02', fractions: true });
+  } catch (e) { /* données insuffisantes */ }
+
+  el.innerHTML = `
+    <div class="space-y-4">
+      <div class="card-dark rounded-2xl p-5">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
+          <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Candidates de la semaine</p>
+          <span class="text-[10px] text-gray-600">scan du ${dateFr(etat.dernierScan)}</span>
+        </div>
+        <p class="text-[10px] text-gray-600 mb-3">Critères mécaniques (élan, moyenne 200 jours, proximité du sommet, choc de publication). Les critères fondamentaux (croissance du chiffre d'affaires, marges, dette) s'activeront avec la clé gratuite « FMP » sur le relais — en attendant, le radar est purement technique et le dit.</p>
+        <div class="space-y-2">
+          ${etat.candidates.map((c, i) => {
+            const theme = THEMES_RADAR[c.cle];
+            const phrase = [
+              c.m12 !== null ? `élan de ${pct0(c.m12)} sur un an` : null,
+              c.distSommet !== null ? `à ${Math.abs(Math.round(c.distSommet * 100))} % de son plus haut` : null,
+              c.choc?.gap ? `choc de publication récent (${c.choc.gap > 0 ? '+' : ''}${Math.round(c.choc.gap * 100)} %)` : null,
+            ].filter(Boolean).join(', ');
+            return `
+            <div class="flex items-start justify-between gap-3 px-3 py-2 rounded-xl" style="background:rgba(31,58,95,.05);border:1px solid rgba(31,58,95,.09)">
+              <div class="min-w-0">
+                <p class="text-xs text-gray-200 font-semibold">${i + 1}. ${c.nom} <span class="text-[9px] font-normal px-1.5 py-0.5 rounded-full" style="background:rgba(85,94,107,.12);color:#555E6B">${c.enveloppe}</span>
+                ${theme ? `<span class="text-[9px] font-normal px-1.5 py-0.5 rounded-full" style="background:rgba(185,160,92,.14);color:#8A702E">${theme}</span>` : ''}
+                ${c.histoCourte ? `<span class="text-[9px] font-normal px-1.5 py-0.5 rounded-full" style="background:rgba(143,58,68,.1);color:${ROUGE}">historique trop court</span>` : ''}</p>
+                <p class="text-[10.5px] text-gray-500">${phrase || 'signal technique'}</p>
+                ${c.cle === 'ANT' ? `<p class="text-[9px] mt-0.5" style="color:#8A702E">Analyse produite par un modèle d'Anthropic : à prendre avec recul.</p>` : ''}
+              </div>
+              <button data-sent-pq-r="${i}" class="flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.08);color:${MARINE}">Pourquoi ?</button>
+            </div>`;
+          }).join('') || '<p class="text-xs text-gray-600">Aucune candidate ne passe les critères cette semaine.</p>'}
+        </div>
+      </div>
+
+      ${panier ? `
+      <div class="card-dark rounded-2xl p-4">
+        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-1">Panier pépites simulé — ${fmt0(montantPanier)} (10 % de ton enveloppe PEA)</p>
+        <div style="height:200px"><canvas id="sent-radar-chart"></canvas></div>
+        <p class="text-[10px] mt-2" style="color:#8A702E">⚠ Courbe historique SURESTIMÉE : l'univers ne contient que les entreprises encore cotées aujourd'hui (biais du survivant, inévitable en données gratuites). Le radar ne se juge que sur la simulation en direct, à partir de maintenant.</p>
+      </div>` : ''}
+
+      <div class="card-dark rounded-2xl p-5">
+        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Taux de réussite du radar</p>
+        <p class="text-sm text-gray-300">${suivies.length === 0 ? 'Premier scan : le suivi démarre aujourd\'hui.' : `Sur ${suivies.length} entreprise${suivies.length > 1 ? 's' : ''} signalée${suivies.length > 1 ? 's' : ''}, ${montees} ${montees > 1 ? 'ont' : 'a'} monté, ${suivies.length - montees} ${suivies.length - montees > 1 ? 'ont' : 'a'} baissé.`}</p>
+        ${suivies.length ? `<div class="mt-2 space-y-1">${suivies.slice(-12).reverse().map(x => `<p class="text-[10.5px] text-gray-500">${x.nom} — signalée le ${new Date(x.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${x.prix.toLocaleString('fr-FR')} €, aujourd'hui ${Math.round(x.prixActuel * 100) / 100} € <b style="color:${x.var >= 0 ? VERT : ROUGE}">(${pct0(x.var)})</b></p>`).join('')}</div>` : ''}
+        <p class="text-[10px] text-gray-600 mt-2">Chaque signalée est suivie, achetée ou non : c'est le vrai bulletin de notes du radar.</p>
+      </div>
+    </div>`;
+
+  document.querySelectorAll('[data-sent-pq-r]').forEach(b => b.addEventListener('click', () => bulleRadar(etat.candidates[Number(b.dataset.sentPqR)])));
+
+  // Graphe panier vs indices
+  if (panier && typeof Chart !== 'undefined') {
+    const canvas = document.getElementById('sent-radar-chart');
+    if (canvas) {
+      if (_chart) { _chart.destroy(); _chart = null; }
+      const pas = Math.max(1, Math.floor(panier.courbe.length / 300));
+      const ech = (c) => c.filter((_, i) => i % pas === 0 || i === c.length - 1);
+      const labels = ech(panier.courbe).map(([d]) => d);
+      const sur = (c) => { const m = new Map(c.map(([d, v]) => [d, v])); let der = null; return labels.map(d => { const v = m.get(d); if (v !== undefined) der = v; return der; }); };
+      _chart = new Chart(canvas, {
+        type: 'line',
+        data: { labels, datasets: [
+          { label: 'Panier pépites', data: ech(panier.courbe).map(([, v]) => v), borderColor: OR, borderWidth: 2, pointRadius: 0, tension: 0.15 },
+          { label: 'S&P 500', data: sur(refSP.courbe), borderColor: ARDOISE, borderWidth: 1.2, borderDash: [4, 3], pointRadius: 0, tension: 0.15 },
+          { label: 'Stoxx 600', data: sur(refSX.courbe), borderColor: GRISC, borderWidth: 1.2, borderDash: [4, 3], pointRadius: 0, tension: 0.15 },
+        ] },
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: '#555E6B', font: { size: 10 }, boxWidth: 14 } }, tooltip: { callbacks: { label: (c) => ` ${c.dataset.label} : ${Math.round(c.parsed.y).toLocaleString('fr-FR')} €` } } },
+          scales: { x: { grid: { display: false }, ticks: { color: '#9AA0AA', font: { size: 9 }, maxTicksLimit: 6, maxRotation: 0, callback: function (v) { const d = this.getLabelForValue(v); return d ? d.slice(0, 7) : ''; } } },
+            y: { grid: { color: 'rgba(173,170,161,.25)' }, ticks: { color: '#9AA0AA', font: { size: 9 }, callback: v => Math.round(v).toLocaleString('fr-FR') + ' €' } } } },
+      });
+    }
+  }
+}
+
+function bulleRadar(c) {
+  if (!c) return;
+  const modal = openModal(`Pourquoi ${c.nom} ?`, `
+    <div class="space-y-3 text-sm text-gray-300">
+      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Ce qui se passe</p>
+        <p class="text-xs leading-relaxed">${lexifie([
+          c.m12 !== null ? `Le cours a gagné ${pct0(c.m12)} sur un an (momentum), hors dernier mois.` : 'Introduction récente : pas encore un an d\'historique.',
+          c.auDessusMM200 === true ? 'Il est au-dessus de sa moyenne des 200 jours : tendance de fond positive.' : c.auDessusMM200 === false ? 'Il est sous sa moyenne des 200 jours.' : '',
+          c.distSommet !== null ? `Il se tient à ${Math.abs(Math.round(c.distSommet * 100))} % de son plus haut sur 52 semaines.` : '',
+          c.choc?.gap ? `Dernier choc de publication : ${c.choc.gap > 0 ? '+' : ''}${Math.round(c.choc.gap * 100)} % à l'ouverture, il y a ${c.choc.age} séances.` : '',
+        ].filter(Boolean).join(' '))}</p></div>
+      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Le risque principal</p>
+        <p class="text-xs leading-relaxed">${c.histoCourte
+          ? 'Historique trop court : impossible de savoir comment ce titre traverse une vraie tempête. Position réduite ou abstention recommandée.'
+          : 'Une valeur moyenne bouge plus fort qu\'un grand indice, dans les deux sens : la règle d\'or des pépites est la diversification — la plupart ne deviendront jamais des Nvidia, quelques-unes font l\'essentiel du résultat.'}</p></div>
+      ${c.cle === 'ANT' ? `<p class="text-[10px]" style="color:#8A702E">Analyse produite par un modèle d'Anthropic : à prendre avec recul.</p>` : ''}
+      <p class="text-[10px] text-gray-600">Radar : critères mécaniques et chiffres enregistrés au moment du scan, sans IA.</p>
+    </div>`, null);
+  brancherLexique(modal);
 }
 
 async function montageEnv(store, navigate, env) {
@@ -209,7 +384,7 @@ async function calculer(store, env) {
   const cfg = ENV[env];
   const etat = etatEnv(store, env);
   const impot = cfg.fiscalite && etat.avecImpot;
-  const cle = `${env}|${etat.montant}|${etat.profil}|${impot ? 1 : 0}|${etat.refsPerso.map(r => r.code).join(',')}`;
+  const cle = `${env}|${etat.montant}|${etat.profil}|${impot ? 1 : 0}|${etat.chartisme ? 1 : 0}|${etat.refsPerso.map(r => r.code).join(',')}`;
   if (_resultats[cle]) return _resultats[cle];
   const prog = (txt) => { const el = document.getElementById('sent-progression'); if (el) el.textContent = txt; };
   prog(`Entraînement ${cfg.debutTrain.slice(0, 4)}-${cfg.finTrain.slice(0, 4)}, puis test sur la période jamais vue…`);
@@ -228,6 +403,7 @@ async function calculer(store, env) {
     satelliteCles: Object.keys(series).filter(k => !socleCles.includes(k)),
     expositionMax: profil.expositionMax,
     fractions: cfg.fractions,
+    chartisme: env !== 'crypto' && etat.chartisme,
     regles: { fractions: cfg.fractions, spread: cfg.spread, fiscalite: impot ? cfg.fiscalite : null, tauxPFU: PFU_DEFAUT },
   };
   const wf = walkForward({
@@ -295,9 +471,10 @@ function rendreReglages(store, navigate, env) {
       <div class="flex items-center gap-1.5">
         ${Object.entries(PROFILS).map(([id, p]) => `<button data-sent-profil="${id}" class="px-3 py-1 rounded-full text-xs font-semibold transition" style="${etat.profil === id ? `background:${MARINE};color:#fff` : 'background:rgba(85,94,107,.12);color:#555E6B'}">${p.label}</button>`).join('')}
       </div>
-      <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-not-allowed" title="Disponible au Lot 4">
-        <input type="checkbox" disabled class="opacity-40"> Figures chartistes <span class="text-gray-600">(bientôt)</span>
-      </label>
+      ${env !== 'crypto' ? `
+      <label class="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer" title="Détection mécanique : double creux en W, double sommet, cassures — testable en backtest">
+        <input id="sent-chartisme" type="checkbox" ${etat.chartisme ? 'checked' : ''}> Figures chartistes
+      </label>` : ''}
       ${cfg.fiscalite ? `
       <label class="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer">
         <input id="sent-impot" type="checkbox" ${etat.avecImpot ? 'checked' : ''}> Avec impôt
@@ -318,6 +495,10 @@ function rendreReglages(store, navigate, env) {
     rendreReglages(store, navigate, env);
     await recalculerEtRendre(store, navigate, env);
   }));
+  el.querySelector('#sent-chartisme')?.addEventListener('change', async (e) => {
+    sauverEnv(store, env, { chartisme: e.target.checked });
+    await recalculerEtRendre(store, navigate, env);
+  });
   el.querySelector('#sent-impot')?.addEventListener('change', async (e) => {
     sauverEnv(store, env, { avecImpot: e.target.checked });
     rendreReglages(store, navigate, env);
@@ -402,6 +583,13 @@ function rendreCorps(store, navigate, env, resultat) {
           <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Régularité</p><p class="text-base font-bold tabular-nums text-gray-200">${gagnees} année${gagnees > 1 ? 's' : ''} sur ${annees.length} <span class="text-[10px] font-normal text-gray-500">devant la réf.</span></p></div>
         </div>
         ${impot && t.impotsPayes > 0 ? `<p class="text-[10px] text-gray-600 mt-2">Dont ${fmt0(t.impotsPayes)} d'impôt déjà payés en cours de route par Sentinelle, et ${fmt0(t.impotLiquidation || 0)} d'impôt restant si tout était vendu aujourd'hui.</p>` : ''}
+        ${(() => {
+          const etatC = etatEnv(store, env);
+          const autre = _resultats[`${env}|${montant}|${etatC.profil}|${impot ? 1 : 0}|${etatC.chartisme ? 0 : 1}|${etatC.refsPerso.map(r => r.code).join(',')}`];
+          if (!autre) return '';
+          const delta = botNet - autre.botNet;
+          return `<p class="text-[10px] mt-2" style="color:${delta >= 0 ? '#2F6B4F' : '#8F3A44'}">Figures chartistes ${etatC.chartisme ? 'activées' : 'désactivées'} : ${delta >= 0 ? '+' : '−'}${fmt0(Math.abs(delta))} par rapport à l'autre réglage, sur cette période.</p>`;
+        })()}
       </div>
 
       <div class="card-dark rounded-2xl p-4">
