@@ -2,17 +2,17 @@
 // SENTINELLE IA — Interface (Lots 2-3 : PEA, CTO, Crypto + vue croisée)
 // Simulateur de stratégies. Simulation uniquement : aucun ordre réel.
 // ============================================================
-import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213b';
+import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213c';
 import {
   UNIVERS_PEA_ACTIONS, SOCLE_PEA, REFERENCES_PEA_DEFAUT, UNIVERS_CTO_ACTIONS, SOCLE_CTO, SOCLE_CRYPTO,
   chargerOHLC, chargerETF, chargerSupportSocle, chargerIndiceNetFrais, chargerMacro,
-} from '../sentinelle/donnees.js?v=20261213b';
-import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213b';
-import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213b';
-import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213b';
-import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213b';
-import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213b';
-import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213b';
+} from '../sentinelle/donnees.js?v=20261213c';
+import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213c';
+import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213c';
+import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213c';
+import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213c';
+import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213c';
+import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213c';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 
@@ -162,6 +162,11 @@ export function render(store) {
   const tabs = [['pea', 'PEA'], ['cto', 'CTO'], ['crypto', 'Crypto'], ['radar', 'Radar']];
   return `
     <div class="space-y-5">
+      <style>
+        #page-sentinelle button:focus-visible, #page-sentinelle input:focus-visible, #page-sentinelle summary:focus-visible { outline: 2px solid #947A36; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { #page-sentinelle .animate-pulse, #page-sentinelle .animate-spin { animation: none; } }
+      </style>
+      <div id="page-sentinelle" class="space-y-5">
       <div>
         <h2 class="text-xl sm:text-2xl font-bold text-gray-100 flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(185,160,92,.16)">
@@ -172,12 +177,13 @@ export function render(store) {
         <p class="text-gray-500 text-sm mt-1">Simulateur de stratégies — <span class="font-semibold" style="color:#8A702E">simulation uniquement, aucun ordre réel</span></p>
       </div>
 
-      <div class="flex gap-1.5 flex-wrap">
-        ${tabs.map(([id, lbl]) => `<button data-sent-tab="${id}" class="px-4 py-1.5 rounded-full text-sm font-semibold transition ${tab === id ? 'text-white' : 'text-gray-400 hover:text-gray-200'}" style="${tab === id ? `background:${MARINE}` : 'background:rgba(85,94,107,.12)'}">${lbl}</button>`).join('')}
+      <div class="flex gap-2 flex-wrap" role="tablist" aria-label="Enveloppes simulées">
+        ${tabs.map(([id, lbl]) => `<button data-sent-tab="${id}" role="tab" aria-selected="${tab === id}" class="px-5 py-2 rounded-full text-sm font-bold transition ${tab === id ? 'text-white shadow-sm' : 'hover:opacity-80'}" style="${tab === id ? `background:${MARINE}` : 'background:rgba(85,94,107,.14);color:#39414C'}">${lbl}</button>`).join('')}
       </div>
 
       <div id="sent-croisee"></div>
       <div id="sent-contenu">${ENV[tab] ? squelette() : placeholderRadar()}</div>
+      </div>
     </div>`;
 }
 
@@ -298,10 +304,10 @@ function rendreRadar(store, navigate) {
     <div class="space-y-4">
       <div class="card-dark rounded-2xl p-5">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
-          <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Candidates de la semaine</p>
-          <span class="text-[10px] text-gray-600">scan du ${dateFr(etat.dernierScan)}</span>
+          <p class="text-xs uppercase tracking-widest font-bold text-gray-400">Candidates de la semaine</p>
+          <span class="text-[11px] text-gray-500">scan du ${dateFr(etat.dernierScan)}</span>
         </div>
-        <p class="text-[10px] text-gray-600 mb-3">Critères mécaniques (élan, moyenne 200 jours, proximité du sommet, choc de publication). Les critères fondamentaux (croissance du chiffre d'affaires, marges, dette) s'activeront avec la clé gratuite « FMP » sur le relais — en attendant, le radar est purement technique et le dit.</p>
+        <p class="text-[11px] text-gray-500 mb-3">Critères mécaniques (élan, moyenne 200 jours, proximité du sommet, choc de publication). Les critères fondamentaux (croissance du chiffre d'affaires, marges, dette) s'activeront avec la clé gratuite « FMP » sur le relais — en attendant, le radar est purement technique et le dit.</p>
         <div class="space-y-2">
           ${etat.candidates.map((c, i) => {
             const theme = THEMES_RADAR[c.cle];
@@ -313,13 +319,13 @@ function rendreRadar(store, navigate) {
             return `
             <div class="flex items-start justify-between gap-3 px-3 py-2 rounded-xl" style="background:rgba(31,58,95,.05);border:1px solid rgba(31,58,95,.09)">
               <div class="min-w-0">
-                <p class="text-xs text-gray-200 font-semibold">${i + 1}. ${c.nom} <span class="text-[9px] font-normal px-1.5 py-0.5 rounded-full" style="background:rgba(85,94,107,.12);color:#555E6B">${c.enveloppe}</span>
-                ${theme ? `<span class="text-[9px] font-normal px-1.5 py-0.5 rounded-full" style="background:rgba(185,160,92,.14);color:#8A702E">${theme}</span>` : ''}
-                ${c.histoCourte ? `<span class="text-[9px] font-normal px-1.5 py-0.5 rounded-full" style="background:rgba(143,58,68,.1);color:${ROUGE}">historique trop court</span>` : ''}</p>
-                <p class="text-[10.5px] text-gray-500">${phrase || 'signal technique'}</p>
-                ${c.cle === 'ANT' ? `<p class="text-[9px] mt-0.5" style="color:#8A702E">Analyse produite par un modèle d'Anthropic : à prendre avec recul.</p>` : ''}
+                <p class="text-xs text-gray-200 font-semibold">${i + 1}. ${c.nom} <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:rgba(85,94,107,.12);color:#555E6B">${c.enveloppe}</span>
+                ${theme ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:rgba(185,160,92,.14);color:#8A702E">${theme}</span>` : ''}
+                ${c.histoCourte ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:rgba(143,58,68,.1);color:${ROUGE}">historique trop court</span>` : ''}</p>
+                <p class="text-xs text-gray-400">${phrase || 'signal technique'}</p>
+                ${c.cle === 'ANT' ? `<p class="text-[10.5px] mt-1" style="color:#8A702E">Analyse produite par un modèle d'Anthropic : à prendre avec recul.</p>` : ''}
               </div>
-              <button data-sent-pq-r="${i}" class="flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.08);color:${MARINE}">Pourquoi ?</button>
+              <button data-sent-pq-r="${i}" aria-label="Pourquoi ${c.nom} ?" class="flex-shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.1);color:${MARINE}">Pourquoi ?</button>
             </div>`;
           }).join('') || '<p class="text-xs text-gray-600">Aucune candidate ne passe les critères cette semaine.</p>'}
         </div>
@@ -327,16 +333,16 @@ function rendreRadar(store, navigate) {
 
       ${panier ? `
       <div class="card-dark rounded-2xl p-4">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-1">Panier pépites simulé — ${fmt0(montantPanier)} (10 % de ton enveloppe PEA)</p>
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-1">Panier pépites simulé — ${fmt0(montantPanier)} (10 % de ton enveloppe PEA)</p>
         <div style="height:200px"><canvas id="sent-radar-chart"></canvas></div>
         <p class="text-[10px] mt-2" style="color:#8A702E">⚠ Courbe historique SURESTIMÉE : l'univers ne contient que les entreprises encore cotées aujourd'hui (biais du survivant, inévitable en données gratuites). Le radar ne se juge que sur la simulation en direct, à partir de maintenant.</p>
       </div>` : ''}
 
       <div class="card-dark rounded-2xl p-5">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Taux de réussite du radar</p>
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-2">Taux de réussite du radar</p>
         <p class="text-sm text-gray-300">${suivies.length === 0 ? 'Premier scan : le suivi démarre aujourd\'hui.' : `Sur ${suivies.length} entreprise${suivies.length > 1 ? 's' : ''} signalée${suivies.length > 1 ? 's' : ''}, ${montees} ${montees > 1 ? 'ont' : 'a'} monté, ${suivies.length - montees} ${suivies.length - montees > 1 ? 'ont' : 'a'} baissé.`}</p>
-        ${suivies.length ? `<div class="mt-2 space-y-1">${suivies.slice(-12).reverse().map(x => `<p class="text-[10.5px] text-gray-500">${x.nom} — signalée le ${new Date(x.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${x.prix.toLocaleString('fr-FR')} €, aujourd'hui ${Math.round(x.prixActuel * 100) / 100} € <b style="color:${x.var >= 0 ? VERT : ROUGE}">(${pct0(x.var)})</b></p>`).join('')}</div>` : ''}
-        <p class="text-[10px] text-gray-600 mt-2">Chaque signalée est suivie, achetée ou non : c'est le vrai bulletin de notes du radar.</p>
+        ${suivies.length ? `<div class="mt-2 space-y-1">${suivies.slice(-12).reverse().map(x => `<p class="text-xs text-gray-400">${x.nom} — signalée le ${new Date(x.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${x.prix.toLocaleString('fr-FR')} €, aujourd'hui ${Math.round(x.prixActuel * 100) / 100} € <b style="color:${x.var >= 0 ? VERT : ROUGE}">(${pct0(x.var)})</b></p>`).join('')}</div>` : ''}
+        <p class="text-[11px] text-gray-500 mt-2">Chaque signalée est suivie, achetée ou non : c'est le vrai bulletin de notes du radar.</p>
       </div>
     </div>`;
 
@@ -371,19 +377,19 @@ function bulleRadar(c) {
   if (!c) return;
   const modal = openModal(`Pourquoi ${c.nom} ?`, `
     <div class="space-y-3 text-sm text-gray-300">
-      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Ce qui se passe</p>
+      <div><p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Ce qui se passe</p>
         <p class="text-xs leading-relaxed">${lexifie([
           c.m12 !== null ? `Le cours a gagné ${pct0(c.m12)} sur un an (momentum), hors dernier mois.` : 'Introduction récente : pas encore un an d\'historique.',
           c.auDessusMM200 === true ? 'Il est au-dessus de sa moyenne des 200 jours : tendance de fond positive.' : c.auDessusMM200 === false ? 'Il est sous sa moyenne des 200 jours.' : '',
           c.distSommet !== null ? `Il se tient à ${Math.abs(Math.round(c.distSommet * 100))} % de son plus haut sur 52 semaines.` : '',
           c.choc?.gap ? `Dernier choc de publication : ${c.choc.gap > 0 ? '+' : ''}${Math.round(c.choc.gap * 100)} % à l'ouverture, il y a ${c.choc.age} séances.` : '',
         ].filter(Boolean).join(' '))}</p></div>
-      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Le risque principal</p>
+      <div><p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Le risque principal</p>
         <p class="text-xs leading-relaxed">${c.histoCourte
           ? 'Historique trop court : impossible de savoir comment ce titre traverse une vraie tempête. Position réduite ou abstention recommandée.'
           : 'Une valeur moyenne bouge plus fort qu\'un grand indice, dans les deux sens : la règle d\'or des pépites est la diversification — la plupart ne deviendront jamais des Nvidia, quelques-unes font l\'essentiel du résultat.'}</p></div>
       ${c.cle === 'ANT' ? `<p class="text-[10px]" style="color:#8A702E">Analyse produite par un modèle d'Anthropic : à prendre avec recul.</p>` : ''}
-      <p class="text-[10px] text-gray-600">Radar : critères mécaniques et chiffres enregistrés au moment du scan, sans IA.</p>
+      <p class="text-[11px] text-gray-500">Radar : critères mécaniques et chiffres enregistrés au moment du scan, sans IA.</p>
     </div>`, null);
   brancherLexique(modal);
 }
@@ -612,11 +618,12 @@ function rendreCroisee() {
       <span class="text-[10px] uppercase tracking-widest font-bold text-gray-500">Vue croisée</span>
       ${envs.map(e => {
         const c = _croisee[e];
-        if (!c) return `<span class="text-[11px] text-gray-600">${ENV[e].label} : ouvre l'onglet pour calculer</span>`;
-        const feu = c.bot > c.ref * 1.02 ? VERT : c.bot > c.ref * 0.98 ? OR : ROUGE;
-        return `<span class="text-[11px] text-gray-400 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${feu}"></span><b class="text-gray-300">${ENV[e].label}</b> ${fmt0(c.bot)} <span class="text-gray-600">vs ${c.refNom} ${fmt0(c.ref)}</span></span>`;
+        if (!c) return `<span class="text-xs text-gray-500">${ENV[e].label} : ouvre l'onglet pour calculer</span>`;
+        const gagne = c.bot > c.ref * 1.02, egal = !gagne && c.bot > c.ref * 0.98;
+        const feu = gagne ? VERT : egal ? OR : ROUGE;
+        return `<span class="text-xs text-gray-400 flex items-center gap-1.5"><span class="w-4 h-4 rounded-full flex items-center justify-center text-white text-[9px] font-bold" style="background:${feu}" aria-hidden="true">${gagne ? '✓' : egal ? '≈' : '✕'}</span><b class="text-gray-200">${ENV[e].label}</b> <span class="tabular-nums">${fmt0(c.bot)}</span> <span class="text-gray-500">vs ${c.refNom} ${fmt0(c.ref)}</span></span>`;
       }).join('')}
-      <span class="text-[10px] text-gray-600">— même capital, net de frais${Object.values(_croisee).some(c => c) ? ' et d\'impôt le cas échéant' : ''}</span>
+      <span class="text-[11px] text-gray-500">— même capital, net de frais et d'impôt le cas échéant</span>
     </div>`;
 }
 
@@ -646,7 +653,7 @@ function rendreCorps(store, navigate, env, resultat, direct) {
   const refPVal = refP.valeurNette ?? refP.valeurFinale;
 
   const ratio = botNet / refPVal;
-  const feu = ratio > 1.02 ? [VERT, `bat ${cfg.refPrincipaleNom}`] : ratio > 0.98 ? [OR, `fait à peu près comme ${cfg.refPrincipaleNom}`] : [ROUGE, `fait moins bien que ${cfg.refPrincipaleNom}`];
+  const feu = ratio > 1.02 ? [VERT, `bat ${cfg.refPrincipaleNom}`, '✓'] : ratio > 0.98 ? [OR, `fait à peu près comme ${cfg.refPrincipaleNom}`, '≈'] : [ROUGE, `fait moins bien que ${cfg.refPrincipaleNom}`, '✕'];
   const ansSent = rendementsAnnuels(t.courbe);
   const ansRef = rendementsAnnuels(refP.courbe);
   const annees = Object.keys(ansSent).filter(a => a in ansRef);
@@ -655,20 +662,21 @@ function rendreCorps(store, navigate, env, resultat, direct) {
 
   el.innerHTML = `
     <div class="space-y-4">
-      ${t.alerte ? `<div class="flex items-start gap-2 px-4 py-3 rounded-xl text-xs" style="background:rgba(185,160,92,.12);color:#8A702E"><span class="font-bold">⚠</span><span>${t.alerte}</span></div>` : ''}
+      ${t.alerte ? `<div class="flex items-start gap-2.5 px-4 py-3 rounded-xl text-sm leading-relaxed" style="background:rgba(185,160,92,.14);color:#8A702E;border:1px solid rgba(185,160,92,.3)"><span class="font-bold" aria-hidden="true">⚠</span><span>${t.alerte}</span></div>` : ''}
 
-      <div class="card-dark rounded-2xl p-5">
-        <div class="flex items-center gap-3 mb-2">
-          <span class="w-3.5 h-3.5 rounded-full flex-shrink-0" style="background:${feu[0]};box-shadow:0 0 0 4px ${feu[0]}22"></span>
-          <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Verdict — ${feu[1]}</p>
+      <div class="card-dark rounded-2xl p-5 sm:p-6" style="border-left:4px solid ${feu[0]}">
+        <div class="flex items-center gap-2.5 mb-3">
+          <span class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-white text-[13px] font-bold" style="background:${feu[0]}" aria-hidden="true">${feu[2]}</span>
+          <p class="text-xs uppercase tracking-widest font-bold" style="color:${feu[0]}">Verdict — ${feu[1]}</p>
         </div>
-        <p class="text-sm text-gray-300 leading-relaxed">${fmt0(montant)} placés début ${anneeDebut} seraient devenus <b style="color:${OR};font-family:Fraunces,serif;font-size:1.1em">${fmt0(botNet)}</b> avec Sentinelle IA, contre <b>${fmt0(refPVal)}</b> avec ${cfg.refPrincipaleNom}${impot ? ' <span class="text-gray-500 text-xs">(tous les deux nets d\'impôt si tout était vendu aujourd\'hui)</span>' : ''}.</p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
-          <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Gain</p><p class="text-base font-bold tabular-nums" style="color:${botNet >= montant ? VERT : ROUGE}">${botNet >= montant ? '+' : '−'}${fmt0(Math.abs(botNet - montant))}</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Pire baisse</p><p class="text-base font-bold tabular-nums text-gray-200">${pct0(t.pireBaisse)} <span class="text-[10px] font-normal text-gray-500">(réf : ${pct0(refP.pireBaisse)})</span></p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Régularité</p><p class="text-base font-bold tabular-nums text-gray-200">${gagnees} année${gagnees > 1 ? 's' : ''} sur ${annees.length} <span class="text-[10px] font-normal text-gray-500">devant la réf.</span></p></div>
+        <p class="text-base text-gray-200 leading-relaxed">${fmt0(montant)} placés début ${anneeDebut} seraient devenus <b style="color:#8A702E;font-family:Fraunces,serif;font-size:1.45em;line-height:1">${fmt0(botNet)}</b> avec Sentinelle IA, contre <b class="text-gray-100">${fmt0(refPVal)}</b> avec ${cfg.refPrincipaleNom}.</p>
+        ${impot ? '<p class="text-xs text-gray-500 mt-1">Les deux montants sont nets d\'impôt, comme si tout était vendu aujourd\'hui.</p>' : ''}
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-dark-400/20">
+          <div><p class="text-[11px] uppercase tracking-wider font-semibold text-gray-500">Gain</p><p class="text-lg font-bold tabular-nums" style="color:${botNet >= montant ? VERT : ROUGE};font-family:Fraunces,serif">${botNet >= montant ? '+' : '−'}${fmt0(Math.abs(botNet - montant))}</p></div>
+          <div><p class="text-[11px] uppercase tracking-wider font-semibold text-gray-500">Pire baisse</p><p class="text-lg font-bold tabular-nums text-gray-200" style="font-family:Fraunces,serif">${pct0(t.pireBaisse)}</p><p class="text-xs text-gray-500">référence : ${pct0(refP.pireBaisse)}</p></div>
+          <div><p class="text-[11px] uppercase tracking-wider font-semibold text-gray-500">Régularité</p><p class="text-lg font-bold tabular-nums text-gray-200" style="font-family:Fraunces,serif">${gagnees} / ${annees.length}</p><p class="text-xs text-gray-500">années devant la référence</p></div>
         </div>
-        ${impot && t.impotsPayes > 0 ? `<p class="text-[10px] text-gray-600 mt-2">Dont ${fmt0(t.impotsPayes)} d'impôt déjà payés en cours de route par Sentinelle, et ${fmt0(t.impotLiquidation || 0)} d'impôt restant si tout était vendu aujourd'hui.</p>` : ''}
+        ${impot && t.impotsPayes > 0 ? `<p class="text-[11px] text-gray-500 mt-2">Dont ${fmt0(t.impotsPayes)} d'impôt déjà payés en cours de route par Sentinelle, et ${fmt0(t.impotLiquidation || 0)} d'impôt restant si tout était vendu aujourd'hui.</p>` : ''}
         ${(() => {
           const etatC = etatEnv(store, env);
           const autre = _resultats[`${env}|${montant}|${etatC.profil}|${impot ? 1 : 0}|${etatC.chartisme ? 0 : 1}|${etatC.refsPerso.map(r => r.code).join(',')}`];
@@ -681,29 +689,29 @@ function rendreCorps(store, navigate, env, resultat, direct) {
       <div class="card-dark rounded-2xl p-4">
         <div style="height:260px"><canvas id="sent-chart"></canvas></div>
         <div id="sent-legende" class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2"></div>
-        ${refs.filter(r => r.note).map(r => `<p class="text-[10px] text-gray-500 mt-1">${r.nom} : ${r.note}</p>`).join('')}
+        ${refs.filter(r => r.note).map(r => `<p class="text-[11px] text-gray-500 mt-1">${r.nom} : ${r.note}</p>`).join('')}
         ${refs.filter(r => r.erreur).map(r => `<p class="text-[10px] mt-1" style="color:${ROUGE}">${r.nom} : introuvable (${r.erreur})</p>`).join('')}
-        <p class="text-[10px] text-gray-600 mt-2">Entraîné sur ${wf.entrainement.courbe[0][0].slice(0, 4)}-${cfg.finTrain.slice(0, 4)}, évalué sur ${anneeDebut}-aujourd'hui (période jamais vue). ${impot ? 'Références affichées nettes d\'impôt « si tout était vendu ce jour-là » ; la courbe Sentinelle montre le capital réel, impôts annuels déjà payés. ' : ''}${cfg.noteUnivers}</p>
+        <p class="text-[11px] text-gray-500 mt-2">Entraîné sur ${wf.entrainement.courbe[0][0].slice(0, 4)}-${cfg.finTrain.slice(0, 4)}, évalué sur ${anneeDebut}-aujourd'hui (période jamais vue). ${impot ? 'Références affichées nettes d\'impôt « si tout était vendu ce jour-là » ; la courbe Sentinelle montre le capital réel, impôts annuels déjà payés. ' : ''}${cfg.noteUnivers}</p>
       </div>
 
       ${carteDirectHtml(env, direct, etatC, impot)}
 
       <div class="card-dark rounded-2xl p-5">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-3">Ce que Sentinelle a fait ${replayActif ? '<span class="font-normal normal-case tracking-normal text-gray-600">(simulation en direct)</span>' : '<span class="font-normal normal-case tracking-normal text-gray-600">(backtest)</span>'}</p>
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-3">Ce que Sentinelle a fait ${replayActif ? '<span class="font-normal normal-case tracking-normal text-gray-600">(simulation en direct)</span>' : '<span class="font-normal normal-case tracking-normal text-gray-600">(backtest)</span>'}</p>
         <div id="sent-journal" class="space-y-2"></div>
-        <button id="sent-journal-plus" class="text-xs mt-3 font-semibold transition hover:opacity-75" style="color:#8A702E">Voir plus</button>
+        <button id="sent-journal-plus" class="text-sm mt-3 font-semibold px-3 py-1.5 -ml-3 rounded-lg transition hover:opacity-75" style="color:#8A702E">Voir plus ↓</button>
       </div>
 
       <div class="card-dark rounded-2xl p-5">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Ordres du jour</p>
+          <p class="text-xs uppercase tracking-widest font-bold text-gray-400">Ordres du jour</p>
           <span class="text-[10px] px-2 py-0.5 rounded-full font-bold" style="background:rgba(143,58,68,.1);color:${ROUGE}">Simulation — aucun ordre réel</span>
         </div>
         <div id="sent-ordres" class="space-y-2"></div>
       </div>
 
       <div class="card-dark rounded-2xl p-5">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Prêt pour le réel ?${critActif?.candidate ? ' <span style="color:' + VERT + '">— candidate au réel</span>' : ''}</p>
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-2">Prêt pour le réel ?${critActif?.candidate ? ' <span style="color:' + VERT + '">— candidate au réel</span>' : ''}</p>
         <div class="space-y-1 text-sm text-gray-400">
           ${critActif ? `
           <p>${critActif.dureeOk ? '✅' : '☐'} Au moins 6 mois de simulation en direct <span class="text-gray-600 text-xs">(${critActif.moisEcoules.toLocaleString('fr-FR')} mois écoulés)</span></p>
@@ -718,7 +726,7 @@ function rendreCorps(store, navigate, env, resultat, direct) {
 
       <details class="card-dark rounded-2xl overflow-hidden group/plus">
         <summary class="px-5 py-3.5 cursor-pointer select-none flex items-center justify-between" style="list-style:none">
-          <span class="text-[11px] uppercase tracking-widest font-bold text-gray-500">En savoir plus</span>
+          <span class="text-xs uppercase tracking-widest font-bold text-gray-400">En savoir plus</span>
           <svg class="w-3 h-3 text-gray-600 transition-transform group-open/plus:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </summary>
         <div class="px-5 pb-4 pt-1 space-y-4">
@@ -728,13 +736,13 @@ function rendreCorps(store, navigate, env, resultat, direct) {
           </div>
           <div>
             <p class="text-xs font-bold text-gray-400 mb-1.5">Ce qu'il détenait</p>
-            <div id="sent-frise" class="flex items-end gap-[2px]" style="height:56px"></div>
+            <div id="sent-frise" class="flex items-end gap-[2px]" style="height:56px" role="img" aria-label="Composition de l'enveloppe au fil du temps, détaillée au survol de chaque barre"></div>
             <div id="sent-frise-legende" class="flex flex-wrap gap-x-3 gap-y-1 mt-1.5"></div>
           </div>
         </div>
       </details>
 
-      <p class="text-[10px] text-gray-600 text-right">Données à jour du ${dateFr(_donnees[env].derniereDate)} (cours de clôture — pas de temps réel, la stratégie n'en a pas besoin).</p>
+      <p class="text-[11px] text-gray-500 text-right">Données à jour du ${dateFr(_donnees[env].derniereDate)} (cours de clôture — pas de temps réel, la stratégie n'en a pas besoin).</p>
     </div>`;
 
   dessinerChart(env, refs, t, impot, montant);
@@ -751,9 +759,9 @@ function carteDirectHtml(env, direct, etatC, impot) {
   if (!direct?.sim) {
     return `
       <div class="card-dark rounded-2xl p-5">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500 mb-2">Simulation en direct</p>
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-2">Simulation en direct</p>
         <p class="text-xs text-gray-400 leading-relaxed mb-3">Le backtest regarde le passé ; la simulation en direct juge le moteur <b>à partir d'aujourd'hui</b>, jour après jour, avec des réglages figés au départ — c'est elle qui compte pour « passer en réel ». Les 3 profils tournent en parallèle. Le moteur étant 100 % mécanique (cours de clôture), son fil est rejoué à l'identique à chaque ouverture : aucun serveur, aucun coût.</p>
-        <button id="sent-direct-demarrer" class="btn-or px-4 py-2 text-sm font-semibold rounded-xl hover:opacity-90 transition">Démarrer la simulation en direct avec ${Math.round(etatC.montant).toLocaleString('fr-FR')} €</button>
+        <button id="sent-direct-demarrer" class="btn-or w-full sm:w-auto px-5 py-2.5 text-sm sm:text-base font-bold rounded-xl hover:opacity-90 transition shadow-sm">▶ Démarrer la simulation en direct avec ${Math.round(etatC.montant).toLocaleString('fr-FR')} €</button>
         ${direct?.anciennes?.length ? anciennesHtml(direct.anciennes) : ''}
       </div>`;
   }
@@ -772,13 +780,13 @@ function carteDirectHtml(env, direct, etatC, impot) {
   return `
     <div class="card-dark rounded-2xl p-5">
       <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
-        <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Simulation en direct <span class="inline-block w-2 h-2 rounded-full ml-1 animate-pulse" style="background:${VERT}"></span></p>
-        <span class="text-[10px] text-gray-600">démarrée le ${dateFr(sim.ancrage)} avec ${fmt0(sim.montant)}</span>
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400">Simulation en direct <span class="inline-block w-2 h-2 rounded-full ml-1 animate-pulse" style="background:${VERT}"></span></p>
+        <span class="text-[11px] text-gray-500">démarrée le ${dateFr(sim.ancrage)} avec ${fmt0(sim.montant)}</span>
       </div>
       <div class="mb-2">${lignesProfils}</div>
-      ${refFin !== null ? `<p class="text-[10.5px] text-gray-500">${cfg.refPrincipaleNom.charAt(0).toUpperCase() + cfg.refPrincipaleNom.slice(1)} sur la même période : <b class="text-gray-300">${fmt0(refFin)}</b>${impot ? ' (net d\'impôt si vendu aujourd\'hui)' : ''}.</p>` : ''}
-      <p id="sent-news-climat" class="text-[10.5px] text-gray-500 mt-1.5">Actus du jour : analyse en cours…</p>
-      <p class="text-[9.5px] text-gray-600 mt-1">Les actualités sont affichées à titre d'information (score mécanique par mots-clés) : elles n'influencent pas encore les décisions — il faudrait pour cela une capture garantie chaque jour, serveur à l'appui.</p>
+      ${refFin !== null ? `<p class="text-xs text-gray-400">${cfg.refPrincipaleNom.charAt(0).toUpperCase() + cfg.refPrincipaleNom.slice(1)} sur la même période : <b class="text-gray-300">${fmt0(refFin)}</b>${impot ? ' (net d\'impôt si vendu aujourd\'hui)' : ''}.</p>` : ''}
+      <p id="sent-news-climat" class="text-xs text-gray-400 mt-1.5">Actus du jour : analyse en cours…</p>
+      <p class="text-[11px] text-gray-500 mt-1">Les actualités sont affichées à titre d'information (score mécanique par mots-clés) : elles n'influencent pas encore les décisions — il faudrait pour cela une capture garantie chaque jour, serveur à l'appui.</p>
       ${etatC.montant !== sim.montant ? `<button id="sent-direct-relancer" class="mt-2 text-xs font-semibold px-3 py-1.5 rounded-xl transition hover:opacity-80" style="background:rgba(185,160,92,.14);color:#8A702E">Nouvelle simulation avec ${Math.round(etatC.montant).toLocaleString('fr-FR')} € (l'actuelle sera archivée, pas effacée)</button>` : ''}
       ${direct.anciennes?.length ? anciennesHtml(direct.anciennes) : ''}
     </div>`;
@@ -786,8 +794,8 @@ function carteDirectHtml(env, direct, etatC, impot) {
 
 function anciennesHtml(anciennes) {
   return `<div class="mt-3 pt-2 border-t border-dark-400/20">
-    <p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Simulations précédentes</p>
-    ${anciennes.slice(-5).reverse().map(a => `<p class="text-[10.5px] text-gray-500">Du ${dateFr(a.ancrage)}${a.fin ? ` au ${dateFr(a.fin)}` : ''} — ${fmt0(a.montant)} de départ <span class="text-gray-600">(archivée, consultable en relançant un calcul sur sa période)</span></p>`).join('')}
+    <p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Simulations précédentes</p>
+    ${anciennes.slice(-5).reverse().map(a => `<p class="text-xs text-gray-400">Du ${dateFr(a.ancrage)}${a.fin ? ` au ${dateFr(a.fin)}` : ''} — ${fmt0(a.montant)} de départ <span class="text-gray-600">(archivée, consultable en relançant un calcul sur sa période)</span></p>`).join('')}
   </div>`;
 }
 
@@ -855,15 +863,17 @@ function dessinerChart(env, refs, test, impot, montant) {
   const leg = document.getElementById('sent-legende');
   if (leg) {
     leg.innerHTML = datasets.map((ds, i) => `
-      <button data-sent-leg="${i}" class="flex items-center gap-1.5 text-[10.5px] transition" style="color:#555E6B">
-        <span class="inline-block w-3 h-[3px] rounded-full" style="background:${ds.borderColor}"></span>${ds.label}
+      <button data-sent-leg="${i}" aria-pressed="true" title="Afficher ou masquer ${ds.label}" class="flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-lg transition hover:bg-dark-600/30" style="color:#39414C">
+        <span class="inline-block w-4 h-[3px] rounded-full" style="background:${ds.borderColor}"></span>${ds.label}
       </button>`).join('') + `
-      <button id="sent-ajout-ref" class="text-[10.5px] font-semibold px-2 py-0.5 rounded-full transition hover:opacity-80" style="background:rgba(185,160,92,.14);color:#8A702E">+ Ajouter une référence</button>`;
+      <button id="sent-ajout-ref" class="text-xs font-semibold px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(185,160,92,.16);color:#8A702E">+ Ajouter une référence</button>`;
     leg.querySelectorAll('[data-sent-leg]').forEach(b => b.addEventListener('click', () => {
       const i = Number(b.dataset.sentLeg);
       const visible = _chart.isDatasetVisible(i);
       _chart.setDatasetVisibility(i, !visible);
       b.style.opacity = visible ? 0.35 : 1;
+      b.setAttribute('aria-pressed', String(!visible));
+      b.style.textDecoration = visible ? 'line-through' : 'none';
       _chart.update();
     }));
   }
@@ -925,9 +935,9 @@ function rendreJournal(env, test) {
         const gagne = (j.pv ?? 0) >= 0;
         retient = `<span class="text-[10px]" style="color:${gagne ? VERT : ROUGE}">Ce qu'on retient : ${gagne ? 'gagné' : 'perdu'} ${Math.abs(Math.round(j.pv))} € — ${gagne ? (j.raison === 'objectif' ? "le scénario s'est réalisé." : 'sortie en gain.') : (j.raison === 'stop' ? "le stop a protégé d'une baisse plus forte." : "le scénario ne s'est pas réalisé.")}</span>`;
       }
-      return `<div class="flex items-start justify-between gap-3 text-xs border-b border-dark-400/20 pb-1.5">
-        <div class="min-w-0"><span class="text-gray-500 tabular-nums">${date}</span> <span class="text-gray-300">— ${phrase}</span>${retient ? '<br>' + retient : ''}</div>
-        ${j.type !== 'impot' ? `<button data-sent-pq-j="${idx}" class="flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.08);color:${MARINE}">Pourquoi ?</button>` : ''}
+      return `<div class="flex items-start justify-between gap-3 text-xs border-b border-dark-400/20 pb-2">
+        <div class="min-w-0 flex gap-2"><span class="text-gray-500 tabular-nums flex-shrink-0 w-[4.5rem]">${date}</span><span><span class="text-gray-300">${phrase}</span>${retient ? '<br>' + retient : ''}</span></div>
+        ${j.type !== 'impot' ? `<button data-sent-pq-j="${idx}" aria-label="Pourquoi cette opération du ${date} ?" class="flex-shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.1);color:${MARINE}">Pourquoi ?</button>` : ''}
       </div>`;
     }).join('') || '<p class="text-xs text-gray-600">Aucune opération sur la période.</p>';
     el.querySelectorAll('[data-sent-pq-j]').forEach(b => b.addEventListener('click', () => bulleJournal(lignes[Number(b.dataset.sentPqJ)])));
@@ -941,11 +951,24 @@ function rendreOrdres(env, test) {
   if (!el) return;
   const ordres = test.ordresDuJour || [];
   if (!ordres.length) { el.innerHTML = '<p class="text-xs text-gray-600">Rien à faire demain : les positions actuelles conviennent au moteur.</p>'; return; }
-  el.innerHTML = ordres.map((o, idx) => `
-    <div class="flex items-start justify-between gap-3 px-3 py-2 rounded-xl" style="background:rgba(31,58,95,.05);border:1px solid rgba(31,58,95,.09)">
-      <p class="text-xs text-gray-300 leading-relaxed min-w-0">${o.phrase}</p>
-      <button data-sent-pq-o="${idx}" class="flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.08);color:${MARINE}">Pourquoi ?</button>
-    </div>`).join('');
+  el.innerHTML = ordres.map((o, idx) => {
+    const prix = o.type === 'achat' ? `
+      <div class="flex flex-wrap gap-2 mt-2">
+        <span class="text-xs px-2.5 py-1 rounded-lg tabular-nums" style="background:rgba(31,58,95,.1);color:${MARINE}">Entrée <b>${o.limite?.toLocaleString('fr-FR')} €</b></span>
+        <span class="text-xs px-2.5 py-1 rounded-lg tabular-nums" style="background:rgba(47,107,79,.1);color:${VERT}">Objectif <b>${o.objectif?.toLocaleString('fr-FR')} €</b></span>
+        <span class="text-xs px-2.5 py-1 rounded-lg tabular-nums" style="background:rgba(143,58,68,.1);color:${ROUGE}">Stop <b>${o.stop?.toLocaleString('fr-FR')} €</b></span>
+        ${o.risque !== undefined ? `<span class="text-xs px-2.5 py-1 rounded-lg tabular-nums text-gray-400" style="background:rgba(85,94,107,.1)">Risque <b>${o.risque} €</b> pour viser <b>${o.vise} €</b></span>` : ''}
+      </div>` : '';
+    const titre = o.type === 'achat' ? o.phrase.split(' — ')[0] : o.phrase;
+    return `
+    <div class="px-4 py-3 rounded-xl" style="background:rgba(31,58,95,.05);border:1px solid rgba(31,58,95,.09)">
+      <div class="flex items-start justify-between gap-3">
+        <p class="text-sm text-gray-200 font-medium leading-relaxed min-w-0">${titre}</p>
+        <button data-sent-pq-o="${idx}" aria-label="Pourquoi cet ordre ?" class="flex-shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.1);color:${MARINE}">Pourquoi ?</button>
+      </div>
+      ${prix}
+    </div>`;
+  }).join('');
   el.querySelectorAll('[data-sent-pq-o]').forEach(b => b.addEventListener('click', () => bulleOrdre(ordres[Number(b.dataset.sentPqO)])));
 }
 
@@ -972,17 +995,17 @@ function bulleOrdre(o) {
     : ['Faible', 'le climat économique invite à la prudence'];
   const modal = openModal('Pourquoi cet ordre ?', `
     <div class="space-y-3 text-sm text-gray-300">
-      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Ce qui se passe</p>
+      <div><p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Ce qui se passe</p>
         <p class="text-xs leading-relaxed">${lexifie(o.pourquoi?.socle
           ? `Ce support fait partie du socle : son momentum est ${(o.pourquoi?.score ?? 0) > 0 ? 'positif' : 'négatif'} (score ${o.pourquoi?.score ?? '—'}) et le climat économique est « ${o.pourquoi?.macro ?? '—'} » au moment de la décision.`
           : `Ce titre est dans le haut du classement de tendance de l'univers (score ${o.pourquoi?.score ?? '—'}), au-dessus de sa moyenne des 200 jours, avec un climat « ${o.pourquoi?.macro ?? '—'} ».`)}</p></div>
-      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Pourquoi ces prix</p>
+      <div><p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Pourquoi ces prix</p>
         <p class="text-xs leading-relaxed">${lexifie(`Entrée à ${o.limite} € : le dernier cours de clôture, en ordre à cours limité. Stop à ${o.stop} € : ${o.pourquoi?.stopBase || 'garde-fou'} — si ce niveau casse, le scénario est invalidé. Objectif à ${o.objectif} € : ${o.pourquoi?.objectifBase || 'progression type'}.`)}</p></div>
-      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Ce qui ferait changer d'avis</p>
+      <div><p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Ce qui ferait changer d'avis</p>
         <p class="text-xs leading-relaxed">${lexifie('Une clôture sous le stop, ou un retournement du classement de tendance au prochain point hebdomadaire.')}</p></div>
-      <div><p class="text-[10px] uppercase tracking-wider font-bold text-gray-500 mb-1">Niveau de confiance</p>
+      <div><p class="text-[11px] uppercase tracking-wider font-bold text-gray-400 mb-1">Niveau de confiance</p>
         <p class="text-xs leading-relaxed"><b>${conf[0]}</b> — ${conf[1]}.</p></div>
-      <p class="text-[10px] text-gray-600">Backtest : bulle générée par gabarits à partir des signaux enregistrés au moment de la décision, sans IA.</p>
+      <p class="text-[11px] text-gray-500">Backtest : bulle générée par gabarits à partir des signaux enregistrés au moment de la décision, sans IA.</p>
     </div>`, null);
   brancherLexique(modal);
 }
@@ -993,7 +1016,7 @@ function bulleJournal(j) {
       <p class="text-xs leading-relaxed">${lexifie(j.type === 'achat'
         ? `Le ${dateFr(j.date)}, le moteur a acheté ${qteFmt(j.qte)} ${j.nom} à ${j.prix.toFixed(2).replace('.', ',')} € : le titre était dans le haut du classement de tendance (momentum) et le climat le permettait.`
         : `Le ${dateFr(j.date)}, le moteur a vendu ${qteFmt(j.qte)} ${j.nom} à ${j.prix.toFixed(2).replace('.', ',')} € : ${RAISONS[j.raison] || j.raison}. Résultat : ${(j.pv ?? 0) >= 0 ? 'gain' : 'perte'} de ${Math.abs(Math.round(j.pv ?? 0))} € (frais de 1 € compris).`)}</p>
-      <p class="text-[10px] text-gray-600">Backtest : bulle générée par gabarits à partir des faits enregistrés (date, prix, raison), sans IA.</p>
+      <p class="text-[11px] text-gray-500">Backtest : bulle générée par gabarits à partir des faits enregistrés (date, prix, raison), sans IA.</p>
     </div>`, null);
   brancherLexique(modal);
 }
@@ -1043,5 +1066,5 @@ function rendreFrise(env, test) {
   }).join('');
   const presentes = new Set();
   echant.forEach(c => Object.keys(c.parts).forEach(k => presentes.add(k)));
-  if (leg) leg.innerHTML = [...presentes].map(k => `<span class="text-[10px] text-gray-500 flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:${COUL[k] || GRISC}"></span>${NOMS[k] || k}</span>`).join('');
+  if (leg) leg.innerHTML = [...presentes].map(k => `<span class="text-[11px] text-gray-500 flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:${COUL[k] || GRISC}"></span>${NOMS[k] || k}</span>`).join('');
 }
