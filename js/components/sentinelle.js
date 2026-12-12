@@ -2,17 +2,17 @@
 // SENTINELLE IA — Interface (Lots 2-3 : PEA, CTO, Crypto + vue croisée)
 // Simulateur de stratégies. Simulation uniquement : aucun ordre réel.
 // ============================================================
-import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213d';
+import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213e';
 import {
   UNIVERS_PEA_ACTIONS, SOCLE_PEA, REFERENCES_PEA_DEFAUT, UNIVERS_CTO_ACTIONS, SOCLE_CTO, SOCLE_CRYPTO,
   chargerOHLC, chargerETF, chargerSupportSocle, chargerIndiceNetFrais, chargerMacro,
-} from '../sentinelle/donnees.js?v=20261213d';
-import { GARDE_FOUS_DEFAUT, thermostatMacro as _thermostat, scoreTendance as scoreTendanceExpose, sma as smaExpose } from '../sentinelle/moteur.js?v=20261213d';
-import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213d';
-import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213d';
-import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213d';
-import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213d';
-import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213d';
+} from '../sentinelle/donnees.js?v=20261213e';
+import { GARDE_FOUS_DEFAUT, thermostatMacro as _thermostat, scoreTendance as scoreTendanceExpose, sma as smaExpose } from '../sentinelle/moteur.js?v=20261213e';
+import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213e';
+import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213e';
+import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213e';
+import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213e';
+import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213e';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 
@@ -281,12 +281,14 @@ function lignesReelles(store) {
   const lignes = (store.get('perfLive') || {}).lignes || [];
   let cours = {};
   try { cours = JSON.parse(localStorage.getItem('patrimoine-slv-cours') || '{}'); } catch (e) { /* vide */ }
-  return lignes.map(l => {
-    const cle = l.isin ? String(l.isin).toUpperCase() : (l.coinId ? 'cg:' + l.coinId : null);
-    const prix = cle && cours[cle] ? cours[cle].prix : null;
-    const valeur = prix && l.quantite ? prix * Number(l.quantite) : null;
-    return { ...l, cleCours: cle, valeur, support: SUPPORTS_CONSEILS[cle] || null };
-  }).filter(l => l.valeur && l.valeur > 1);
+  return lignes
+    .filter(l => !l.titulaire || l.titulaire === 'Moi') // les lignes des enfants ne sont pas « tes » lignes
+    .map(l => {
+      const cle = l.isin ? String(l.isin).toUpperCase() : (l.coinId ? 'cg:' + l.coinId : null);
+      const prix = cle && cours[cle] ? cours[cle].prix : null;
+      const valeur = prix && l.quantite ? prix * Number(l.quantite) : null;
+      return { ...l, cleCours: cle, valeur, support: SUPPORTS_CONSEILS[cle] || null };
+    }).filter(l => l.valeur && l.valeur > 1);
 }
 
 function rendreConseils(store, navigate) {
@@ -310,12 +312,15 @@ function rendreConseils(store, navigate) {
 
   // ── Agrégat par support + suggestions concrètes ──
   const parSupport = {};
+  const nomsReels = {};
   let totalMappe = 0;
   for (const l of lignes) {
     if (!l.support) continue;
     parSupport[l.support.cle] = (parSupport[l.support.cle] || 0) + l.valeur;
+    if (!nomsReels[l.support.cle]) nomsReels[l.support.cle] = l.nom; // ton libellé, pas le nôtre
     totalMappe += l.valeur;
   }
+  for (const [cle, t] of Object.entries(tendances)) if (nomsReels[cle]) t.nom = nomsReels[cle];
   const nonCouverts = lignes.filter(l => !l.support);
 
   // Cible du moteur sur TES ETF actions (hors BTC) : top tendance positif, pondéré 60/40, modulé par le climat
