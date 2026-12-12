@@ -48,6 +48,7 @@ export const GUIDES = {
     titre: 'Sentinelle IA',
     accueil: "Un robot d'investissement virtuel qui s'entraîne sur 20 ans de bourse — pour savoir, chiffres à l'appui, s'il ferait mieux que toi. Il ne passe JAMAIS d'ordre réel.",
     cartes: [
+      { pic: '🧭', titre: 'Les Conseils', texte: "L'onglet d'accueil regarde TES vraies lignes : climat du jour, tendance de chaque support, et ce que le moteur ferait (renforcer, alléger, conserver) — en euros. C'est toi qui décides." },
       { pic: '🎛️', titre: 'Les réglages', texte: "Choisis un montant fictif et un profil (Prudent, Équilibré, Dynamique). Tout se recalcule tout seul." },
       { pic: '🚦', titre: 'Le verdict', texte: "Feu vert : le robot bat ta référence. Rouge : il fait moins bien. La phrase en euros dit tout en une ligne." },
       { pic: '📜', titre: 'Le journal', texte: "Chaque achat et chaque vente, expliqué en français simple. Le bouton « Pourquoi ? » détaille les raisons, les prix et la confiance." },

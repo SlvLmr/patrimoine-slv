@@ -2,17 +2,17 @@
 // SENTINELLE IA — Interface (Lots 2-3 : PEA, CTO, Crypto + vue croisée)
 // Simulateur de stratégies. Simulation uniquement : aucun ordre réel.
 // ============================================================
-import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213c';
+import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213d';
 import {
   UNIVERS_PEA_ACTIONS, SOCLE_PEA, REFERENCES_PEA_DEFAUT, UNIVERS_CTO_ACTIONS, SOCLE_CTO, SOCLE_CRYPTO,
   chargerOHLC, chargerETF, chargerSupportSocle, chargerIndiceNetFrais, chargerMacro,
-} from '../sentinelle/donnees.js?v=20261213c';
-import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213c';
-import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213c';
-import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213c';
-import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213c';
-import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213c';
-import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213c';
+} from '../sentinelle/donnees.js?v=20261213d';
+import { GARDE_FOUS_DEFAUT, thermostatMacro as _thermostat, scoreTendance as scoreTendanceExpose, sma as smaExpose } from '../sentinelle/moteur.js?v=20261213d';
+import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213d';
+import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213d';
+import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213d';
+import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213d';
+import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213d';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 
@@ -158,8 +158,8 @@ const dateFr = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR',
 
 // ---------- render ----------
 export function render(store) {
-  const tab = store.get('_sentTab') || 'pea';
-  const tabs = [['pea', 'PEA'], ['cto', 'CTO'], ['crypto', 'Crypto'], ['radar', 'Radar']];
+  const tab = store.get('_sentTab') || 'conseils';
+  const tabs = [['conseils', 'Conseils'], ['pea', 'PEA'], ['cto', 'CTO'], ['crypto', 'Crypto'], ['radar', 'Radar']];
   return `
     <div class="space-y-5">
       <style>
@@ -182,7 +182,7 @@ export function render(store) {
       </div>
 
       <div id="sent-croisee"></div>
-      <div id="sent-contenu">${ENV[tab] ? squelette() : placeholderRadar()}</div>
+      <div id="sent-contenu">${ENV[tab] ? squelette() : tab === 'conseils' ? squeletteConseils() : placeholderRadar()}</div>
       </div>
     </div>`;
 }
@@ -220,9 +220,260 @@ export function mount(store, navigate) {
     navigate('sentinelle');
   }));
   rendreCroisee();
-  const tab = store.get('_sentTab') || 'pea';
+  const tab = store.get('_sentTab') || 'conseils';
   if (ENV[tab]) montageEnv(store, navigate, tab);
   else if (tab === 'radar') montageRadar(store, navigate);
+  else if (tab === 'conseils') montageConseils(store, navigate);
+}
+
+// ============================================================
+// CONSEILS — le génie braqué sur TES vraies lignes
+// Règles mécaniques, sourcées et auditables (les mêmes couches que
+// le laboratoire), appliquées au portefeuille réel de Performance.
+// Suggestion pédagogique ≠ conseil en investissement : rien n'est exécuté.
+// ============================================================
+function squeletteConseils() {
+  return `
+    <div id="sent-conseils-corps">
+      <div class="card-dark rounded-2xl p-8 text-center">
+        <div class="inline-block w-6 h-6 border-2 border-t-transparent rounded-full animate-spin mb-3" style="border-color:#B9A05C;border-top-color:transparent"></div>
+        <p id="sent-progression" class="text-gray-400 text-sm">Analyse de tes lignes et du climat de marché…</p>
+      </div>
+    </div>`;
+}
+
+// Tes supports réels → la série de marché qui les représente
+const SUPPORTS_CONSEILS = {
+  'FR0011550185': { cle: 'sp500', nom: 'S&P 500' },
+  'FR0011550193': { cle: 'stoxx', nom: 'Stoxx 600' },
+  'FR0013412020': { cle: 'em', nom: 'Émergents' },
+  'IE00B53SZB19': { cle: 'nasdaq', nom: 'Nasdaq 100' },
+  'IE00BK5BQT80': { cle: 'world', nom: 'MSCI World' },
+  'cg:bitcoin': { cle: 'btc', nom: 'Bitcoin' },
+};
+
+async function montageConseils(store, navigate) {
+  try {
+    if (!_macro) _macro = await chargerMacro('2004-01-01');
+    if (!_donnees.conseils) {
+      const series = {};
+      const [socles, world, nasdaq, btc] = await Promise.all([
+        Promise.all(SOCLE_PEA.map(x => chargerSupportSocle(x, '2015-01-01'))),
+        chargerOHLC('IWDA.AS', '2015-01-01').catch(() => null),
+        chargerIndiceNetFrais(SOCLE_CTO[2], '2015-01-01').catch(() => null),
+        chargerOHLC('BTC-EUR', '2015-01-01').catch(() => null),
+      ]);
+      for (const x of socles) series[x.cle] = x;
+      if (world) series.world = world;
+      if (nasdaq) series.nasdaq = nasdaq;
+      if (btc) series.btc = btc;
+      _donnees.conseils = { series, derniereDate: series.sp500.dates[series.sp500.dates.length - 1] };
+    }
+    rendreConseils(store, navigate);
+  } catch (e) {
+    const el = document.getElementById('sent-conseils-corps');
+    if (el) el.innerHTML = `<div class="card-dark rounded-2xl p-6"><p class="text-sm" style="color:${ROUGE}">Analyse indisponible (${String(e.message || e).slice(0, 80)}). Réessaie dans une minute.</p></div>`;
+  }
+}
+
+function lignesReelles(store) {
+  // Lignes de Performance, valorisées avec le cache de cours réel d'Horizon
+  const lignes = (store.get('perfLive') || {}).lignes || [];
+  let cours = {};
+  try { cours = JSON.parse(localStorage.getItem('patrimoine-slv-cours') || '{}'); } catch (e) { /* vide */ }
+  return lignes.map(l => {
+    const cle = l.isin ? String(l.isin).toUpperCase() : (l.coinId ? 'cg:' + l.coinId : null);
+    const prix = cle && cours[cle] ? cours[cle].prix : null;
+    const valeur = prix && l.quantite ? prix * Number(l.quantite) : null;
+    return { ...l, cleCours: cle, valeur, support: SUPPORTS_CONSEILS[cle] || null };
+  }).filter(l => l.valeur && l.valeur > 1);
+}
+
+function rendreConseils(store, navigate) {
+  const el = document.getElementById('sent-conseils-corps');
+  if (!el || !_donnees.conseils) return;
+  const { series, derniereDate } = _donnees.conseils;
+  const macro = thermostatMacroExpose(derniereDate);
+  const lignes = lignesReelles(store);
+
+  // ── Tendance de chaque support détenu ──
+  const tendances = {};
+  for (const [, sup] of Object.entries(SUPPORTS_CONSEILS)) {
+    const se = series[sup.cle];
+    if (!se) continue;
+    const i = se.c.length - 1;
+    const score = scoreTendanceExpose(se.c, i);
+    const mm200 = smaExpose(se.c, i, 200);
+    const m3 = i >= 63 ? se.c[i] / se.c[i - 63] - 1 : null;
+    tendances[sup.cle] = { score, auDessus: mm200 !== null && se.c[i] > mm200, m3, nom: sup.nom };
+  }
+
+  // ── Agrégat par support + suggestions concrètes ──
+  const parSupport = {};
+  let totalMappe = 0;
+  for (const l of lignes) {
+    if (!l.support) continue;
+    parSupport[l.support.cle] = (parSupport[l.support.cle] || 0) + l.valeur;
+    totalMappe += l.valeur;
+  }
+  const nonCouverts = lignes.filter(l => !l.support);
+
+  // Cible du moteur sur TES ETF actions (hors BTC) : top tendance positif, pondéré 60/40, modulé par le climat
+  const actionsCles = Object.keys(parSupport).filter(k => k !== 'btc');
+  const classement = actionsCles.filter(k => tendances[k]?.score !== null).sort((a, b) => tendances[b].score - tendances[a].score);
+  const positifs = classement.filter(k => tendances[k].score > 0);
+  const totalActions = actionsCles.reduce((sm, k) => sm + parSupport[k], 0);
+  const cibles = {};
+  if (positifs.length && totalActions > 0) {
+    const brut = [0.6, 0.4, 0.25].slice(0, Math.min(2, positifs.length));
+    const somme = brut.reduce((x, y) => x + y, 0);
+    positifs.slice(0, 2).forEach((k, idx) => { cibles[k] = macro.exposition * brut[idx] / somme; });
+  }
+  // Générateur de conseils « humains » : on ne vend que sur tendance vraiment
+  // négative (plafonné à 25 % de la ligne) ; un simple écart d'allocation se
+  // corrige en douceur par les prochains versements DCA — sans vendre.
+  const suggestions = [];
+  const meilleur = classement[0] ? tendances[classement[0]] : null;
+  let surponderesSains = [];
+  for (const k of actionsCles) {
+    const detenu = parSupport[k];
+    const vise = (cibles[k] || 0) * totalActions;
+    const delta = vise - detenu;
+    const t = tendances[k];
+    const negative = t.score !== null && (t.score <= 0 || t.auDessus === false);
+    if (negative && detenu > totalActions * 0.05) {
+      const montant = Math.min(Math.round(-Math.min(delta, 0) / 50) * 50 || Math.round(detenu * 0.25 / 50) * 50, Math.round(detenu * 0.25 / 50) * 50);
+      suggestions.push({ type: 'alleger', cle: k, nom: t.nom, t,
+        phrase: `Alléger ${t.nom} d'environ ${fmt0(Math.max(50, montant))} (au plus un quart de la ligne) — sa tendance est négative${t.auDessus === false ? ' et il est passé sous sa moyenne des 200 jours' : ''}. Pas de précipitation : par étapes, et jamais un jour de panique.` });
+    } else if (delta < -totalActions * 0.12) {
+      surponderesSains.push(t.nom);
+    } else if (delta > totalActions * 0.12) {
+      suggestions.push({ type: 'renforcer', cle: k, nom: t.nom, t,
+        phrase: `Orienter davantage tes prochains DCA vers ${t.nom} — c'est la tendance la plus solide de tes supports en ce moment.` });
+    } else {
+      suggestions.push({ type: 'conserver', cle: k, nom: t.nom, t, phrase: `Conserver ${t.nom} — rien à changer, le DCA fait son travail.` });
+    }
+  }
+  if (surponderesSains.length && meilleur) {
+    suggestions.push({ type: 'renforcer', cle: 'reequilibrage', nom: 'Rééquilibrage',
+      phrase: `${surponderesSains.join(' et ')} ${surponderesSains.length > 1 ? 'pèsent' : 'pèse'} plus lourd que la cible du moteur, mais ${surponderesSains.length > 1 ? 'leurs tendances sont saines' : 'sa tendance est saine'} : inutile de vendre. Rééquilibre en douceur en orientant tes prochains versements vers ${meilleur.nom}.` });
+  }
+  const ordre = { alleger: 0, renforcer: 1, conserver: 2 };
+  suggestions.sort((a, b) => ordre[a.type] - ordre[b.type]);
+
+  const picto = { renforcer: ['➕', VERT], alleger: ['➖', ROUGE], conserver: ['✓', ARDOISE] };
+  const resume = _croisee.pea ? _croisee.pea : null;
+  const radarEtat = etatRadar(store);
+  const topRadar = (radarEtat.candidates || []).slice(0, 3);
+
+  el.innerHTML = `
+    <div class="space-y-4">
+      <!-- Climat du jour -->
+      <div class="card-dark rounded-2xl p-5" style="border-left:4px solid ${macro.exposition >= 0.75 ? VERT : macro.exposition >= 0.5 ? OR : ROUGE}">
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-2">Aujourd'hui — climat ${macro.etat}</p>
+        <p class="text-sm text-gray-200 leading-relaxed">${macro.exposition >= 0.75
+          ? `Le climat économique est <b>${macro.etat}</b> (taux BCE ${macro.detail}) : <b>continue ton DCA normalement</b>, c'est dans ces périodes qu'il travaille le mieux.`
+          : macro.exposition >= 0.5
+          ? `Le climat est <b>${macro.etat}</b> (${macro.detail}) : ton DCA reste pertinent, mais ce n'est pas le moment de prendre des risques supplémentaires.`
+          : `Le climat est <b>${macro.etat}</b> (${macro.detail}) : si les baisses t'inquiètent, lever le pied est défendable — le monétaire rémunère pendant l'attente. Ton DCA, lui, achètera moins cher.`}</p>
+      </div>
+
+      <!-- Suggestions concrètes -->
+      <div class="card-dark rounded-2xl p-5">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <p class="text-xs uppercase tracking-widest font-bold text-gray-400">Ce que le moteur ferait avec tes lignes</p>
+          <span class="text-[10px] px-2 py-0.5 rounded-full font-bold" style="background:rgba(143,58,68,.1);color:${ROUGE}">Suggestion pédagogique — rien n'est exécuté</span>
+        </div>
+        ${lignes.length === 0 ? `<p class="text-sm text-gray-400">Aucune ligne valorisée trouvée : renseigne tes placements dans <b>Performance</b> et reviens ici.</p>` : `
+        <div class="space-y-2">
+          ${suggestions.map((sg, i) => `
+          <div class="flex items-start gap-3 px-3 py-2.5 rounded-xl" style="background:rgba(31,58,95,.05);border:1px solid rgba(31,58,95,.09)">
+            <span class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-white text-xs font-bold" style="background:${picto[sg.type][1]}" aria-hidden="true">${picto[sg.type][0]}</span>
+            <p class="text-sm text-gray-200 leading-relaxed flex-1 min-w-0">${sg.phrase}</p>
+            ${sg.t ? `<button data-sent-pq-c="${i}" aria-label="Pourquoi ce conseil sur ${sg.nom} ?" class="flex-shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.1);color:${MARINE}">Pourquoi ?</button>` : ''}
+          </div>`).join('')}
+          ${parSupport.btc ? `
+          <div class="flex items-start gap-3 px-3 py-2.5 rounded-xl" style="background:rgba(31,58,95,.05);border:1px solid rgba(31,58,95,.09)">
+            <span class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-white text-xs font-bold" style="background:${tendances.btc?.score > 0 ? VERT : ROUGE}" aria-hidden="true">₿</span>
+            <p class="text-sm text-gray-200 leading-relaxed">Bitcoin (${fmt0(parSupport.btc)}) : tendance ${tendances.btc?.score > 0 ? 'positive' : 'négative'} sur un an${tendances.btc?.m3 !== null ? `, ${pct0(tendances.btc.m3)} sur 3 mois` : ''}. Le moteur le traite comme un satellite : jamais plus de quelques pour cent du total.</p>
+          </div>` : ''}
+        </div>
+        ${nonCouverts.length ? `<p class="text-xs text-gray-500 mt-2">Hors analyse : ${nonCouverts.map(l => l.nom).join(', ')} (pas encore de série de marché associée).</p>` : ''}
+        <p class="text-[11px] text-gray-500 mt-3">Règles mécaniques et vérifiables : tendance (momentum, moyenne 200 jours) de chaque support + climat macro, les mêmes couches que le laboratoire. Pas un conseil en investissement : c'est toujours toi qui décides.</p>`}
+      </div>
+
+      <!-- Tes lignes au crible -->
+      ${lignes.length ? `
+      <div class="card-dark rounded-2xl p-5">
+        <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-3">Tes supports, au crible</p>
+        <div class="space-y-1.5">
+          ${Object.entries(parSupport).map(([k, v]) => {
+            const t = tendances[k];
+            if (!t) return '';
+            const sain = t.score > 0 && t.auDessus;
+            const etat2 = sain ? ['tendance saine', VERT, '✓'] : t.score > 0 ? ['tendance correcte mais fragile', OR, '≈'] : ['tendance négative', ROUGE, '✕'];
+            return `<div class="flex items-center justify-between gap-3 text-sm py-1.5 border-b border-dark-400/15">
+              <span class="text-gray-300 flex items-center gap-2"><span class="w-4 h-4 rounded-full flex items-center justify-center text-white text-[9px] font-bold" style="background:${etat2[1]}" aria-hidden="true">${etat2[2]}</span>${t.nom}</span>
+              <span class="text-xs text-gray-400 tabular-nums text-right">${fmt0(v)} · ${etat2[0]}${t.m3 !== null ? ` · ${pct0(t.m3)} sur 3 mois` : ''}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>` : ''}
+
+      <!-- La leçon du labo + pistes -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="card-dark rounded-2xl p-5">
+          <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-2">La leçon du laboratoire</p>
+          <p class="text-sm text-gray-300 leading-relaxed">${resume
+            ? (resume.bot >= resume.ref
+              ? `Le robot bat ton mix DCA en backtest (${fmt0(resume.bot)} contre ${fmt0(resume.ref)}) — à confirmer en simulation directe avant d'y croire.`
+              : `Sur 8 ans de test, le robot ne bat PAS ton DCA (${fmt0(resume.bot)} contre ${fmt0(resume.ref)}). Ce qu'il fait mieux : encaisser les tempêtes. Si les baisses t'empêchent de dormir, regarde le profil Prudent — sinon, ton DCA reste ta meilleure stratégie connue.`)
+            : `Ouvre l'onglet PEA pour lancer le comparatif robot contre DCA — la réponse tient en une phrase et un feu tricolore.`}</p>
+          <button data-sent-aller="pea" class="text-xs font-semibold mt-2 px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.1);color:${MARINE}">Voir le laboratoire →</button>
+        </div>
+        <div class="card-dark rounded-2xl p-5">
+          <p class="text-xs uppercase tracking-widest font-bold text-gray-400 mb-2">Pistes du radar</p>
+          ${topRadar.length ? `<div class="space-y-1">${topRadar.map(c => `<p class="text-sm text-gray-300">• ${c.nom} <span class="text-xs text-gray-500">(${THEMES_RADAR[c.cle] || c.enveloppe || ''})</span></p>`).join('')}</div>
+          <p class="text-[11px] text-gray-500 mt-1.5">Jamais plus de 10 % du portefeuille sur les pépites, et toujours en plusieurs lignes.</p>`
+          : `<p class="text-sm text-gray-400">Ouvre l'onglet Radar pour lancer le scan hebdomadaire des valeurs moyennes à fort élan.</p>`}
+          <button data-sent-aller="radar" class="text-xs font-semibold mt-2 px-3 py-1.5 rounded-full transition hover:opacity-80" style="background:rgba(31,58,95,.1);color:${MARINE}">Voir le radar →</button>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 rounded-xl text-sm leading-relaxed" style="background:rgba(185,160,92,.12);color:#8A702E;border:1px solid rgba(185,160,92,.3)">
+        <b>Mode d'emploi :</b> ouvre cette page une fois par semaine. Lis les conseils, clique « Pourquoi ? » quand tu doutes. C'est toi qui décides — Sentinelle ne touche jamais à ton argent.
+      </div>
+      <p class="text-[11px] text-gray-500 text-right">Données à jour du ${dateFr(derniereDate)}.</p>
+    </div>`;
+
+  el.querySelectorAll('[data-sent-aller]').forEach(b => b.addEventListener('click', () => {
+    store.set('_sentTab', b.dataset.sentAller);
+    navigate('sentinelle');
+  }));
+  el.querySelectorAll('[data-sent-pq-c]').forEach(b => b.addEventListener('click', () => {
+    const sg = suggestions[Number(b.dataset.sentPqC)];
+    if (!sg || !sg.t) return;
+    const modal = openModal(`Pourquoi ce conseil sur ${sg.nom} ?`, `
+      <div class="space-y-3 text-sm text-gray-300">
+        <p class="text-xs leading-relaxed">${lexifie(`${sg.nom} : score de tendance ${sg.t.score === null ? 'non mesurable' : Math.round(sg.t.score * 1000) / 1000} (momentum 12 mois + 6 mois + 3 mois), ${sg.t.auDessus ? 'au-dessus' : 'sous'} sa moyenne des 200 jours${sg.t.m3 !== null ? `, ${pct0(sg.t.m3)} sur 3 mois` : ''}. Climat macro : ${macro.etat} (${macro.detail}).`)}</p>
+        <p class="text-xs leading-relaxed text-gray-400">${sg.type === 'alleger'
+          ? 'Règle appliquée : on ne suggère de vendre que lorsque la tendance est négative, et jamais plus d\'un quart de la ligne d\'un coup.'
+          : sg.type === 'renforcer'
+          ? 'Règle appliquée : les écarts d\'allocation se corrigent par les prochains versements, pas en vendant — ton DCA fait le travail en quelques mois.'
+          : 'Règle appliquée : tendance et allocation dans les clous, on ne touche à rien.'}</p>
+        <p class="text-[11px] text-gray-500">Règles mécaniques et chiffres du jour, vérifiables dans le laboratoire. Pas un conseil en investissement.</p>
+      </div>`, null);
+    brancherLexique(modal);
+  }));
+}
+
+// Expositions locales des fonctions moteur (importees une seule fois en tete de fichier)
+function thermostatMacroExpose(dateISO) {
+  const m = _thermostat(_macro, dateISO);
+  const depot = (_macro.bceDepot || []).filter(x => x[0] <= dateISO).slice(-2);
+  const dir = depot.length === 2 ? (depot[1][1] < depot[0][1] ? 'en baisse' : depot[1][1] > depot[0][1] ? 'en hausse' : 'stables') : 'stables';
+  const infl = (_macro.ipch || []).filter(x => x[0] <= dateISO.slice(0, 7)).slice(-1)[0];
+  return { ...m, detail: `${dir}, inflation zone euro ${infl ? String(infl[1]).replace('.', ',') + ' %' : 'n.c.'}` };
 }
 
 // ============================================================
