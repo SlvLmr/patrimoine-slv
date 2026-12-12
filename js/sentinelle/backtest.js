@@ -6,8 +6,8 @@
 // Frais 1 €/ordre, actions entières, cash au taux BCE dépôt.
 // ============================================================
 
-import { deciderOrdres, executerJournee, thermostatMacro, adapterAuMontant, GARDE_FOUS_DEFAUT } from './moteur.js';
-import { tauxMonetaireQuotidien } from './donnees.js';
+import { deciderOrdres, executerJournee, thermostatMacro, adapterAuMontant, GARDE_FOUS_DEFAUT } from './moteur.js?v=20261213a';
+import { tauxMonetaireQuotidien } from './donnees.js?v=20261213a';
 
 // Cadence des décisions : socle re-évalué chaque fin de mois, satellite chaque
 // semaine (vendredi soir). `dureeSatellite` module la vitesse de rotation via
@@ -37,6 +37,7 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
   let plusHaut = montant;
   const courbe = [];
   const journal = [];
+  const compositions = [];
   let nbOrdresExecutes = 0;
   let enPause = false;
 
@@ -102,6 +103,17 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
     // 3. Décisions du soir (fin de semaine, ou fin de mois pour le socle seul)
     const estVendredi = new Date(d + 'T12:00:00Z').getUTCDay() === 5;
     const estFinDeMois = t + 1 <= idxFin && dates[t + 1].slice(0, 7) !== d.slice(0, 7);
+    if (estFinDeMois) {
+      const parts = { monetaire: etat.cash / valeur };
+      for (const [cle, pos] of Object.entries(etat.positions)) {
+        const k = i[cle];
+        if (k !== undefined && pos.qte > 0) {
+          const groupe = params.socleCles.includes(cle) ? cle : 'actions';
+          parts[groupe] = (parts[groupe] || 0) + pos.qte * series[cle].c[k] / valeur;
+        }
+      }
+      compositions.push({ date: d, parts });
+    }
     if (!estVendredi && !estFinDeMois) continue;
 
     const macro = thermostatMacro(macroSeries, d);
@@ -123,11 +135,30 @@ export function backtestPEA({ series, noms, macroSeries, montant, debut, fin, pa
     ordresEnAttente = decision.ordres;
   }
 
+  // Ordres du jour : ce que le moteur poserait pour la prochaine séance
+  const dFinal = dates[idxFin];
+  const iFinal = indicesDuJour(dFinal);
+  const valeurFinaleBrute = valeurDuJour(iFinal);
+  const decisionFinale = deciderOrdres({
+    etatPortefeuille: etat,
+    marche: { series, i: iFinal, noms },
+    macro: thermostatMacro(macroSeries, dFinal),
+    params: { ...params, ...adapt, tailleMin: adapt.tailleMin, sortiesStop },
+    gardeFous,
+    valeurTotale: valeurFinaleBrute,
+    plusHautEnveloppe: plusHaut,
+    contexte: { finDeMois: true, vendredi: true, t: idxFin },
+  });
+
   // Mesures finales
   const valeurFinale = courbe[courbe.length - 1][1];
   let pic = -Infinity, pireBaisse = 0;
   for (const [, v] of courbe) { pic = Math.max(pic, v); pireBaisse = Math.min(pireBaisse, v / pic - 1); }
-  return { courbe, journal, valeurFinale, pireBaisse, nbOrdresExecutes, alerte: adapt.alerte };
+  return {
+    courbe, journal, valeurFinale, pireBaisse, nbOrdresExecutes, alerte: adapt.alerte,
+    compositions, ordresDuJour: decisionFinale.ordres, macroFinale: decisionFinale.macroEtat,
+    positionsFinales: etat.positions, derniereDate: dFinal,
+  };
 }
 
 // ---------- Références ----------
@@ -174,16 +205,18 @@ export function referenceMix({ seriesParCle, parts, montant, debut, fin }) {
 export const GRILLE_WALK_FORWARD = [];
 for (const duree of [10, 21, 63]) for (const poids of [0.5, 0.6, 0.7]) GRILLE_WALK_FORWARD.push({ dureeSatellite: duree, poidsSocle: poids });
 
-export function walkForward({ series, noms, macroSeries, montant, finEntrainement = '2018-12-31', debutEntrainement = '2005-01-01', finTest, paramsBase }) {
-  const resultatsTrain = GRILLE_WALK_FORWARD.map(g => {
-    const r = backtestPEA({ series, noms, macroSeries, montant, debut: debutEntrainement, fin: finEntrainement, params: { ...paramsBase, ...g } });
+export function walkForward({ series, noms, macroSeries, montant, finEntrainement = '2018-12-31', debutEntrainement = '2005-01-01', finTest, paramsBase, gardeFous, grille = GRILLE_WALK_FORWARD }) {
+  const resultatsTrain = grille.map(g => {
+    const r = backtestPEA({ series, noms, macroSeries, montant, debut: debutEntrainement, fin: finEntrainement, params: { ...paramsBase, ...g }, gardeFous });
     const rendement = r.valeurFinale / montant - 1;
     const note = rendement / Math.max(0.05, -r.pireBaisse); // rendement rapporté à la pire baisse
     return { ...g, rendement, pireBaisse: r.pireBaisse, note };
   }).sort((a, b) => b.note - a.note);
   const retenu = resultatsTrain[0];
-  const test = backtestPEA({ series, noms, macroSeries, montant, debut: incrementeJour(finEntrainement), fin: finTest, params: { ...paramsBase, dureeSatellite: retenu.dureeSatellite, poidsSocle: retenu.poidsSocle } });
-  return { retenu, resultatsTrain, test };
+  const paramsRetenus = { ...paramsBase, dureeSatellite: retenu.dureeSatellite, poidsSocle: retenu.poidsSocle };
+  const test = backtestPEA({ series, noms, macroSeries, montant, debut: incrementeJour(finEntrainement), fin: finTest, params: paramsRetenus, gardeFous });
+  const entrainement = backtestPEA({ series, noms, macroSeries, montant, debut: debutEntrainement, fin: finEntrainement, params: paramsRetenus, gardeFous });
+  return { retenu, resultatsTrain, test, entrainement };
 }
 
 function incrementeJour(dISO) {

@@ -117,6 +117,7 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
     const i = marche.i[cle];
     scores[cle] = (s && i !== undefined) ? scoreTendance(s.c, i) : null;
   }
+  const expoEff = Math.min(macro.exposition, params.expositionMax ?? 1);
   const classes = socleCles.filter(k => scores[k] !== null).sort((a, b) => scores[b] - scores[a]);
   const nSocle = Math.max(1, params.lignesSocle || 2);
   const retenusSocle = classes.filter(k => scores[k] > 0).slice(0, nSocle);
@@ -124,7 +125,7 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
   if (retenusSocle.length) {
     const brut = [0.6, 0.4, 0.25].slice(0, retenusSocle.length);
     const somme = brut.reduce((s, x) => s + x, 0);
-    retenusSocle.forEach((k, idx) => { poidsParSocle[k] = poidsSocle * macro.exposition * (brut[idx] / somme); });
+    retenusSocle.forEach((k, idx) => { poidsParSocle[k] = poidsSocle * expoEff * (brut[idx] / somme); });
   }
 
   // --- Satellite : top momentum parmi les actions au-dessus de leur MM200
@@ -140,7 +141,7 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
     .sort((a, b) => b.score - a.score)
     .slice(0, nSat);
   const poidsParSat = {};
-  const poidsSat = (1 - poidsSocle) * macro.exposition;
+  const poidsSat = (1 - poidsSocle) * expoEff;
   candidats.forEach(x => { poidsParSat[x.k] = Math.min(poidsSat / Math.max(nSat, 1), GARDE_FOUS_DEFAUT.poidsMaxLigne); });
 
   // --- Cibles consolidées et écarts → ordres
@@ -199,10 +200,18 @@ export function deciderOrdres({ etatPortefeuille, marche, macro, params, gardeFo
       ? prix * (1 - gardeFous.stopLigne)
       : Math.max(bas20 ?? prix * (1 - gardeFous.stopLigne), prix * (1 - gardeFous.stopLigne));
     const objectif = Math.max(haut60 ?? prix * 1.1, prix * 1.05);
+    const scoreInfo = estSocle(cle) ? scores[cle] : (candidats.find(x => x.k === cle)?.score ?? null);
     ordres.push({
       type: 'achat', cle, qte, mode: 'limite', limite: arrondiPrix(prix),
       stop: arrondiPrix(stop), objectif: arrondiPrix(objectif),
       engage: qte * prix, risque: Math.round(qte * (prix - stop)), vise: Math.round(qte * (objectif - prix)),
+      pourquoi: {
+        score: scoreInfo === null ? null : Math.round(scoreInfo * 1000) / 1000,
+        macro: macro.etat,
+        stopBase: bas20 !== null && !estSocle(cle) ? 'dernier point bas (20 séances)' : `garde-fou de ${Math.round(gardeFous.stopLigne * 100)} %`,
+        objectifBase: haut60 !== null ? 'précédent sommet (60 séances)' : 'progression type de 10 %',
+        socle: estSocle(cle),
+      },
       phrase: `Acheter ${qte} ${marche.noms[cle] || cle} à ${fmtE(prix)} maximum — Objectif ${fmtE(objectif)} — Stop ${fmtE(stop)} — Risque ${Math.round(qte * (prix - stop))} € pour viser ${Math.round(qte * (objectif - prix))} €.`,
     });
   }
