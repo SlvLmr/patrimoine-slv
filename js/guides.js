@@ -44,6 +44,22 @@ export const GUIDES = {
     etapes: [],
   },
 
+  sentinelle: {
+    titre: 'Sentinelle IA',
+    accueil: "Un robot d'investissement virtuel qui s'entraîne sur 20 ans de bourse — pour savoir, chiffres à l'appui, s'il ferait mieux que toi. Il ne passe JAMAIS d'ordre réel.",
+    cartes: [
+      { pic: '🎛️', titre: 'Les réglages', texte: "Choisis un montant fictif et un profil (Prudent, Équilibré, Dynamique). Tout se recalcule tout seul." },
+      { pic: '🚦', titre: 'Le verdict', texte: "Feu vert : le robot bat ta référence. Rouge : il fait moins bien. La phrase en euros dit tout en une ligne." },
+      { pic: '📜', titre: 'Le journal', texte: "Chaque achat et chaque vente, expliqué en français simple. Le bouton « Pourquoi ? » détaille les raisons, les prix et la confiance." },
+      { pic: '🔴', titre: 'La simulation en direct', texte: "Le vrai test : le robot joue à partir d'aujourd'hui, réglages figés. Au bout de 6 mois, s'il bat ta référence sans chuter plus fort, il devient « candidat au réel » — et c'est toujours toi qui décides." },
+      { pic: '💎', titre: 'Le Radar', texte: "Chaque semaine, 5 à 10 entreprises moins connues à fort élan, suivies honnêtement : on affiche aussi celles qui baissent." },
+    ],
+    etapes: [
+      { cible: '[data-sent-tab="pea"]', titre: 'Quatre onglets', texte: "PEA, CTO, Crypto : trois enveloppes simulées séparément, avec leurs vraies règles (frais, impôt). Et le Radar à pépites." },
+      { cible: '#sent-reglages', titre: 'Tes réglages', texte: "Montant fictif et profil. Change-les librement : rien n'est réel ici." },
+      { cible: '#sent-corps', titre: 'Le verdict et la suite', texte: "Verdict en 3 secondes, graphique face à tes références, journal, ordres du jour simulés et critères de passage en réel." },
+    ],
+  },
   'performance-live': {
     titre: 'Performance',
     accueil: "Tes placements au cours du jour : ce qu'ils valent vraiment, là, maintenant.",

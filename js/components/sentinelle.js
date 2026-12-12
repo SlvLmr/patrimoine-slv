@@ -2,17 +2,17 @@
 // SENTINELLE IA — Interface (Lots 2-3 : PEA, CTO, Crypto + vue croisée)
 // Simulateur de stratégies. Simulation uniquement : aucun ordre réel.
 // ============================================================
-import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213a';
+import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261213b';
 import {
   UNIVERS_PEA_ACTIONS, SOCLE_PEA, REFERENCES_PEA_DEFAUT, UNIVERS_CTO_ACTIONS, SOCLE_CTO, SOCLE_CRYPTO,
   chargerOHLC, chargerETF, chargerSupportSocle, chargerIndiceNetFrais, chargerMacro,
-} from '../sentinelle/donnees.js?v=20261213a';
-import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213a';
-import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213a';
-import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213a';
-import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213a';
-import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213a';
-import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213a';
+} from '../sentinelle/donnees.js?v=20261213b';
+import { GARDE_FOUS_DEFAUT } from '../sentinelle/moteur.js?v=20261213b';
+import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261213b';
+import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261213b';
+import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261213b';
+import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261213b';
+import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261213b';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 
@@ -663,7 +663,7 @@ function rendreCorps(store, navigate, env, resultat, direct) {
           <p class="text-[11px] uppercase tracking-widest font-bold text-gray-500">Verdict — ${feu[1]}</p>
         </div>
         <p class="text-sm text-gray-300 leading-relaxed">${fmt0(montant)} placés début ${anneeDebut} seraient devenus <b style="color:${OR};font-family:Fraunces,serif;font-size:1.1em">${fmt0(botNet)}</b> avec Sentinelle IA, contre <b>${fmt0(refPVal)}</b> avec ${cfg.refPrincipaleNom}${impot ? ' <span class="text-gray-500 text-xs">(tous les deux nets d\'impôt si tout était vendu aujourd\'hui)</span>' : ''}.</p>
-        <div class="grid grid-cols-3 gap-3 mt-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
           <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Gain</p><p class="text-base font-bold tabular-nums" style="color:${botNet >= montant ? VERT : ROUGE}">${botNet >= montant ? '+' : '−'}${fmt0(Math.abs(botNet - montant))}</p></div>
           <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Pire baisse</p><p class="text-base font-bold tabular-nums text-gray-200">${pct0(t.pireBaisse)} <span class="text-[10px] font-normal text-gray-500">(réf : ${pct0(refP.pireBaisse)})</span></p></div>
           <div><p class="text-[10px] uppercase tracking-wider text-gray-500">Régularité</p><p class="text-base font-bold tabular-nums text-gray-200">${gagnees} année${gagnees > 1 ? 's' : ''} sur ${annees.length} <span class="text-[10px] font-normal text-gray-500">devant la réf.</span></p></div>
@@ -683,7 +683,7 @@ function rendreCorps(store, navigate, env, resultat, direct) {
         <div id="sent-legende" class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2"></div>
         ${refs.filter(r => r.note).map(r => `<p class="text-[10px] text-gray-500 mt-1">${r.nom} : ${r.note}</p>`).join('')}
         ${refs.filter(r => r.erreur).map(r => `<p class="text-[10px] mt-1" style="color:${ROUGE}">${r.nom} : introuvable (${r.erreur})</p>`).join('')}
-        <p class="text-[10px] text-gray-600 mt-2">Entraîné sur ${cfg.debutTrain.slice(0, 4)}-${cfg.finTrain.slice(0, 4)}, évalué sur ${anneeDebut}-aujourd'hui (période jamais vue). ${impot ? 'Références affichées nettes d\'impôt « si tout était vendu ce jour-là » ; la courbe Sentinelle montre le capital réel, impôts annuels déjà payés. ' : ''}${cfg.noteUnivers}</p>
+        <p class="text-[10px] text-gray-600 mt-2">Entraîné sur ${wf.entrainement.courbe[0][0].slice(0, 4)}-${cfg.finTrain.slice(0, 4)}, évalué sur ${anneeDebut}-aujourd'hui (période jamais vue). ${impot ? 'Références affichées nettes d\'impôt « si tout était vendu ce jour-là » ; la courbe Sentinelle montre le capital réel, impôts annuels déjà payés. ' : ''}${cfg.noteUnivers}</p>
       </div>
 
       ${carteDirectHtml(env, direct, etatC, impot)}
