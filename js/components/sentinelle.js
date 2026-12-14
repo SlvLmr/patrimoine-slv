@@ -2,17 +2,17 @@
 // SENTINELLE IA — Interface (Lots 2-3 : PEA, CTO, Crypto + vue croisée)
 // Simulateur de stratégies. Simulation uniquement : aucun ordre réel.
 // ============================================================
-import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261214u';
+import { formatCurrencyEuro as formatCurrency, openModal, promptModal, showToast } from '../utils.js?v=20261214v';
 import {
   UNIVERS_PEA_ACTIONS, SOCLE_PEA, REFERENCES_PEA_DEFAUT, UNIVERS_CTO_ACTIONS, SOCLE_CTO, SOCLE_CRYPTO,
   chargerOHLC, chargerETF, chargerSupportSocle, chargerIndiceNetFrais, chargerMacro,
-} from '../sentinelle/donnees.js?v=20261214u';
-import { GARDE_FOUS_DEFAUT, thermostatMacro as _thermostat, scoreTendance as scoreTendanceExpose, sma as smaExpose } from '../sentinelle/moteur.js?v=20261214u';
-import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261214u';
-import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261214u';
-import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261214u';
-import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261214u';
-import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261214u';
+} from '../sentinelle/donnees.js?v=20261214v';
+import { GARDE_FOUS_DEFAUT, thermostatMacro as _thermostat, scoreTendance as scoreTendanceExpose, sma as smaExpose } from '../sentinelle/moteur.js?v=20261214v';
+import { walkForward, referenceVersementUnique, referenceMix, GRILLE_WALK_FORWARD } from '../sentinelle/backtest.js?v=20261214v';
+import { courbeNetteLiquidation, PFU_DEFAUT } from '../sentinelle/fiscalite.js?v=20261214v';
+import { UNIVERS_RADAR_PEA, UNIVERS_RADAR_CTO, THEMES_RADAR, scanner, courbePanier } from '../sentinelle/radar.js?v=20261214v';
+import { demarrerSimulation, rejouerSimulation, criteresPassageReel, scorerNews } from '../sentinelle/direct.js?v=20261214v';
+import { SENT_RELAIS } from '../sentinelle/donnees.js?v=20261214v';
 
 const OR = '#B9A05C', MARINE = '#1F3A5F', ARDOISE = '#555E6B', TERRE = '#A85A2E', VERT = '#2F6B4F', ROUGE = '#8F3A44', GRISC = '#ADAAA1';
 

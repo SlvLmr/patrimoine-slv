@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214u';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214v';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214u';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214u';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214v';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214v';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -90,7 +90,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214u';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214v';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -316,11 +316,11 @@ export function render(store) {
 
           <!-- Row 2: Placements as compact grid -->
           <div>
-            <div class="flex items-center gap-1.5 mb-1">
+            <div class="flex items-center gap-1.5 mb-1 flex-wrap gap-y-1.5">
               <svg class="w-3 h-3 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
               <span class="text-base font-bold text-gray-300 uppercase tracking-wide">Placements</span>
               <button id="proj-add-plac-global" class="ml-2 w-8 h-8 flex items-center justify-center rounded-lg bg-accent-green/25 text-accent-green hover:bg-accent-green/40 transition text-xl font-bold shadow-sm shadow-gray-500/20" title="Ajouter un placement">+</button>
-              <span class="ml-3 text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
+              <span class="ml-0 sm:ml-3 text-[10px] uppercase tracking-wider font-semibold text-gray-500 basis-full sm:basis-auto mt-1 sm:mt-0">Scénario</span>
               ${(() => {
                 const scn = store.get('parametres')?.scenariosRendements || {};
                 const actif = store.get('parametres')?.scenarioActif || '';
@@ -740,9 +740,9 @@ export function render(store) {
 
       <!-- Charts -->
       <div class="card-dark rounded-xl p-3 sm:p-6">
-        <div class="flex items-center gap-1.5 mb-4">
+        <div class="flex items-center gap-1.5 mb-4 flex-wrap gap-y-1.5">
           <h2 class="text-[11px] font-semibold text-gray-200 shrink-0">Répartition des actifs</h2>
-          <div class="flex items-center gap-1 flex-1 min-w-0">
+          <div class="flex items-center gap-1 flex-1 min-w-0 flex-wrap gap-y-1">
             <div class="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-500/8 border border-red-500/25 shrink-0">
               <svg class="w-2.5 h-2.5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
               <span class="text-[10px] text-red-400 font-medium">Cash out</span>
@@ -2095,7 +2095,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214u');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214v');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
