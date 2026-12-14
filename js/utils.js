@@ -800,79 +800,87 @@ export function computeProjection(store, overrides = {}) {
     }
 
     // ── Recyclage PEE : chaque année, la tranche versée il y a `delai` ans
-    // (défaut 5) est débloquée ; `part` en est retirée (PS de 17,2 % sur la
-    // part de gains) puis réinvestie vers la cible. Le stock initial est
-    // débloqué en parts égales sur les `delai` premières années (option).
+    // (5 par défaut) est débloquée puis répartie entre plusieurs cibles ; la
+    // part non répartie RESTE dans le PEE. Fiscalité : PS 18,6 % (2026) sur les gains
+    // de la tranche ; si délai < 5 ans (option explicitement cochée), l'IR
+    // s'ajoute au taux choisi — l'exonération d'IR du PEE suppose les 5 ans.
     let recyclageAnnee = null;
     const recy = params.recyclagePEE;
     if (!cashedOut && recy && recy.actif) {
-      const delai = Math.max(1, Number(recy.delai) || 5);
+      const delai = Math.min(5, Math.max(1, Number(recy.delai) || 5));
       const debutRecy = Number(recy.debutAnnee) || (currentCalendarYear + 1);
-      const partRecy = Math.min(1, Math.max(0, recy.part === undefined ? 1 : Number(recy.part)));
-      if (calYear >= debutRecy && partRecy > 0) {
+      // Rétro-compatibilité : ancien format {cible, part} → répartition à une ligne
+      const repartition = (Array.isArray(recy.repartition) && recy.repartition.length
+        ? recy.repartition
+        : [{ cible: recy.cible || 'PEA', pct: Math.round(((recy.part === undefined ? 1 : recy.part)) * 100) }])
+        .map(r => ({ cible: r.cible, pct: Math.max(0, Number(r.pct) || 0) }))
+        .filter(r => r.pct > 0 && r.cible);
+      let sommePct = repartition.reduce((a, r) => a + r.pct, 0);
+      if (sommePct > 100) { const k = 100 / sommePct; repartition.forEach(r => { r.pct *= k; }); sommePct = 100; }
+      const tauxIR = delai < 5 ? Math.min(0.6, Math.max(0, Number(recy.tauxIRAvant5Ans ?? 0.30))) : 0;
+
+      if (calYear >= debutRecy && sommePct > 0) {
         for (const ps of placSims) {
           if (!ps.isPEE || ps.value <= 0) continue;
           const anneeSource = calYear - delai;
           let trancheApport = 0;
           let facteur = 1;
           if (anneeSource >= currentCalendarYear) {
-            // Tranche versée pendant la simulation : DCA de l'année + abondements
             trancheApport += (getDcaForYear(ps, anneeSource) || 0) * 12;
             for (const c of ps.peeContributions) if (c.year === anneeSource) trancheApport += Number(c.montant) || 0;
             facteur = Math.pow(1 + (ps.rendement || 0), delai);
           } else if (recy.etalerStock !== false && (calYear - debutRecy) < delai) {
-            // Stock antérieur à la simulation : débloqué en parts égales
             trancheApport += (ps.apportInitial || 0) / delai;
             facteur = Math.pow(1 + (ps.rendement || 0), Math.max(0, calYear - currentCalendarYear));
           }
           if (trancheApport <= 0) continue;
-          const brut = Math.min(ps.value, trancheApport * facteur) * partRecy;
+          const partTotale = sommePct / 100;
+          const brut = Math.min(ps.value, trancheApport * facteur) * partTotale;
           if (brut <= 0) continue;
-          const apportRetire = Math.min(trancheApport * partRecy, brut);
+          const apportRetire = Math.min(trancheApport * partTotale, brut);
           const gainsRetires = Math.max(0, brut - apportRetire);
-          const prelevements = gainsRetires * PS_RATE; // sortie PEE : PS seuls, pas d'IR
-          let net = brut - prelevements;
+          const psSociaux = gainsRetires * PS_RATE;
+          const irAnticipe = gainsRetires * tauxIR;
+          const net = brut - psSociaux - irAnticipe;
           ps.value -= brut;
           ps.totalApports = Math.max(0, ps.totalApports - apportRetire);
           ps.totalGains = ps.value - ps.totalApports;
 
-          // Crédit vers la cible (mêmes règles que les transferts : plafonds PEA/AV)
-          const cible = recy.cible || 'PEA';
-          let destSim = null;
-          if (cible === 'PEA') destSim = placSims.find(x => x.groupKey.startsWith('PEA') && x.id !== '__cto_overflow__');
-          else if (cible === 'CTO (tous)' || cible === 'CTO') destSim = placSims.find(x => x.groupKey.startsWith('CTO') && x.id !== '__cto_overflow__');
-          else if (cible === 'CTO TR') destSim = placSims.find(x => x.groupKey === 'CTO TR');
-          else if (cible === 'CTO BB') destSim = placSims.find(x => x.groupKey === 'CTO BB');
-          else if (cible === 'Bitcoin') destSim = placSims.find(x => x.groupKey === 'Crypto');
-          else if (cible === 'Assurance Vie') destSim = placSims.find(x => x.groupKey === 'Assurance Vie');
-          let versEpargne = net;
-          if (destSim && cible !== 'Épargne' && cible !== 'Epargne') {
-            let credit = net;
-            if (destSim.groupKey.startsWith('PEA')) {
-              credit = Math.min(credit, Math.max(0, PEA_PLAFOND - peaApportsCumules));
-              peaApportsCumules += credit;
+          // Répartition du net entre les cibles (au prorata des %)
+          for (const r of repartition) {
+            let montant = net * (r.pct / sommePct);
+            if (montant <= 0) continue;
+            let destSim = null;
+            const cible = r.cible;
+            if (cible === 'PEA') destSim = placSims.find(x => x.groupKey.startsWith('PEA') && x.id !== '__cto_overflow__');
+            else if (cible === 'CTO (tous)' || cible === 'CTO') destSim = placSims.find(x => x.groupKey.startsWith('CTO') && x.id !== '__cto_overflow__');
+            else if (cible === 'CTO TR') destSim = placSims.find(x => x.groupKey === 'CTO TR');
+            else if (cible === 'CTO BB') destSim = placSims.find(x => x.groupKey === 'CTO BB');
+            else if (cible === 'Bitcoin') destSim = placSims.find(x => x.groupKey === 'Crypto');
+            else if (cible === 'Assurance Vie') destSim = placSims.find(x => x.groupKey === 'Assurance Vie');
+            if (destSim && cible !== 'Épargne' && cible !== 'Epargne') {
+              let credit = montant;
+              if (destSim.groupKey.startsWith('PEA')) {
+                credit = Math.min(credit, Math.max(0, PEA_PLAFOND - peaApportsCumules));
+                peaApportsCumules += credit;
+              }
+              if (destSim.groupKey === 'Assurance Vie') {
+                credit = Math.min(credit, Math.max(0, AV_PLAFOND - getAvTotalValue()));
+              }
+              if (credit > 0) { destSim.value += credit; destSim.totalApports += credit; }
+              montant -= credit; // excédent de plafond → épargne
             }
-            if (destSim.groupKey === 'Assurance Vie') {
-              credit = Math.min(credit, Math.max(0, AV_PLAFOND - getAvTotalValue()));
-            }
-            if (credit > 0) {
-              destSim.value += credit;
-              destSim.totalApports += credit;
-            }
-            versEpargne = net - credit; // l'excédent de plafond déborde en épargne
+            if (montant > 0) epar += montant;
           }
-          if (versEpargne > 0) epar += versEpargne;
 
-          if (!recyclageAnnee) recyclageAnnee = { brut: 0, prelevements: 0, net: 0, cible };
+          if (!recyclageAnnee) recyclageAnnee = { brut: 0, prelevements: 0, ps: 0, ir: 0, net: 0, cible: repartition.map(r => `${r.cible} ${Math.round(r.pct)} %`).join(' · '), avant5Ans: delai < 5 };
           recyclageAnnee.brut += brut;
-          recyclageAnnee.prelevements += prelevements;
+          recyclageAnnee.ps += psSociaux;
+          recyclageAnnee.ir += irAnticipe;
+          recyclageAnnee.prelevements += psSociaux + irAnticipe;
           recyclageAnnee.net += net;
         }
-        if (recyclageAnnee) {
-          recyclageAnnee.brut = Math.round(recyclageAnnee.brut);
-          recyclageAnnee.prelevements = Math.round(recyclageAnnee.prelevements);
-          recyclageAnnee.net = Math.round(recyclageAnnee.net);
-        }
+        if (recyclageAnnee) for (const k of ['brut', 'prelevements', 'ps', 'ir', 'net']) recyclageAnnee[k] = Math.round(recyclageAnnee[k]);
       }
     }
 

@@ -233,3 +233,30 @@ test('recyclage PEE : part de 50 % et année de début respectées', () => {
   assert.equal(tard.find(x => x.calendarYear === an + 1).recyclage, null, 'rien avant l\'année de début');
   assert.ok(tard.find(x => x.calendarYear === an + 3).recyclage, 'démarre à l\'année choisie');
 });
+
+
+test('recyclage PEE : répartition multi-cibles, le reste demeure dans le PEE', () => {
+  const an = new Date().getFullYear();
+  const r = computeProjection(storeRecyclage({ actif: true, repartition: [{ cible: 'PEA', pct: 50 }, { cible: 'Épargne', pct: 30 }], delai: 5, debutAnnee: an + 1 }));
+  const sans = computeProjection(storeRecyclage(null));
+  const s1 = r.find(x => x.calendarYear === an + 1);
+  const sans1 = sans.find(x => x.calendarYear === an + 1);
+  assert.ok(s1.recyclage && s1.recyclage.cible.includes('PEA 50 %') && s1.recyclage.cible.includes('Épargne 30 %'));
+  assert.ok(s1.apportById.pea1 > sans1.apportById.pea1, 'le PEA reçoit sa part');
+  assert.ok(s1.epargne > sans1.epargne, "l'épargne reçoit la sienne");
+  // 20 % non répartis : le PEE garde cette part de la tranche (il baisse moins qu'à 100 %)
+  const total = computeProjection(storeRecyclage({ actif: true, repartition: [{ cible: 'PEA', pct: 100 }], delai: 5, debutAnnee: an + 1 }));
+  const t1 = total.find(x => x.calendarYear === an + 1);
+  assert.ok(s1.placementById.pee1 > t1.placementById.pee1, 'à 80 % répartis, le PEE conserve plus qu\'à 100 %');
+});
+
+test('recyclage PEE avant 5 ans : l\'impôt sur le revenu s\'ajoute aux prélèvements sociaux', () => {
+  const an = new Date().getFullYear();
+  const normal = computeProjection(storeRecyclage({ actif: true, repartition: [{ cible: 'Épargne', pct: 100 }], delai: 5, debutAnnee: an + 1 }));
+  const anticipe = computeProjection(storeRecyclage({ actif: true, repartition: [{ cible: 'Épargne', pct: 100 }], delai: 3, debutAnnee: an + 1, tauxIRAvant5Ans: 0.30 }));
+  const n1 = normal.find(x => x.calendarYear === an + 1).recyclage;
+  const a1 = anticipe.find(x => x.calendarYear === an + 1).recyclage;
+  assert.equal(n1.ir, 0, 'à 5 ans : pas d\'IR');
+  assert.ok(a1.ir > 0 && a1.avant5Ans === true, 'avant 5 ans : IR prélevé et signalé');
+  assert.ok(Math.abs(a1.ir - Math.round(a1.ps / 0.186 * 0.30)) <= 2, `IR ≈ gains × 30 % (${a1.ir} vs ${Math.round(a1.ps / 0.186 * 0.30)})`);
+});

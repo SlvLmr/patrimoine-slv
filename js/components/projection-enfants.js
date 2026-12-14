@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261214a';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261214b';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -26,8 +26,8 @@ const DEFAULT_RENDEMENT = 0.07;
 const FIXED_GROUP_KEYS = ['ETF (CTO TR)', 'ETF (CTO BB)', 'ETF (CTO)', 'ETF (PEA)', 'Actions (PEA)', 'Bitcoin', 'Assurance Vie'];
 
 // ─── Fiscalité ───────────────────────────────────────────────────────────────
-const PFU_RATE = 0.314;   // Flat tax: 14.2% IR + 17.2% PS
-const PS_RATE  = 0.172;   // Prélèvements sociaux seuls
+const PFU_RATE = 0.314;   // Flat tax 2026 : 12,8 % IR + 18,6 % PS
+const PS_RATE  = 0.186;   // Prélèvements sociaux seuls (CSG relevée, 2026)
 const AV_RATE_AFTER8 = 0.247; // AV > 8 ans: 17.2% PS + 7.5% IR
 
 function getEnfants(store) {
@@ -508,7 +508,7 @@ function renderTable(snapshots, groupKeys) {
     <div class="card-dark rounded-xl overflow-hidden">
       <div class="p-5 border-b border-dark-400/30">
         <h2 class="text-lg font-semibold text-gray-200">Détail année par année</h2>
-        <p class="text-[10px] text-gray-600 mt-1">Valeurs brutes. Survolez pour voir apports / gains / impôts. CTO/Crypto: flat tax 31,4% · PEA &gt;5 ans: 17,2% PS · PEA &lt;5 ans: 31,4% · AV &gt;8 ans: 24,7% · AV &lt;8 ans: 31,4%</p>
+        <p class="text-[10px] text-gray-600 mt-1">Valeurs brutes. Survolez pour voir apports / gains / impôts. CTO/Crypto: flat tax 31,4% · PEA &gt;5 ans: 18,6% PS · PEA &lt;5 ans: 31,4% · AV &gt;8 ans: 24,7% · AV &lt;8 ans: 31,4%</p>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm table-fixed min-w-[900px]">
