@@ -11,7 +11,7 @@
 // mécanique du jour) : sans capture quotidienne garantie, elle
 // n'influence pas les décisions — c'est écrit à l'écran.
 // ============================================================
-import { backtestPEA, walkForward, referenceVersementUnique, referenceMix } from './backtest.js?v=20261214q';
+import { backtestPEA, walkForward, referenceVersementUnique, referenceMix } from './backtest.js?v=20261214r';
 
 // ---------- Gestion des simulations ----------
 export function demarrerSimulation({ series, noms, macroSeries, montant, env, profils, grilles, gardeFousParProfil, paramsBase, debutTrain, finTrain, derniereDate }) {

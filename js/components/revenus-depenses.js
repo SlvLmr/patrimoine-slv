@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261214q';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261214r';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -619,8 +619,13 @@ export function mount(store, navigate) {
       return (item.frequence === 'Annuel' ? m : m * mois); // annuel
     }
 
-    // Column 0: Revenue sources
+    // Un flux ne peut pas être négatif dans un Sankey : les lignes négatives
+    // ne sont plus JETÉES (ce qui faisait diverger le « Non utilisé » de la
+    // Balance), elles changent de côté — une dépense négative (avoir,
+    // remboursement) devient une source, un revenu négatif une dépense.
     const sources = revs.map(r => ({ id: r.id, label: r.nom, value: val(r) })).filter(s => s.value > 0);
+    const avoirs = deps.reduce((s, d) => { const v = val(d); return s + (v < 0 ? -v : 0); }, 0);
+    if (avoirs > 0.005) sources.push({ id: 'avoirs', label: 'Avoirs / remboursements', value: avoirs });
     const totalRevenu = sources.reduce((s, r) => s + r.value, 0);
 
     // Column 1: Budget (single node)
@@ -635,6 +640,14 @@ export function mount(store, navigate) {
       if (!groupMap[type]) groupMap[type] = { items: [], total: 0 };
       groupMap[type].items.push({ id: d.id, label: d.nom, value: v });
       groupMap[type].total += v;
+    });
+    // Revenus négatifs (régularisations) : comptés comme une dépense
+    revs.forEach(r => {
+      const v = val(r);
+      if (v >= 0) return;
+      if (!groupMap['Fixe']) groupMap['Fixe'] = { items: [], total: 0 };
+      groupMap['Fixe'].items.push({ id: r.id, label: `${r.nom} (régularisation)`, value: -v });
+      groupMap['Fixe'].total += -v;
     });
 
     const groupLabels = { 'Fixe': 'Dépenses fixes', 'Variable': 'Dépenses variables', 'Abonnement': 'Abonnements', 'Investissement': 'Investissements' };
