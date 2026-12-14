@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214j';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214k';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214j';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214j';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214k';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214k';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -73,7 +73,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214j';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214k';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -791,32 +791,39 @@ export function render(store) {
           <table class="w-full text-sm table-fixed min-w-[1000px]">
             <thead class="bg-dark-800/50 text-gray-500 text-[10px] leading-tight">
               <tr>
-                <th class="w-[92px] px-1 py-1.5 text-center" title="Fin d'année projetée. Le R marque l'année du départ à la retraite.">Année</th>
-                <th class="w-[28px] px-0 py-1.5 text-center" title="Nombre d'années écoulées depuis aujourd'hui.">An</th>
-                <th class="w-[32px] px-0 py-1.5 text-center border-r-2 border-dark-300/40" title="Ton âge en fin d'année.">Âge</th>
-                ${groupKeys.map((gk, i) => {
-                  const shortName = { 'Assurance Vie': 'Ass. Vie' };
-                  const titreGk = gk === 'PEE'
-                    ? 'Valeur projetée du PEE en fin d\'année ; en dessous, le cumul des versements. Chaque tranche versée est débloquable 5 ans plus tard (carte Recyclage ♻), et tout est débloqué à la retraite (🔓).'
-                    : gk === 'Assurance Vie'
-                    ? 'Valeur projetée de l\'assurance vie ; en dessous, le cumul des apports. Plafond modélisé à 300 000 € de VALEUR totale : au-delà, l\'excédent (et sa part d\'apports) part vers la cible de la carte « AV pleine ».'
-                    : `Valeur projetée de ${gk} en fin d'année (apports + gains au rendement choisi) ; en dessous, le cumul de tes apports.`;
-                  return `<th class="px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}" title="${titreGk}">${shortName[gk] || gk}</th>`;
-                }).join('')}
-                <th class="px-1 py-1.5 text-center font-semibold text-gray-400" title="Cumul de l'argent réellement versé dans les placements (toutes enveloppes), hors gains.">Apports</th>
-                <th class="px-1 py-1.5 text-center font-semibold text-accent-green/70" title="Gains cumulés nets d'impôts latents : Net imp. − Apports.">Gain</th>
-                <th class="px-1 py-1.5 text-center font-semibold border-r-2 border-dark-300/40" title="Ce qu'il te resterait si tout était liquidé cette année-là : placements − impôts latents (PS ou PFU selon l'enveloppe et son âge). Les sommes déjà taxées à la sortie (♻ recyclage, 🔓 retraite PEE) arrivent nettes dans leur cible et ne sont pas comptées deux fois.">Net imp.</th>
-                <th class="px-1 py-1.5 text-center" title="Livrets et liquidités, intérêts compris. Reçoit aussi, en dernier recours, tout excédent qu'aucune carte ne sait placer — rien ne se perd jamais en route.">Épargne</th>
-                <th class="px-1 py-1.5 text-center" title="Héritage reçu (carte Héritage) pas encore réinvesti via les Transferts.">Hérit.</th>
-                <th class="px-1 py-1.5 text-center border-r-2 border-dark-300/40" title="Valeur projetée de l'immobilier.">Immo.</th>
-                <th class="px-1 py-1.5 text-center font-semibold" title="Liquidités totales nettes : Net imp. + Épargne + Héritage + comptes courants. C'est ce que tu pourrais mobiliser, impôts déjà déduits.">Liq.</th>
-                <th class="px-1 py-1.5 text-center text-pink-300/70" title="Mouvements de l'année : ● transferts et rentrées, ★ donations, ♻ tranche PEE recyclée (net versé selon ta carte Recyclage, PS déduits), 🔓 PEE débloqué intégralement à la retraite. Survole la cellule pour le détail chiffré.">Mouv.</th>
-                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70" title="Ton salaire NET annuel, modifiable directement dans la cellule, année par année.">Salaire net</th>
-                <th class="px-1 py-1.5 text-center" style="color: rgb(163,190,100)" title="Autres revenus nets annuels (loyers, activités…), modifiables dans la cellule.">Autre</th>
-                <th class="px-1 py-1.5 text-center text-amber-400/70" title="Ta pension de retraite NETTE annuelle, modifiable dans la cellule.">Pension nette</th>
-                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-orange-400/70" title="Rente FIRE théorique : patrimoine liquide × SWR (taux de retrait réglé dans le bandeau 🔥). Ce que tu pourrais retirer chaque année sans entamer le capital.">🔥 Rente</th>
-                <th class="px-1 py-1.5 text-center text-orange-400/50" title="Dépenses annuelles du foyer, projetées avec l'inflation.">Dépenses</th>
-                <th class="px-1 py-1.5 text-center text-orange-400/70" title="Taux d'autonomie : Rente ÷ Dépenses. 100 % = la rente couvre ton train de vie, indépendance financière atteinte.">FIRE</th>
+              ${(() => {
+                // En-têtes avec infobulle maison (visible dès le survol, tap sur
+                // mobile) — le title natif était trop discret pour être trouvé
+                const thT = (cls, label, tip) => `<th class="${cls} proj-tip-wrap proj-tip-below cursor-help">${label}<div class="proj-tip" style="white-space:normal;min-width:200px;max-width:260px;text-align:left;font-weight:400;text-transform:none;letter-spacing:normal;line-height:1.5">${tip}</div></th>`;
+                const shortName = { 'Assurance Vie': 'Ass. Vie' };
+                return [
+                  thT('w-[92px] px-1 py-1.5 text-center', 'Année', 'Fin d\'année projetée. Le R marque l\'année du départ à la retraite.'),
+                  thT('w-[28px] px-0 py-1.5 text-center', 'An', 'Nombre d\'années écoulées depuis aujourd\'hui.'),
+                  thT('w-[32px] px-0 py-1.5 text-center border-r-2 border-dark-300/40', 'Âge', 'Ton âge en fin d\'année.'),
+                  ...groupKeys.map((gk, i) => {
+                    const titreGk = gk === 'PEE'
+                      ? 'Valeur projetée du PEE en fin d\'année ; en dessous, le cumul des versements. Chaque tranche versée est débloquable 5 ans plus tard (carte Recyclage ♻), et tout est débloqué à la retraite (🔓).'
+                      : gk === 'Assurance Vie'
+                      ? 'Valeur projetée de l\'assurance vie ; en dessous, le cumul des apports. Plafond modélisé à 300 000 € de VALEUR totale : au-delà, l\'excédent (et sa part d\'apports) part vers la cible de la carte « AV pleine ».'
+                      : `Valeur projetée de ${gk} en fin d'année (apports + gains au rendement choisi) ; en dessous, le cumul de tes apports.`;
+                    return thT(`px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}`, shortName[gk] || gk, titreGk);
+                  }),
+                  thT('px-1 py-1.5 text-center font-semibold text-gray-400', 'Apports', 'Cumul de l\'argent réellement versé dans les placements (toutes enveloppes), hors gains.'),
+                  thT('px-1 py-1.5 text-center font-semibold text-accent-green/70', 'Gain', 'Gains cumulés nets d\'impôts latents : Net imp. − Apports.'),
+                  thT('px-1 py-1.5 text-center font-semibold border-r-2 border-dark-300/40', 'Net imp.', 'Ce qu\'il te resterait si tout était liquidé cette année-là : placements − impôts latents (PS ou PFU selon l\'enveloppe et son âge). Les sommes déjà taxées à la sortie (♻ recyclage, 🔓 retraite PEE) arrivent nettes dans leur cible et ne sont pas comptées deux fois.'),
+                  thT('px-1 py-1.5 text-center', 'Épargne', 'Livrets et liquidités, intérêts compris. Reçoit aussi, en dernier recours, tout excédent qu\'aucune carte ne sait placer — rien ne se perd jamais en route.'),
+                  thT('px-1 py-1.5 text-center', 'Hérit.', 'Héritage reçu (carte Héritage) pas encore réinvesti via les Transferts.'),
+                  thT('px-1 py-1.5 text-center border-r-2 border-dark-300/40', 'Immo.', 'Valeur projetée de l\'immobilier.'),
+                  thT('px-1 py-1.5 text-center font-semibold', 'Liq.', 'Liquidités totales nettes : Net imp. + Épargne + Héritage + comptes courants. C\'est ce que tu pourrais mobiliser, impôts déjà déduits.'),
+                  thT('px-1 py-1.5 text-center text-pink-300/70', 'Mouv.', 'Mouvements de l\'année : ● transferts et rentrées, ★ donations, ♻ tranche PEE recyclée, 🔓 PEE débloqué intégralement à la retraite. Les montants du recyclage et du déblocage s\'affichent au survol de la cellule, pas dans la colonne.'),
+                  thT('px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70', 'Salaire net', 'Ton salaire NET annuel, modifiable directement dans la cellule, année par année.'),
+                  thT('px-1 py-1.5 text-center', '<span style="color:rgb(163,190,100)">Autre</span>', 'Autres revenus nets annuels (loyers, activités…), modifiables dans la cellule.'),
+                  thT('px-1 py-1.5 text-center text-amber-400/70', 'Pension nette', 'Ta pension de retraite NETTE annuelle, modifiable dans la cellule.'),
+                  thT('px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-orange-400/70', '🔥 Rente', 'Rente FIRE théorique : patrimoine liquide × SWR (taux de retrait réglé dans le bandeau 🔥). Ce que tu pourrais retirer chaque année sans entamer le capital.'),
+                  thT('px-1 py-1.5 text-center text-orange-400/50', 'Dépenses', 'Dépenses annuelles du foyer, projetées avec l\'inflation.'),
+                  thT('px-1 py-1.5 text-center text-orange-400/70', 'FIRE', 'Taux d\'autonomie : Rente ÷ Dépenses. 100 % = la rente couvre ton train de vie, indépendance financière atteinte.'),
+                ].join('');
+              })()}
               </tr>
             </thead>
             <tbody class="divide-y divide-dark-400/20">
@@ -903,8 +910,11 @@ export function render(store) {
                     tipFinal = tipFinal ? tipFinal + '<div class="border-t border-dark-400/30 my-1"></div>' + ligneRet : ligneRet;
                   }
                   const affiche = mvts.length > 0 || rec || ret;
-                  const totalAffiche = netTotal + (rec ? rec.net : 0) + (ret ? ret.net : 0);
-                  return `<td class="px-1 py-1 text-center text-[9px] ${bt} ${affiche ? 'proj-tip-wrap cursor-pointer' : ''} ${tipDir} mouv-cell" data-year="${s.calendarYear}"><div class="flex items-center justify-center gap-0.5"><span class="text-[9px] leading-none">${indicators}</span>${affiche ? `<span class="${totalAffiche > 0 ? 'text-green-400' : totalAffiche < 0 ? 'text-red-400' : 'text-gray-400'}">${totalAffiche > 0 ? '+' : ''}${formatCurrency(totalAffiche)}</span>` : '<span class="text-gray-700">-</span>'}</div>${tipFinal ? `<div class="proj-tip" style="min-width:220px">${tipFinal}</div>` : ''}</td>`;
+                  // Seuls les mouvements manuels affichent leur montant dans la
+                  // colonne ; le ♻ recyclage et le 🔓 retraite restent des pictos
+                  // dont le détail chiffré vit dans l'infobulle au survol
+                  const totalAffiche = netTotal;
+                  return `<td class="px-1 py-1 text-center text-[9px] ${bt} ${affiche ? 'proj-tip-wrap cursor-pointer' : ''} ${tipDir} mouv-cell" data-year="${s.calendarYear}"><div class="flex items-center justify-center gap-0.5"><span class="text-[9px] leading-none">${indicators}</span>${mvts.length > 0 ? `<span class="${totalAffiche > 0 ? 'text-green-400' : totalAffiche < 0 ? 'text-red-400' : 'text-gray-400'}">${totalAffiche > 0 ? '+' : ''}${formatCurrency(totalAffiche)}</span>` : (affiche ? '' : '<span class="text-gray-700">-</span>')}</div>${tipFinal ? `<div class="proj-tip" style="min-width:220px">${tipFinal}</div>` : ''}</td>`;
                 })()}
                 <td class="px-0 py-0 text-center text-[9px] border-l-2 border-dark-300/40 ${bt}"><input type="number" class="salaire-input w-full bg-transparent text-center text-[9px] ${salairesParAnnee[s.calendarYear] === 0 ? 'text-red-400' : 'text-purple-400'} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${salairesParAnnee[s.calendarYear] != null ? salairesParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" min="0"></td>
                 <td class="px-0 py-0 text-center text-[9px] ${bt}"><input type="number" class="autre-revenu-input w-full bg-transparent text-center text-[9px] ${autresRevenusParAnnee[s.calendarYear] === 0 ? 'text-red-400' : ''} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${autresRevenusParAnnee[s.calendarYear] != null ? autresRevenusParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" style="${autresRevenusParAnnee[s.calendarYear] !== 0 ? 'color: rgb(163,190,100)' : ''}"></td>
@@ -2029,7 +2039,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214j');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214k');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
