@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214k';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214l';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214k';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214k';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214l';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214l';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -20,6 +20,15 @@ function chipEcheance(mois, params) {
   if (ans > (Number(params?.anneesProjection) || 30)) return 'au-delà de l\'horizon';
   const txt = ans < 10 ? (Math.round(ans * 10) / 10).toLocaleString('fr-FR') : String(Math.round(ans));
   return `~${txt} ${txt === '1' ? 'an' : 'ans'} · ${new Date().getFullYear() + Math.round(ans)}`;
+}
+
+// Montants compacts pour les cellules du tableau : au-delà du million,
+// « 1,014 M€ » (précis au millier) pour ne plus déborder des colonnes ;
+// les infobulles gardent le chiffre exact au centime.
+function fmtM(v) {
+  const n = Number(v) || 0;
+  if (Math.abs(n) < 1e6) return formatCurrency(n);
+  return (n / 1e6).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' M€';
 }
 
 function microInvestToggleHtml(store) {
@@ -73,7 +82,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214k';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214l';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -850,7 +859,7 @@ export function render(store) {
                   const rate = s.placementTaxRates?.[gk] || 0;
                   const ratePct = rate * 100; const rateStr = rate > 0 ? ` <span class="text-gray-500">(${ratePct % 1 === 0 ? ratePct.toFixed(0) : ratePct.toFixed(1)}%)</span>` : '';
                   const tip = val > 0 ? `<div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${formatCurrency(ap)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Gains</span><span class="${ga >= 0 ? 'text-accent-green' : 'text-red-400'}">${ga >= 0 ? '+' : ''}${formatCurrency(ga)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts${rateStr}</span><span class="text-red-400">-${formatCurrency(tx)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${formatCurrency(val - tx)}</span></div></div>` : '';
-                  return `<td class="px-1 py-0.5 text-center text-[9px] text-gray-200 ${bt} ${extraClass} ${val > 0 ? `proj-tip-wrap ${tipDir}` : ''}">${val > 0 ? `${formatCurrency(val)}<div class="text-[9px] text-gray-500 leading-tight">${formatCurrency(ap)}</div>${tip}` : '<span class="text-gray-700">-</span>'}</td>`;
+                  return `<td class="px-1 py-0.5 text-center text-[9px] text-gray-200 ${bt} ${extraClass} ${val > 0 ? `proj-tip-wrap ${tipDir}` : ''}">${val > 0 ? `${fmtM(val)}<div class="text-[9px] text-gray-500 leading-tight">${fmtM(ap)}</div>${tip}` : '<span class="text-gray-700">-</span>'}</td>`;
                 };
                 const totalGain = s.cashApresImpot - s.totalApports;
                 return `
@@ -866,13 +875,13 @@ export function render(store) {
                 <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.annee + 1}</td>
                 <td class="px-0 py-1 text-center border-r-2 border-dark-300/40 ${bt} ${isRetirement ? 'text-accent-amber font-bold' : 'text-gray-200'}">${s.age}</td>
                 ${groupKeys.map((gk, i) => placCell(gk, i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : '')).join('')}
-                <td class="px-1 py-0.5 text-center text-[9px] text-gray-400 font-semibold ${bt}">${formatCurrency(s.totalApports)}</td>
-                <td class="px-1 py-0.5 text-center font-semibold text-[9px] ${bt} ${totalGain >= 0 ? 'text-accent-green/70' : 'text-red-400/70'}">${totalGain >= 0 ? '+' : ''}${formatCurrency(totalGain)}</td>
-                <td class="px-1 py-0.5 text-center font-semibold text-accent-cyan border-r-2 border-dark-300/40 text-[9px] ${bt} proj-tip-wrap ${tipDir}">${formatCurrency(s.cashApresImpot)}<div class="text-[9px] text-gray-500 leading-tight font-normal">${formatCurrency(s.totalApports)}</div><div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Placements</span><span class="text-gray-200">${formatCurrency(s.placements)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${formatCurrency(s.totalApports)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts</span><span class="text-red-400">-${formatCurrency(s.totalTaxes)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${formatCurrency(s.cashApresImpot)}</span></div></div></td>
-                <td class="px-1 py-1 text-center text-[9px] text-gray-200 ${bt}">${formatCurrency(s.epargne)}</td>
-                <td class="px-1 py-1 text-center text-[9px] text-gray-200 ${bt}">${formatCurrency(s.heritage)}</td>
-                <td class="px-1 py-1 text-center text-[9px] text-gray-200 border-r-2 border-dark-300/40 ${bt}">${formatCurrency(s.immobilier)}</td>
-                <td class="px-1 py-1 text-center font-semibold text-accent-green text-[9px] ${bt}">${formatCurrency(s.totalLiquiditesNettes)}</td>
+                <td class="px-1 py-0.5 text-center text-[9px] text-gray-400 font-semibold ${bt}">${fmtM(s.totalApports)}</td>
+                <td class="px-1 py-0.5 text-center font-semibold text-[9px] ${bt} ${totalGain >= 0 ? 'text-accent-green/70' : 'text-red-400/70'}">${totalGain >= 0 ? '+' : ''}${fmtM(totalGain)}</td>
+                <td class="px-1 py-0.5 text-center font-semibold text-accent-cyan border-r-2 border-dark-300/40 text-[9px] ${bt} proj-tip-wrap ${tipDir}">${fmtM(s.cashApresImpot)}<div class="text-[9px] text-gray-500 leading-tight font-normal">${fmtM(s.totalApports)}</div><div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Placements</span><span class="text-gray-200">${formatCurrency(s.placements)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${formatCurrency(s.totalApports)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts</span><span class="text-red-400">-${formatCurrency(s.totalTaxes)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${formatCurrency(s.cashApresImpot)}</span></div></div></td>
+                <td class="px-1 py-1 text-center text-[9px] text-gray-200 ${bt}">${fmtM(s.epargne)}</td>
+                <td class="px-1 py-1 text-center text-[9px] text-gray-200 ${bt}">${fmtM(s.heritage)}</td>
+                <td class="px-1 py-1 text-center text-[9px] text-gray-200 border-r-2 border-dark-300/40 ${bt}">${fmtM(s.immobilier)}</td>
+                <td class="px-1 py-1 text-center font-semibold text-accent-green text-[9px] ${bt}">${fmtM(s.totalLiquiditesNettes)}</td>
                 ${(() => {
                   const mvts = mouvementsParAnnee[s.calendarYear] || [];
                   const hasEntree = mvts.some(m => m.type === 'entree');
@@ -919,8 +928,8 @@ export function render(store) {
                 <td class="px-0 py-0 text-center text-[9px] border-l-2 border-dark-300/40 ${bt}"><input type="number" class="salaire-input w-full bg-transparent text-center text-[9px] ${salairesParAnnee[s.calendarYear] === 0 ? 'text-red-400' : 'text-purple-400'} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${salairesParAnnee[s.calendarYear] != null ? salairesParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" min="0"></td>
                 <td class="px-0 py-0 text-center text-[9px] ${bt}"><input type="number" class="autre-revenu-input w-full bg-transparent text-center text-[9px] ${autresRevenusParAnnee[s.calendarYear] === 0 ? 'text-red-400' : ''} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${autresRevenusParAnnee[s.calendarYear] != null ? autresRevenusParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" style="${autresRevenusParAnnee[s.calendarYear] !== 0 ? 'color: rgb(163,190,100)' : ''}"></td>
                 <td class="px-0 py-0 text-center text-[9px] ${bt}"><input type="number" class="pension-input w-full bg-transparent text-center text-[9px] ${pensionsParAnnee[s.calendarYear] === 0 ? 'text-red-400' : 'text-amber-400'} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${pensionsParAnnee[s.calendarYear] != null ? pensionsParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" min="0"></td>
-                <td class="px-1 py-1 text-center text-[9px] border-l-2 border-dark-300/40 ${bt} ${fire.isFire ? 'text-orange-400 font-semibold' : 'text-gray-400'}">${fire.rente > 0 ? formatCurrency(fire.rente) : '<span class="text-gray-700">-</span>'}</td>
-                <td class="px-1 py-1 text-center text-[9px] text-gray-500 ${bt}">${formatCurrency(fire.depenses)}</td>
+                <td class="px-1 py-1 text-center text-[9px] border-l-2 border-dark-300/40 ${bt} ${fire.isFire ? 'text-orange-400 font-semibold' : 'text-gray-400'}">${fire.rente > 0 ? fmtM(fire.rente) : '<span class="text-gray-700">-</span>'}</td>
+                <td class="px-1 py-1 text-center text-[9px] text-gray-500 ${bt}">${fmtM(fire.depenses)}</td>
                 <td class="px-1 py-1 text-center text-[9px] font-bold ${bt} ${fire.couvertureFire >= 1 ? 'text-orange-400' : fire.couvertureFire >= 0.8 ? 'text-yellow-400/80' : 'text-gray-500'}">${Math.round(fire.couvertureFire * 100)}%${isFireFirst ? ' 🔥' : ''}</td>
               </tr>
               ${(() => { const note = (store.get('notesAnnees') || {})[String(s.calendarYear)]; return note ? `
@@ -2039,7 +2048,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214k');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214l');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
