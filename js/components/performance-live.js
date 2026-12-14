@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214e';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214f';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -360,9 +360,20 @@ function investiCalcule(l) {
 function valoriser(l, cache) {
   const investi = investiCalcule(l);
   if (l.regime === 'annuel') {
-    const valeur = Number(l.valeurActuelle) || 0;
-    if (!(valeur > 0)) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false, manque: 'valeur' };
-    return { valeur, investi, pv: valeur - investi, varJour: null, cours: null, ok: true };
+    const base = Number(l.valeurActuelle) || 0;
+    if (!(base > 0)) return { valeur: null, investi, pv: null, varJour: null, cours: null, ok: false, manque: 'valeur' };
+    // Fonds euros : si un taux annuel estimé est renseigné, la valeur grossit
+    // au prorata des jours écoulés depuis la dernière valeur connue (≈ estimé).
+    // La valeur SAISIE n'est jamais modifiée — seule la valeur affichée l'est.
+    const taux = Number(l.tauxAnnuel) || 0;
+    if (taux > 0 && l.valeurDate) {
+      const jours = (Date.now() - new Date(l.valeurDate).getTime()) / 86400000;
+      if (jours > 0.5) {
+        const valeur = base * Math.pow(1 + taux / 100, jours / 365.25);
+        return { valeur, investi, pv: valeur - investi, varJour: null, cours: null, ok: true, estime: true };
+      }
+    }
+    return { valeur: base, investi, pv: base - investi, varJour: null, cours: null, ok: true };
   }
   if (l.regime === 'manuel') {
     const vl = Number(l.vl) || 0;
@@ -1138,7 +1149,10 @@ function infosLigne(l, cache) {
 
 function coursHtml(l, v) {
   if (l.regime === 'manuel') return v.cours ? `${formatCurrency(v.cours)} <span class="text-[9px] text-gray-600">VL du ${l.vlDate ? new Date(l.vlDate).toLocaleDateString('fr-FR') : '—'}</span>` : '<span class="text-gray-600">VL à saisir</span>';
-  if (l.regime === 'annuel') return '<span class="text-gray-600">saisie annuelle</span>';
+  if (l.regime === 'annuel') {
+    if (v.estime) return `<span style="color:#947A36">≈ estimé ${(Number(l.tauxAnnuel) || 0).toLocaleString('fr-FR')} %/an</span> <span class="text-[9px] text-gray-600">depuis le ${l.valeurDate ? new Date(l.valeurDate).toLocaleDateString('fr-FR') : '—'}</span>`;
+    return '<span class="text-gray-600">saisie annuelle</span>';
+  }
   if (v.cours != null) return `${formatCurrency(v.cours)} ${pastilleVar(v.varPct)}`;
   return `<span class="text-amber-400">cours indisponible</span>`;
 }
@@ -1169,7 +1183,7 @@ function ligneHtml(l, cache) {
       <td class="py-2.5 pl-4 pr-2 text-left text-xs text-gray-300 tabular-nums whitespace-nowrap">${coursHtml(l, v)}</td>
       ${incomplet
         ? `<td colspan="2" class="py-2.5 px-2 text-right"><button data-edit="${l.id}" class="text-[11px] font-semibold text-amber-400 hover:opacity-70 transition">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button></td>`
-        : `<td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</td>
+        : `<td class="py-2.5 px-2 text-right text-[13px] font-bold text-gray-100 tabular-nums">${v.estime ? '<span style="color:#947A36">≈</span> ' : ''}${formatCurrency(v.valeur)}</td>
       <td class="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
         <div class="text-xs font-bold ${pvCls}">${flechePv(v.pv)}${fmtSigne(v.pv)}</div>
         ${pvPct != null ? `<div class="text-[10px] ${pvCls} opacity-75">${fmtPct(pvPct, 2)}</div>` : ''}
@@ -1188,7 +1202,7 @@ function ligneHtml(l, cache) {
 function carteHtml(l, cache) {
   const { v, pvCls, pvPct, sousTitre, cliquable, deplie } = infosLigne(l, cache);
   const droite = v.ok
-    ? `<div class="text-[15px] font-bold text-gray-100 tabular-nums">${formatCurrency(v.valeur)}</div>
+    ? `<div class="text-[15px] font-bold text-gray-100 tabular-nums">${v.estime ? '<span style="color:#947A36">≈</span> ' : ''}${formatCurrency(v.valeur)}</div>
        <div class="text-[11px] font-bold ${pvCls} tabular-nums">${flechePv(v.pv)}${fmtSigne(v.pv)}${pvPct != null ? ` <span class="font-semibold opacity-75">· ${fmtPct(pvPct, 2)}</span>` : ''}</div>`
     : `<button data-edit="${l.id}" class="text-[11px] font-semibold ${v.manque === 'cours' ? 'text-amber-400' : 'text-amber-400'}">✎ ${MANQUE_TXT[v.manque] || 'à compléter'}</button>`;
   return `
@@ -1707,7 +1721,11 @@ function ouvrirModalLigne(store, ligne) {
       <p id="pl-investi-note" class="text-[10px] mt-2 hidden" style="color:#947A36"></p>
     </div>
     <div data-champ="manuel" class="hidden">${inputField('vl', 'VL actuelle (€)', l.vl ?? '', 'number', 'step="any"')}</div>
-    <div data-champ="annuel" class="hidden">${inputField('valeurActuelle', 'Valeur actuelle totale (€)', l.valeurActuelle ?? '', 'number', 'step="any"')}</div>
+    <div data-champ="annuel" class="hidden">
+      ${inputField('valeurActuelle', 'Valeur actuelle totale (€)', l.valeurActuelle ?? '', 'number', 'step="any"')}
+      ${inputField('tauxAnnuel', 'Taux annuel estimé (%) — optionnel', l.tauxAnnuel ?? '', 'number', 'step="0.1" placeholder="2,6"')}
+      <p class="text-[10px] text-gray-500 -mt-2 mb-4 leading-relaxed">Pour un fonds euros : renseigne le taux servi (ex. 2,6) et la valeur affichée grossira un peu chaque jour, au prorata, marquée <span style="color:#947A36">≈ estimé</span>. Ta valeur saisie n'est jamais modifiée — quand tu saisis la vraie valeur (revalo de janvier), le compteur repart de là. Laisse vide pour garder la valeur figée.</p>
+    </div>
     ${edition ? '<button id="pl-suppr" class="mt-1 text-xs text-red-400/80 hover:text-red-400 transition">Supprimer cette ligne</button>' : ''}
   `, () => {
     const body = document.getElementById('modal-body');
@@ -1731,6 +1749,12 @@ function ouvrirModalLigne(store, ligne) {
       vl: d.regime === 'manuel' ? (Number(d.vl) || 0) : (l.vl || 0),
       vlDate: d.regime === 'manuel' && Number(d.vl) !== Number(l.vl) ? new Date().toISOString() : (l.vlDate || (d.regime === 'manuel' ? new Date().toISOString() : '')),
       valeurActuelle: d.regime === 'annuel' ? (Number(d.valeurActuelle) || 0) : (l.valeurActuelle || 0),
+      tauxAnnuel: d.regime === 'annuel' ? (Number(d.tauxAnnuel) || 0) : (l.tauxAnnuel || 0),
+      // La date de référence repart d'aujourd'hui quand la valeur saisie change
+      // (nouvelle revalo) ; sinon elle est conservée pour que l'estimation continue.
+      valeurDate: d.regime === 'annuel'
+        ? (Number(d.valeurActuelle) !== Number(l.valeurActuelle) ? new Date().toISOString() : (l.valeurDate || new Date().toISOString()))
+        : (l.valeurDate || ''),
     };
     const idx = lignes.findIndex(x => x.id === nouvelle.id);
     if (idx >= 0) lignes[idx] = nouvelle; else lignes.push(nouvelle);
