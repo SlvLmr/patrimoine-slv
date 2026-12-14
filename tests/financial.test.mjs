@@ -175,3 +175,61 @@ test('projection : la dette est exposée dans le snapshot et s\'amortit', () => 
   const last = snaps[snaps.length - 1];
   assert.ok(last.totalDette < first.totalDette, "la dette doit s'amortir dans le temps");
 });
+
+
+// ---------- Recyclage PEE (déblocage glissant à 5 ans) ----------
+function storeRecyclage(recyclagePEE) {
+  const data = {
+    userInfo: { dateNaissance: '1983-06-15' },
+    parametres: { projectionYears: 8, inflationRate: 0.02, rendementPlacements: { pee1: 0.04, pea1: 0.06 }, ...(recyclagePEE ? { recyclagePEE } : {}) },
+    actifs: {
+      placements: [
+        { id: 'pee1', nom: 'PEE Amundi', enveloppe: 'PEE', valeur: 10000, apport: 9000, dcaMensuel: 100 },
+        { id: 'pea1', nom: 'PEA ETF', enveloppe: 'PEA ETF', valeur: 5000, apport: 5000 },
+      ],
+      comptesCourants: [], epargne: [{ id: 'e1', nom: 'Livret', montant: 1000, taux: 2 }], immobilier: [],
+    },
+    passifs: { emprunts: [] }, revenus: [], depenses: [],
+  };
+  return { get: (k) => k.split('.').reduce((o, p) => (o ? o[p] : undefined), data), getAll: () => data };
+}
+
+test('recyclage PEE : la tranche débloquée part vers l\'épargne, PS prélevés sur les gains', () => {
+  const an = new Date().getFullYear();
+  const sans = computeProjection(storeRecyclage(null));
+  const avec = computeProjection(storeRecyclage({ actif: true, cible: 'Épargne', part: 1, delai: 5, debutAnnee: an + 1, etalerStock: true }));
+  const s1 = avec.find(x => x.calendarYear === an + 1);
+  assert.ok(s1.recyclage, 'un recyclage a eu lieu dès la première année (étalement du stock)');
+  assert.ok(s1.recyclage.brut > 0 && s1.recyclage.net > 0);
+  assert.ok(s1.recyclage.prelevements >= 0 && s1.recyclage.net <= s1.recyclage.brut);
+  const sans1 = sans.find(x => x.calendarYear === an + 1);
+  assert.ok(s1.epargne > sans1.epargne, 'l\'épargne reçoit le net recyclé');
+  assert.ok(s1.placementById.pee1 < sans1.placementById.pee1, 'le PEE se vide de la tranche');
+});
+
+test('recyclage PEE vers PEA : les apports du PEA augmentent du net, total conservé (hors PS)', () => {
+  const an = new Date().getFullYear();
+  const sans = computeProjection(storeRecyclage(null));
+  const avec = computeProjection(storeRecyclage({ actif: true, cible: 'PEA', part: 1, delai: 5, debutAnnee: an + 1, etalerStock: true }));
+  const s1 = avec.find(x => x.calendarYear === an + 1);
+  const sans1 = sans.find(x => x.calendarYear === an + 1);
+  assert.ok(s1.apportById.pea1 > sans1.apportById.pea1, 'le PEA reçoit le net en apports');
+  // Conservation du patrimoine : l'écart total = PS prélevés ± le différentiel de
+  // rendement de l'année (la tranche vit dans la cible après le transfert).
+  const totAvec = Object.values(s1.placementById).reduce((a, b) => a + b, 0) + s1.epargne;
+  const totSans = Object.values(sans1.placementById).reduce((a, b) => a + b, 0) + sans1.epargne;
+  assert.ok(Math.abs(totAvec - totSans) < s1.recyclage.brut * 0.06, `écart contenu (${totAvec - totSans} pour un brut de ${s1.recyclage.brut})`);
+  assert.ok(s1.recyclage.prelevements > 0, 'des PS ont été prélevés sur les gains de la tranche');
+});
+
+test('recyclage PEE : part de 50 % et année de début respectées', () => {
+  const an = new Date().getFullYear();
+  const total = computeProjection(storeRecyclage({ actif: true, cible: 'Épargne', part: 1, delai: 5, debutAnnee: an + 1 }));
+  const moitie = computeProjection(storeRecyclage({ actif: true, cible: 'Épargne', part: 0.5, delai: 5, debutAnnee: an + 1 }));
+  const tard = computeProjection(storeRecyclage({ actif: true, cible: 'Épargne', part: 1, delai: 5, debutAnnee: an + 3 }));
+  const s1t = total.find(x => x.calendarYear === an + 1);
+  const s1m = moitie.find(x => x.calendarYear === an + 1);
+  assert.ok(Math.abs(s1m.recyclage.brut * 2 - s1t.recyclage.brut) < 2, '50 % = moitié du brut');
+  assert.equal(tard.find(x => x.calendarYear === an + 1).recyclage, null, 'rien avant l\'année de début');
+  assert.ok(tard.find(x => x.calendarYear === an + 3).recyclage, 'démarre à l\'année choisie');
+});

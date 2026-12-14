@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261213f';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214a';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261213f';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261213f';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214a';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214a';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -61,7 +61,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261213f';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214a';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -433,6 +433,16 @@ export function render(store) {
               <span class="text-[10px] text-gray-600">${capitalTransfers.length}</span>
               <button id="proj-add-transfer" class="ml-auto w-5 h-5 flex items-center justify-center rounded bg-gray-500/20 text-gray-400 hover:bg-gray-500/35 transition text-xs font-bold" title="Ajouter un transfert">+</button>
             </div>
+            ${(() => {
+              const r = params.recyclagePEE || {};
+              const partPct = Math.round((r.part === undefined ? 1 : r.part) * 100);
+              return `
+            <div id="proj-recyclage-row" class="flex items-center gap-1.5 px-2 py-1.5 border-b border-dark-400/15 cursor-pointer hover:bg-dark-700/40 transition" title="Chaque année, la tranche versée 5 ans plus tôt dans le PEE est débloquée et réinvestie — clique pour régler">
+              <span class="text-[9px] px-1.5 py-0.5 rounded-full font-bold" style="background:rgba(185,160,92,.16);color:#8A702E">♻ PEE 5 ans</span>
+              <span class="text-[10px] flex-1 min-w-0 truncate ${r.actif ? 'text-gray-200' : 'text-gray-600'}">${r.actif ? `→ ${r.cible || 'PEA'} · ${partPct} % · dès ${r.debutAnnee || (new Date().getFullYear() + 1)}` : 'Recyclage désactivé'}</span>
+              <input type="checkbox" id="proj-recyclage-actif" ${r.actif ? 'checked' : ''} onclick="event.stopPropagation()" title="Activer / désactiver">
+            </div>`;
+            })()}
             <div class="divide-y divide-dark-400/10">
               ${capitalTransfers.length > 0 ? capitalTransfers.map(t => {
                 const catDestNames = { '__cat_pea__': 'PEA', '__cat_cto__': 'CTO', '__cat_cto_tr__': 'CTO TR', '__cat_cto_bb__': 'CTO BB', '__cat_bitcoin__': 'Bitcoin', '__cat_av__': 'AV', '__cat_epargne__': 'Epargne', 'surplus': 'Surplus', '__donation__': 'Donation', '__cto_overflow__': 'CTO' };
@@ -818,10 +828,12 @@ export function render(store) {
                     const v = Math.abs(Number(m.montant) || 0);
                     return acc + (m.type === 'depense' || m.type === 'donation' ? -v : v);
                   }, 0);
+                  const rec = s.recyclage;
                   const indicators = [
                     hasDonation ? '<span class="text-yellow-400" title="Donation">&#9733;</span>' : '',
                     hasDepense ? '<span class="text-red-400" title="Dépense">&#9679;</span>' : '',
-                    hasEntree ? '<span class="text-green-400" title="Rentrée">&#9679;</span>' : ''
+                    hasEntree ? '<span class="text-green-400" title="Rentrée">&#9679;</span>' : '',
+                    rec ? '<span style="color:#B9A05C" title="Recyclage PEE">♻</span>' : ''
                   ].filter(Boolean).join('');
                   const tipContent = mvts.length > 0 ? mvts.map(m => {
                     const icon = m.type === 'donation' ? '⭐' : m.type === 'depense' ? '🔴' : '🟢';
@@ -832,7 +844,14 @@ export function render(store) {
                     const donInfo = m.type === 'donation' && m.donationType ? `<div class="text-yellow-400/60 text-[9px] ml-3">${{abattement_100k: 'Abattement 100k€', don_sarkozy: 'Don Sarkozy', demembrement: 'Démembrement NP', purge_pv_cto: 'Purge PV CTO', donation_av: 'Donation AV'}[m.donationType] || m.donationType}${m.beneficiaire ? ' → ' + m.beneficiaire : ''}</div>` : '';
                     return `<div class="flex justify-between gap-3"><span>${icon} ${sign}${formatCurrency(Math.abs(m.montant))}</span><span class="text-gray-500">${src} → ${dst}</span></div>${donInfo}${note}`;
                   }).join('<div class="border-t border-dark-400/30 my-1"></div>') : '';
-                  return `<td class="px-1 py-1 text-center text-[9px] ${bt} ${mvts.length > 0 ? 'proj-tip-wrap cursor-pointer' : ''} ${tipDir} mouv-cell" data-year="${s.calendarYear}"><div class="flex items-center justify-center gap-0.5"><span class="text-[9px] leading-none">${indicators}</span>${mvts.length > 0 ? `<span class="${netTotal > 0 ? 'text-green-400' : netTotal < 0 ? 'text-red-400' : 'text-gray-400'}">${netTotal > 0 ? '+' : ''}${formatCurrency(netTotal)}</span>` : '<span class="text-gray-700">-</span>'}</div>${tipContent ? `<div class="proj-tip" style="min-width:220px">${tipContent}</div>` : ''}</td>`;
+                  let tipFinal = tipContent;
+                  if (rec) {
+                    const ligneRec = `<div class="flex justify-between gap-3"><span>♻ +${formatCurrency(rec.net)}</span><span class="text-gray-500">PEE → ${rec.cible}</span></div><div class="text-[9px] ml-3" style="color:#B9A05C">tranche débloquée ${formatCurrency(rec.brut)} − PS ${formatCurrency(rec.prelevements)}</div>`;
+                    tipFinal = tipFinal ? tipFinal + '<div class="border-t border-dark-400/30 my-1"></div>' + ligneRec : ligneRec;
+                  }
+                  const affiche = mvts.length > 0 || rec;
+                  const totalAffiche = netTotal + (rec ? rec.net : 0);
+                  return `<td class="px-1 py-1 text-center text-[9px] ${bt} ${affiche ? 'proj-tip-wrap cursor-pointer' : ''} ${tipDir} mouv-cell" data-year="${s.calendarYear}"><div class="flex items-center justify-center gap-0.5"><span class="text-[9px] leading-none">${indicators}</span>${affiche ? `<span class="${totalAffiche > 0 ? 'text-green-400' : totalAffiche < 0 ? 'text-red-400' : 'text-gray-400'}">${totalAffiche > 0 ? '+' : ''}${formatCurrency(totalAffiche)}</span>` : '<span class="text-gray-700">-</span>'}</div>${tipFinal ? `<div class="proj-tip" style="min-width:220px">${tipFinal}</div>` : ''}</td>`;
                 })()}
                 <td class="px-0 py-0 text-center text-[9px] border-l-2 border-dark-300/40 ${bt}"><input type="number" class="salaire-input w-full bg-transparent text-center text-[9px] ${salairesParAnnee[s.calendarYear] === 0 ? 'text-red-400' : 'text-purple-400'} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${salairesParAnnee[s.calendarYear] != null ? salairesParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" min="0"></td>
                 <td class="px-0 py-0 text-center text-[9px] ${bt}"><input type="number" class="autre-revenu-input w-full bg-transparent text-center text-[9px] ${autresRevenusParAnnee[s.calendarYear] === 0 ? 'text-red-400' : ''} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${autresRevenusParAnnee[s.calendarYear] != null ? autresRevenusParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" style="${autresRevenusParAnnee[s.calendarYear] !== 0 ? 'color: rgb(163,190,100)' : ''}"></td>
@@ -1957,7 +1976,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261213f');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214a');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2662,6 +2681,49 @@ export function mount(store, navigate) {
       }
       store.set('autresRevenusParAnnee', data);
       navigate('projection');
+    });
+  });
+
+  // --- Recyclage PEE : toggle + modal de réglage ---
+  document.getElementById('proj-recyclage-actif')?.addEventListener('change', (e) => {
+    const r = store.get('parametres')?.recyclagePEE || {};
+    store.set('parametres.recyclagePEE', { cible: 'PEA', part: 1, delai: 5, debutAnnee: new Date().getFullYear() + 1, etalerStock: true, ...r, actif: e.target.checked });
+    _keepScroll = window.scrollY;
+    document.getElementById('btn-update-projection')?.click();
+  });
+  document.getElementById('proj-recyclage-row')?.addEventListener('click', () => {
+    const r = { cible: 'PEA', part: 1, delai: 5, debutAnnee: new Date().getFullYear() + 1, etalerStock: true, actif: false, ...(store.get('parametres')?.recyclagePEE || {}) };
+    const cibles = ['PEA', 'CTO (tous)', 'CTO TR', 'CTO BB', 'Bitcoin', 'Assurance Vie', 'Épargne'];
+    openModal('♻ Recyclage PEE — déblocage à 5 ans', `
+      <p class="text-xs text-gray-500 mb-3 leading-relaxed">Dans un PEE, chaque versement est bloqué 5 ans puis devient disponible. Cette règle simule le réinvestissement annuel des tranches débloquées : capital + gains de la tranche, moins 17,2 % de prélèvements sociaux sur les gains (pas d'impôt sur le revenu en sortie de PEE). Le stock déjà présent est débloqué en 5 parts égales sur les 5 premières années.</p>
+      <div class="space-y-3">
+        <label class="flex items-center justify-between gap-3 text-sm text-gray-300">Réinvestir vers
+          <select name="recy-cible" class="input-field w-40">${cibles.map(c => `<option value="${c}" ${r.cible === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        </label>
+        <label class="flex items-center justify-between gap-3 text-sm text-gray-300">Part recyclée
+          <span class="flex items-center gap-1"><input type="number" name="recy-part" value="${Math.round((r.part ?? 1) * 100)}" min="0" max="100" step="5" class="input-field w-20 text-right"> %</span>
+        </label>
+        <label class="flex items-center justify-between gap-3 text-sm text-gray-300">À partir de
+          <input type="number" name="recy-debut" value="${r.debutAnnee}" min="${new Date().getFullYear()}" max="2100" class="input-field w-24 text-right">
+        </label>
+        <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+          <input type="checkbox" name="recy-stock" ${r.etalerStock !== false ? 'checked' : ''}> Débloquer aussi le stock actuel (étalé sur 5 ans)
+        </label>
+        <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+          <input type="checkbox" name="recy-actif" ${r.actif ? 'checked' : ''}> <b>Règle active</b>
+        </label>
+      </div>`, () => {
+      const mb = document.getElementById('modal-body');
+      store.set('parametres.recyclagePEE', {
+        actif: mb.querySelector('[name="recy-actif"]').checked,
+        cible: mb.querySelector('[name="recy-cible"]').value,
+        part: Math.min(100, Math.max(0, Number(mb.querySelector('[name="recy-part"]').value) || 100)) / 100,
+        debutAnnee: Number(mb.querySelector('[name="recy-debut"]').value) || (new Date().getFullYear() + 1),
+        etalerStock: mb.querySelector('[name="recy-stock"]').checked,
+        delai: 5,
+      });
+      _keepScroll = window.scrollY;
+      document.getElementById('btn-update-projection')?.click();
     });
   });
 
