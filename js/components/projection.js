@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214o';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214p';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214o';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214o';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214p';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214p';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -90,7 +90,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214o';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214p';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1462,10 +1462,6 @@ export function render(store) {
         <div class="px-3 sm:px-5 pb-5 space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <h3 class="text-sm font-semibold text-sky-400 mb-2">Répartition investissements 2026</h3>
-              <div id="strat-repinvest2026" contenteditable="true" class="editable-block min-h-[48px] p-2 sm:p-3 rounded-lg row-item text-xs text-gray-300 leading-snug whitespace-pre-wrap" data-placeholder="Saisir votre répartition 2026...">${(params.strategie?.repinvest2026 || '').replace(/</g, '&lt;') || '<span class=&quot;text-gray-600 italic pointer-events-none&quot;>Saisir votre répartition 2026...</span>'}</div>
-            </div>
-            <div>
               <h3 class="text-sm font-semibold text-teal-400 mb-2">Répartition investissements 2027</h3>
               <div id="strat-repinvest2027" contenteditable="true" class="editable-block min-h-[48px] p-2 sm:p-3 rounded-lg row-item text-xs text-gray-300 leading-snug whitespace-pre-wrap" data-placeholder="Saisir votre répartition 2027...">${(params.strategie?.repinvest2027 || '').replace(/</g, '&lt;') || '<span class=&quot;text-gray-600 italic pointer-events-none&quot;>Saisir votre répartition 2027...</span>'}</div>
             </div>
@@ -2099,7 +2095,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214o');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214p');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -3246,7 +3242,7 @@ export function mount(store, navigate) {
 
   // Auto-save editable strategy blocks on blur
   const stratFields = [
-    { id: 'strat-repinvest2026', key: 'repinvest2026' },
+    // 2026 retiré de l'UI à la demande ; le texte reste dans parametres.strategie.repinvest2026 (aucune donnée perdue)
     { id: 'strat-repinvest2027', key: 'repinvest2027' },
     { id: 'strat-donation', key: 'donation' },
     { id: 'strat-fire', key: 'fire' }
