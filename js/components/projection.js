@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214g';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214h';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214g';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214g';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214h';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214h';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -19,7 +19,7 @@ function chipEcheance(mois, params) {
   const ans = mois / 12;
   if (ans > (Number(params?.anneesProjection) || 30)) return 'au-delà de l\'horizon';
   const txt = ans < 10 ? (Math.round(ans * 10) / 10).toLocaleString('fr-FR') : String(Math.round(ans));
-  return `~${txt} ans · ${new Date().getFullYear() + Math.round(ans)}`;
+  return `~${txt} ${txt === '1' ? 'an' : 'ans'} · ${new Date().getFullYear() + Math.round(ans)}`;
 }
 
 function microInvestToggleHtml(store) {
@@ -73,7 +73,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214g';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214h';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -529,7 +529,13 @@ export function render(store) {
 
             const peaApports = peaPlacements.reduce((s, p) => s + ((Number(p.pru) || 0) * (Number(p.quantite) || 0) || Number(p.apport) || Number(p.valeur) || 0), 0);
             const peaRestant = Math.max(0, 150000 - peaApports);
-            const moisRestant = peaDCA > 0 ? Math.ceil(peaRestant / peaDCA) : 0;
+            // Échéance lue dans la VRAIE projection (DCA + recyclage + transferts +
+            // héritage…), pas une règle de trois sur le seul DCA
+            const anPleinPEA = snapshots.find(s => peaPlacements.reduce((t, p) => t + (s.apportById?.[p.id] || 0), 0) >= 149999)?.calendarYear || null;
+            const chipPEA = peaRestant <= 0 ? 'Déjà plein'
+              : !anPleinPEA ? 'au-delà de l\'horizon'
+              : anPleinPEA <= new Date().getFullYear() ? 'cette année'
+              : chipEcheance((anPleinPEA - new Date().getFullYear()) * 12, params);
 
             const ctoPlacs = placements.filter(p => (p.enveloppe || '').toUpperCase() === 'CTO');
             const avgCTORend = ctoPlacs.length > 0
@@ -555,7 +561,7 @@ export function render(store) {
             <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">PEA plein</span>
-              <span class="text-[10px] text-gray-600 ml-auto">${peaRestant <= 0 ? 'Déjà plein' : chipEcheance(moisRestant, params)}</span>
+              <span class="text-[10px] text-gray-600 ml-auto">${chipPEA}</span>
             </div>
             <div class="px-2 py-1.5 space-y-1" id="pea-overflow-targets">
               ${hasTargets ? overflowTargets.map((t, idx) => `
@@ -591,7 +597,12 @@ export function render(store) {
 
             const avApports = avPlacements.reduce((s, p) => s + ((Number(p.pru) || 0) * (Number(p.quantite) || 0) || Number(p.apport) || Number(p.valeur) || 0), 0);
             const avRestant = Math.max(0, 300000 - avApports);
-            const moisRestantAV = avDCA > 0 ? Math.ceil(avRestant / avDCA) : 0;
+            // Échéance lue dans la vraie projection — plafond AV sur la VALEUR totale
+            const anPleineAV = snapshots.find(s => avPlacements.reduce((t, p) => t + (s.placementById?.[p.id] || 0), 0) >= 299999)?.calendarYear || null;
+            const chipAV = avRestant <= 0 ? 'Déjà pleine'
+              : !anPleineAV ? 'au-delà de l\'horizon'
+              : anPleineAV <= new Date().getFullYear() ? 'cette année'
+              : chipEcheance((anPleineAV - new Date().getFullYear()) * 12, params);
 
             const ctoPlacs = placements.filter(p => (p.enveloppe || '').toUpperCase() === 'CTO');
             const avgCTORendAV = ctoPlacs.length > 0
@@ -616,7 +627,7 @@ export function render(store) {
             <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">AV pleine</span>
-              <span class="text-[10px] text-gray-600 ml-auto">${avRestant <= 0 ? 'Déjà pleine' : chipEcheance(moisRestantAV, params)}</span>
+              <span class="text-[10px] text-gray-600 ml-auto">${chipAV}</span>
             </div>
             <div class="px-2 py-1.5 space-y-1" id="av-overflow-targets">
               ${hasAVTargets ? avOverflowTargets.map((t, idx) => `
@@ -736,7 +747,7 @@ export function render(store) {
               <input type="number" id="param-swr" value="${params.swr || 4}" min="1" max="10" step="any"
                 class="param-input w-8 px-0 py-0 text-[11px] bg-transparent border-0 text-orange-400 focus:ring-0 text-center font-semibold">
               <span class="text-[9px] text-gray-500">%</span>
-              <span class="text-[9px] text-gray-500">Dép.</span>
+              <span class="text-[9px] text-gray-500" title="Dépenses mensuelles du foyer visées pour le FIRE">Dépenses</span>
               <input type="number" id="param-fire-depenses" value="${params.fireDepensesMensuelles || 1750}" min="0" max="50000" step="50"
                 class="param-input w-12 px-0 py-0 text-[11px] bg-transparent border-0 text-orange-400/80 focus:ring-0 text-center font-semibold">
               <span class="text-[9px] text-gray-500">€/m</span>
@@ -792,11 +803,11 @@ export function render(store) {
                 <th class="px-1 py-1.5 text-center border-r-2 border-dark-300/40">Immo.</th>
                 <th class="px-1 py-1.5 text-center font-semibold">Liq.</th>
                 <th class="px-1 py-1.5 text-center text-pink-300/70">Mouv.</th>
-                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70">Salaire</th>
-                <th class="px-1 py-1.5 text-center" style="color: rgb(163,190,100)">Autre</th>
-                <th class="px-1 py-1.5 text-center text-amber-400/70">Pension</th>
+                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70" title="Salaire net annuel (saisi par année)">Salaire net</th>
+                <th class="px-1 py-1.5 text-center" style="color: rgb(163,190,100)" title="Autres revenus nets annuels (saisis par année)">Autre</th>
+                <th class="px-1 py-1.5 text-center text-amber-400/70" title="Pension nette annuelle (saisie par année)">Pension nette</th>
                 <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-orange-400/70">🔥 Rente</th>
-                <th class="px-1 py-1.5 text-center text-orange-400/50">Dép.</th>
+                <th class="px-1 py-1.5 text-center text-orange-400/50" title="Dépenses annuelles du foyer, projetées avec l'inflation">Dépenses</th>
                 <th class="px-1 py-1.5 text-center text-orange-400/70">FIRE</th>
               </tr>
             </thead>
@@ -857,11 +868,13 @@ export function render(store) {
                     return acc + (m.type === 'depense' || m.type === 'donation' ? -v : v);
                   }, 0);
                   const rec = s.recyclage;
+                  const ret = s.peeRetraite;
                   const indicators = [
                     hasDonation ? '<span class="text-yellow-400" title="Donation">&#9733;</span>' : '',
                     hasDepense ? '<span class="text-red-400" title="Dépense">&#9679;</span>' : '',
                     hasEntree ? '<span class="text-green-400" title="Rentrée">&#9679;</span>' : '',
-                    rec ? '<span style="color:#B9A05C" title="Recyclage PEE">♻</span>' : ''
+                    rec ? '<span style="color:#B9A05C" title="Recyclage PEE">♻</span>' : '',
+                    ret ? '<span style="color:#B9A05C" title="Retraite — PEE débloqué intégralement">🔓</span>' : ''
                   ].filter(Boolean).join('');
                   const tipContent = mvts.length > 0 ? mvts.map(m => {
                     const icon = m.type === 'donation' ? '⭐' : m.type === 'depense' ? '🔴' : '🟢';
@@ -877,8 +890,12 @@ export function render(store) {
                     const ligneRec = `<div class="flex justify-between gap-3"><span>♻ +${formatCurrency(rec.net)}</span><span class="text-gray-500">PEE → ${rec.cible}</span></div><div class="text-[9px] ml-3" style="color:#B9A05C">tranche débloquée ${formatCurrency(rec.brut)} − PS ${formatCurrency(rec.ps ?? rec.prelevements)}${rec.ir > 0 ? ` − IR ${formatCurrency(rec.ir)} <span style="color:#8F3A44">(retrait avant 5 ans)</span>` : ''}</div>`;
                     tipFinal = tipFinal ? tipFinal + '<div class="border-t border-dark-400/30 my-1"></div>' + ligneRec : ligneRec;
                   }
-                  const affiche = mvts.length > 0 || rec;
-                  const totalAffiche = netTotal + (rec ? rec.net : 0);
+                  if (ret) {
+                    const ligneRet = `<div class="flex justify-between gap-3"><span>🔓 +${formatCurrency(ret.net)}</span><span class="text-gray-500">PEE → ${ret.cible}</span></div><div class="text-[9px] ml-3" style="color:#B9A05C">retraite : PEE débloqué intégralement ${formatCurrency(ret.brut)} − PS ${formatCurrency(ret.ps)} · versé début ${s.calendarYear + 1}</div>`;
+                    tipFinal = tipFinal ? tipFinal + '<div class="border-t border-dark-400/30 my-1"></div>' + ligneRet : ligneRet;
+                  }
+                  const affiche = mvts.length > 0 || rec || ret;
+                  const totalAffiche = netTotal + (rec ? rec.net : 0) + (ret ? ret.net : 0);
                   return `<td class="px-1 py-1 text-center text-[9px] ${bt} ${affiche ? 'proj-tip-wrap cursor-pointer' : ''} ${tipDir} mouv-cell" data-year="${s.calendarYear}"><div class="flex items-center justify-center gap-0.5"><span class="text-[9px] leading-none">${indicators}</span>${affiche ? `<span class="${totalAffiche > 0 ? 'text-green-400' : totalAffiche < 0 ? 'text-red-400' : 'text-gray-400'}">${totalAffiche > 0 ? '+' : ''}${formatCurrency(totalAffiche)}</span>` : '<span class="text-gray-700">-</span>'}</div>${tipFinal ? `<div class="proj-tip" style="min-width:220px">${tipFinal}</div>` : ''}</td>`;
                 })()}
                 <td class="px-0 py-0 text-center text-[9px] border-l-2 border-dark-300/40 ${bt}"><input type="number" class="salaire-input w-full bg-transparent text-center text-[9px] ${salairesParAnnee[s.calendarYear] === 0 ? 'text-red-400' : 'text-purple-400'} border-0 outline-none focus:bg-dark-600/50 px-0 py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" data-year="${s.calendarYear}" value="${salairesParAnnee[s.calendarYear] != null ? salairesParAnnee[s.calendarYear] : ''}" placeholder="-" step="100" min="0"></td>
@@ -2004,7 +2021,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214g');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214h');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

@@ -629,6 +629,48 @@ export function computeProjection(store, overrides = {}) {
     }
     if (restant > 0) epar += restant; // cartes absentes ou incomplètes → épargne
   }
+  // Crédit « vers le PEA » (recyclage PEE, transferts) : réparti entre les
+  // lignes PEA au prorata de leur DCA — la stratégie d'investissement du
+  // profil, chaque ligne gardant SON rendement — à défaut au prorata des
+  // valeurs (et à parts égales si tout est vide). Avant : tout partait
+  // arbitrairement sur la première ligne PEA de la liste.
+  function crediterPEA(montant) {
+    const peas = placSims.filter(x => x.groupKey.startsWith('PEA') && x.id !== '__cto_overflow__');
+    if (!peas.length || !(montant > 0)) return false;
+    let poids = peas.map(p => Number(p.dcaMensuel) || 0);
+    let somme = poids.reduce((a, b) => a + b, 0);
+    if (somme <= 0) { poids = peas.map(p => Math.max(0, p.value)); somme = poids.reduce((a, b) => a + b, 0); }
+    if (somme <= 0) { poids = peas.map(() => 1); somme = peas.length; }
+    peas.forEach((p, i) => { const part = montant * poids[i] / somme; p.value += part; p.totalApports += part; });
+    return true;
+  }
+  // Crédite un montant NET vers une cible nommée (cartes Recyclage / retraite
+  // PEE) : plafonds PEA/AV respectés, excédent routé par les cartes « PEA
+  // plein » / « AV pleine », épargne en dernier recours — rien ne se perd.
+  function crediterCible(cible, montant) {
+    if (!(montant > 0)) return;
+    if (cible === 'Épargne' || cible === 'Epargne') { epar += montant; return; }
+    if (cible === 'PEA') {
+      let credit = Math.min(montant, Math.max(0, PEA_PLAFOND - peaApportsCumules));
+      if (credit > 0) { if (crediterPEA(credit)) peaApportsCumules += credit; else credit = 0; }
+      if (montant - credit > 0) routerExcedent(montant - credit, 'PEA');
+      return;
+    }
+    if (cible === 'Assurance Vie') {
+      const destAV = placSims.find(x => x.groupKey === 'Assurance Vie');
+      const credit = destAV ? Math.min(montant, Math.max(0, AV_PLAFOND - getAvTotalValue())) : 0;
+      if (credit > 0) { destAV.value += credit; destAV.totalApports += credit; }
+      if (montant - credit > 0) routerExcedent(montant - credit, 'AV');
+      return;
+    }
+    let destSim = null;
+    if (cible === 'CTO (tous)' || cible === 'CTO') destSim = placSims.find(x => x.groupKey.startsWith('CTO') && x.id !== '__cto_overflow__');
+    else if (cible === 'CTO TR') destSim = placSims.find(x => x.groupKey === 'CTO TR');
+    else if (cible === 'CTO BB') destSim = placSims.find(x => x.groupKey === 'CTO BB');
+    else if (cible === 'Bitcoin') destSim = placSims.find(x => x.groupKey === 'Crypto');
+    if (destSim) { destSim.value += montant; destSim.totalApports += montant; }
+    else epar += montant; // cible introuvable → épargne
+  }
   let cumulInterets = 0;
   let fraisCumules = 0;
   const PFU_RATE = params.tauxPFU || 0.314;  // Prélèvement Forfaitaire Unique: 12.8% IR + 18.6% PS (2026)
@@ -822,9 +864,15 @@ export function computeProjection(store, overrides = {}) {
             credite = Math.min(credite, Math.max(0, AV_PLAFOND - getAvTotalValue()));
           }
           if (credite > 0) {
-            destSim.value += credite;
-            destSim.totalApports += credite;
-            if (destIsPEA) peaApportsCumules += credite;
+            // Destination « PEA » (catégorie) : réparti entre les lignes au
+            // prorata du DCA ; une ligne précise visée reste créditée seule
+            if (transfer.destinationId === '__cat_pea__' && crediterPEA(credite)) {
+              peaApportsCumules += credite;
+            } else {
+              destSim.value += credite;
+              destSim.totalApports += credite;
+              if (destIsPEA) peaApportsCumules += credite;
+            }
           }
           const excedent = amount - credite;
           if (excedent > 0) {
@@ -882,38 +930,9 @@ export function computeProjection(store, overrides = {}) {
           ps.totalApports = Math.max(0, ps.totalApports - apportRetire);
           ps.totalGains = ps.value - ps.totalApports;
 
-          // Répartition du net entre les cibles (au prorata des %)
-          for (const r of repartition) {
-            let montant = net * (r.pct / sommePct);
-            if (montant <= 0) continue;
-            let destSim = null;
-            const cible = r.cible;
-            if (cible === 'PEA') destSim = placSims.find(x => x.groupKey.startsWith('PEA') && x.id !== '__cto_overflow__');
-            else if (cible === 'CTO (tous)' || cible === 'CTO') destSim = placSims.find(x => x.groupKey.startsWith('CTO') && x.id !== '__cto_overflow__');
-            else if (cible === 'CTO TR') destSim = placSims.find(x => x.groupKey === 'CTO TR');
-            else if (cible === 'CTO BB') destSim = placSims.find(x => x.groupKey === 'CTO BB');
-            else if (cible === 'Bitcoin') destSim = placSims.find(x => x.groupKey === 'Crypto');
-            else if (cible === 'Assurance Vie') destSim = placSims.find(x => x.groupKey === 'Assurance Vie');
-            if (destSim && cible !== 'Épargne' && cible !== 'Epargne') {
-              let credit = montant;
-              let origineExcedent = null;
-              if (destSim.groupKey.startsWith('PEA')) {
-                credit = Math.min(credit, Math.max(0, PEA_PLAFOND - peaApportsCumules));
-                peaApportsCumules += credit;
-                origineExcedent = 'PEA';
-              }
-              if (destSim.groupKey === 'Assurance Vie') {
-                credit = Math.min(credit, Math.max(0, AV_PLAFOND - getAvTotalValue()));
-                origineExcedent = 'AV';
-              }
-              if (credit > 0) { destSim.value += credit; destSim.totalApports += credit; }
-              montant -= credit;
-              // Excédent de plafond : suit les cartes « PEA plein » / « AV pleine »
-              // du profil (cascade), épargne en dernier recours
-              if (montant > 0 && origineExcedent) { routerExcedent(montant, origineExcedent); montant = 0; }
-            }
-            if (montant > 0) epar += montant;
-          }
+          // Répartition du net entre les cibles (au prorata des %) — plafonds
+          // et cascade gérés par crediterCible, rien ne se perd
+          for (const r of repartition) crediterCible(r.cible, net * (r.pct / sommePct));
 
           if (!recyclageAnnee) recyclageAnnee = { brut: 0, prelevements: 0, ps: 0, ir: 0, net: 0, cible: repartition.map(r => `${r.cible} ${Math.round(r.pct)} %`).join(' · '), avant5Ans: delai < 5 };
           recyclageAnnee.brut += brut;
@@ -1530,18 +1549,47 @@ export function computeProjection(store, overrides = {}) {
       donation: Math.round(donation)
     });
 
-    // PEE: liquidate after snapshot so the final value is visible in the table
+    // PEE à la retraite : tout le solde restant est débloqué d'un coup (la
+    // cessation du contrat de travail lève la règle des 5 ans), PS seuls sur
+    // les gains. Si la carte Recyclage est active, le net suit SA répartition
+    // (plafonds + cascade des cartes) et la part non répartie RESTE dans le
+    // PEE, disponible ; sinon, tout part en épargne (comportement historique).
+    // Après le snapshot, pour que la dernière valeur du PEE reste visible.
     if (currentAge === ageRetraitePEE) {
+      const recyR = params.recyclagePEE;
+      const repR = (recyR && recyR.actif
+        ? (Array.isArray(recyR.repartition) && recyR.repartition.length
+          ? recyR.repartition
+          : [{ cible: recyR.cible || 'PEA', pct: Math.round(((recyR.part === undefined ? 1 : recyR.part)) * 100) }])
+        : [{ cible: 'Épargne', pct: 100 }])
+        .map(r => ({ cible: r.cible, pct: Math.max(0, Number(r.pct) || 0) }))
+        .filter(r => r.pct > 0 && r.cible);
+      let sommeR = repR.reduce((a, r) => a + r.pct, 0);
+      if (sommeR > 100) { const k = 100 / sommeR; repR.forEach(r => { r.pct *= k; }); sommeR = 100; }
+      if (sommeR <= 0) { repR.push({ cible: 'Épargne', pct: 100 }); sommeR = 100; }
+      let infoRetraite = null;
       placSims.forEach(ps => {
         if (!ps.isPEE || ps.value <= 0) return;
-        const gains = Math.max(0, ps.totalGains);
-        const taxRate = getPlacementTaxRate(ps, year);
-        const taxes = gains * taxRate;
-        epar += ps.value - taxes;
-        ps.value = 0;
-        ps.totalApports = 0;
-        ps.totalGains = 0;
+        const partTotale = sommeR / 100;
+        const brut = ps.value * partTotale;
+        const apportRetire = ps.totalApports * partTotale;
+        const gains = Math.max(0, brut - apportRetire);
+        const taxes = gains * getPlacementTaxRate(ps, year);
+        const net = brut - taxes;
+        ps.value -= brut;
+        ps.totalApports = Math.max(0, ps.totalApports - apportRetire);
+        ps.totalGains = ps.value - ps.totalApports;
+        for (const r of repR) crediterCible(r.cible, net * (r.pct / sommeR));
+        if (!infoRetraite) infoRetraite = { brut: 0, ps: 0, net: 0, cible: repR.map(r => `${r.cible} ${Math.round(r.pct)} %`).join(' · ') };
+        infoRetraite.brut += brut;
+        infoRetraite.ps += taxes;
+        infoRetraite.net += net;
       });
+      if (infoRetraite) {
+        for (const k of ['brut', 'ps', 'net']) infoRetraite[k] = Math.round(infoRetraite[k]);
+        const dernier = snapshots[snapshots.length - 1];
+        if (dernier) dernier.peeRetraite = infoRetraite; // affiché sur la ligne R du tableau
+      }
     }
 
     if (year === years) break;

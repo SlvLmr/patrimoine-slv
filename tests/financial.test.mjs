@@ -312,3 +312,21 @@ test('transfert vers un PEA plein : l\'excédent suit la cascade, aucun euro per
   assert.ok(dAv > 9000, `l'AV reçoit ~10 000 € d'excédent (reçu : ${dAv})`);
   assert.ok(Math.abs(dPea + dAv - 20000) < 50, `rien ne se perd : ${dPea} + ${dAv} ≈ 20 000`);
 });
+
+test('retraite : le PEE restant est débloqué selon la carte Recyclage, visible et sans perte', () => {
+  const an = new Date().getFullYear();
+  const mk = (recyclagePEE) => { const st = storeRecyclage(recyclagePEE); st.getAll().parametres.ageRetraite = 46; return st; };
+  const recy = { actif: true, repartition: [{ cible: 'PEA', pct: 60 }, { cible: 'Épargne', pct: 20 }], delai: 5, debutAnnee: an + 50, etalerStock: false };
+  const snaps = computeProjection(mk(recy));
+  const sR = snaps.find(x => x.calendarYear === an + 3);
+  assert.ok(sR.peeRetraite && sR.peeRetraite.brut > 0, 'liquidation signalée sur la ligne retraite');
+  assert.ok(sR.peeRetraite.ps > 0 && sR.peeRetraite.net < sR.peeRetraite.brut, 'PS prélevés sur les gains');
+  assert.ok(sR.peeRetraite.cible.includes('PEA 60 %'), 'la répartition de la carte est suivie');
+  const sApres = snaps.find(x => x.calendarYear === an + 4);
+  assert.ok(sApres.placementById.pee1 > 0, 'la part non répartie (20 %) reste dans le PEE');
+  assert.ok(sApres.apportById.pea1 > snaps.find(x => x.calendarYear === an + 2).apportById.pea1, 'le PEA reçoit sa part');
+  const sansCarte = computeProjection(mk(null));
+  const sR2 = sansCarte.find(x => x.calendarYear === an + 3);
+  assert.ok(sR2.peeRetraite && sR2.peeRetraite.cible.includes('Épargne'), 'carte inactive → tout vers l\'épargne');
+  assert.equal(sansCarte.find(x => x.calendarYear === an + 4).placementById.pee1, 0, 'carte inactive → PEE vidé');
+});
