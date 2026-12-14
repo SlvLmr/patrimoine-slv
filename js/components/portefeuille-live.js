@@ -26,6 +26,28 @@ function valeurLiveDe(l) {
   return q && Number(q.prix) > 0 ? qty * Number(q.prix) : null;
 }
 
+// Surcouche d'affichage pour les lignes d'un enfant : si une ligne de
+// Performance du meme enfant porte le meme nom, c'est SA valorisation au
+// dernier cours qui s'affiche a la place de la valeur saisie — la saisie
+// n'est JAMAIS reecrite (regle d'or), elle reste le repli sans cours. Les
+// lignes live sans equivalent declare sont ajoutees a la suite.
+export function appliquerValoLiveEnfant(store, prenom, lignesManuelles) {
+  const live = (store.get('perfLive')?.lignes || []).filter(l => ((l.titulaire || '').trim()) === prenom);
+  const parNom = {};
+  for (const l of live) {
+    const v = valeurLiveDe(l);
+    if (v == null) continue;
+    const cle = (l.nom || '').trim().toLowerCase();
+    if (cle) parNom[cle] = v;
+  }
+  const decorees = lignesManuelles.map(x => {
+    const v = parNom[(x.nom || '').trim().toLowerCase()];
+    return v != null ? { ...x, montant: Math.round(v * 100) / 100 } : x;
+  });
+  decorees.push(...lignesLiveEnfant(store, prenom, lignesManuelles.map(x => x.nom)));
+  return decorees;
+}
+
 // Lignes de Performance appartenant a un enfant (titulaire = prenom), valorisees
 // au dernier cours — servies aux cartes Enfants (ici et dans patrimoine.js),
 // en ecartant celles qui doublonneraient un avoir deja declare (nomsDeja).
@@ -160,12 +182,12 @@ export function render(store, prefs) {
   };
   const enfantsParEnfant = enfantsCfg.map(e => {
     const prenom = (e.prenom || '').trim() || 'Enfant';
-    const lignes = [
+    // Valeurs saisies remplacees A L'AFFICHAGE par le dernier cours quand une
+    // ligne Performance du meme enfant porte le meme nom (saisie jamais reecrite)
+    const lignes = appliquerValoLiveEnfant(store, prenom, [
       ...(e.livrets || []).map(l => ({ nom: l.nom || 'Livret', montant: Number(l.montant) || 0 })),
       ...(e.placements || []).map(pl => ({ nom: pl.nom || pl.type || 'Placement', montant: Number(pl.valeur) || Number(pl.apport) || 0 })),
-    ].filter(d => d.montant > 0);
-    // + les lignes suivies en live dans Performance au nom de cet enfant
-    lignes.push(...lignesLiveEnfant(store, prenom, lignes.map(x => x.nom)));
+    ]).filter(d => d.montant > 0);
     // Le memo « DCA cumule » (coches mensuelles) ne s'affiche que tant que
     // l'enfant n'a pas de ligne live : des qu'elle existe, c'est un doublon
     const aLigneLive = (store.get('perfLive')?.lignes || []).some(l => ((l.titulaire || '').trim()) === prenom);
