@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215c';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215d';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215c';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261215c';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215d';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261215d';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -106,7 +106,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215c';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215d';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -954,11 +954,9 @@ export function render(store) {
                 <td class="px-1 py-1 text-center text-[9px] font-bold ${bt} ${fire.couvertureFire >= 1 ? 'text-orange-400' : fire.couvertureFire >= 0.8 ? 'text-yellow-400/80' : 'text-gray-500'}">${Math.round(fire.couvertureFire * 100)}%${isFireFirst ? ' 🔥' : ''}</td>
               </tr>
               ${(() => {
-                const scnActif = store.get('parametres')?.scenarioActif || 'neutre';
-                const toutes = lireNotesAnnee((store.get('notesAnnees') || {})[String(s.calendarYear)]);
-                const visibles = toutes.filter(n => !n.scn || n.scn === 'tous' || n.scn === scnActif);
+                // Toutes les notes de l'année, quel que soit le scénario actif
+                const visibles = lireNotesAnnee((store.get('notesAnnees') || {})[String(s.calendarYear)]);
                 if (!visibles.length) return '';
-                const ETIQ = { pessimiste: 'pess.', optimiste: 'opt.' };
                 return `
               <tr class="note-annee-ligne" data-year="${s.calendarYear}">
                 <td colspan="${18 + groupKeys.length}" class="text-left px-3 py-0.5 text-[10px]" style="background:rgba(85,94,107,.07);border-left:2px solid #8A93A3">
@@ -966,7 +964,6 @@ export function render(store) {
                     <span>💬 <b>${s.calendarYear}</b></span>
                     ${visibles.map((n, i) => `${i > 0 ? '<span style="color:#C2C7CE">·</span>' : ''}<span class="inline-flex items-center gap-1">
                       <span class="note-edit cursor-pointer hover:underline underline-offset-2" data-year="${s.calendarYear}" data-note-id="${n.id}" title="Modifier cette note">${String(n.texte).replace(/</g, '&lt;')}</span>
-                      ${n.scn && n.scn !== 'tous' && n.scn !== 'neutre' ? `<span class="text-[8px] uppercase tracking-wide font-bold" style="color:#8A93A3">${ETIQ[n.scn] || n.scn}</span>` : ''}
                       <button class="note-suppr px-0.5 hover:opacity-60 transition" style="color:#8F3A44" data-year="${s.calendarYear}" data-note-id="${n.id}" title="Supprimer cette note">✕</button>
                     </span>`).join('')}
                   </span>
@@ -2108,7 +2105,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215c');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215d');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2734,12 +2731,11 @@ export function mount(store, navigate) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const annee = btn.dataset.year;
-      const scnActif = store.get('parametres')?.scenarioActif || 'neutre';
       promptModal(`Note sur ${annee}`, '', (val) => {
         const texte = String(val || '').trim();
         if (!texte) return;
-        majNotes(annee, (liste) => [...liste, { id: 'n' + Date.now(), texte, scn: scnActif }]);
-      }, { label: `Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre… La note sera liée au scénario « ${scnActif} ».`, placeholder: 'Ex. : solde du crédit maison cette année-là', allowEmpty: true });
+        majNotes(annee, (liste) => [...liste, { id: 'n' + Date.now(), texte, scn: 'tous' }]);
+      }, { label: 'Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre…', placeholder: 'Ex. : solde du crédit maison cette année-là', allowEmpty: true });
     });
   });
   document.querySelectorAll('.note-edit').forEach(el => {
