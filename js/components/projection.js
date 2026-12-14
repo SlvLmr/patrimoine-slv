@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215b';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215c';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215b';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261215b';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215c';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261215c';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -28,6 +28,22 @@ function lireNotesAnnee(brut) {
   if (!brut) return [];
   if (typeof brut === 'string') return [{ id: 'legacy', texte: brut, scn: 'tous' }];
   return Array.isArray(brut) ? brut.filter(n => n && n.texte) : [];
+}
+
+// Pilules de scénario (Pessimiste / Neutre / Optimiste) — affichées en haut
+// de page ET dans le panneau Paramètres ; le gestionnaire [data-scn-charge]
+// câble toutes les occurrences d'un coup.
+function pillulesScenario(store) {
+  const scn = store.get('parametres')?.scenariosRendements || {};
+  const actif = store.get('parametres')?.scenarioActif || '';
+  return ['pessimiste', 'neutre', 'optimiste'].map(id => {
+    const plein = !!scn[id];
+    const lbl = id.charAt(0).toUpperCase() + id.slice(1);
+    const style = actif === id && plein ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F'
+      : plein ? 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'
+      : 'background:transparent;color:#9AA0AA;border-color:rgba(173,170,161,.4)';
+    return `<button data-scn-charge="${id}" ${plein ? '' : 'disabled'} class="text-[11px] font-semibold px-2.5 py-1 rounded-full border transition ${plein ? 'hover:opacity-80' : 'cursor-default'}" style="${style}" title="${plein ? 'Charger ce jeu de rendements' : 'Vide — mémorise d\'abord tes % dedans'}">${lbl}</button>`;
+  }).join('');
 }
 
 // Montants compacts pour les cellules du tableau : au-delà du million,
@@ -90,7 +106,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215b';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215c';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -321,18 +337,7 @@ export function render(store) {
               <span class="text-base font-bold text-gray-300 uppercase tracking-wide">Placements</span>
               <button id="proj-add-plac-global" class="ml-2 w-8 h-8 flex items-center justify-center rounded-lg bg-accent-green/25 text-accent-green hover:bg-accent-green/40 transition text-xl font-bold shadow-sm shadow-gray-500/20" title="Ajouter un placement">+</button>
               <span class="ml-0 sm:ml-3 text-[10px] uppercase tracking-wider font-semibold text-gray-500 basis-full sm:basis-auto mt-1 sm:mt-0">Scénario</span>
-              ${(() => {
-                const scn = store.get('parametres')?.scenariosRendements || {};
-                const actif = store.get('parametres')?.scenarioActif || '';
-                return ['pessimiste', 'neutre', 'optimiste'].map(id => {
-                  const plein = !!scn[id];
-                  const lbl = id.charAt(0).toUpperCase() + id.slice(1);
-                  const style = actif === id && plein ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F'
-                    : plein ? 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'
-                    : 'background:transparent;color:#9AA0AA;border-color:rgba(173,170,161,.4)';
-                  return `<button data-scn-charge="${id}" ${plein ? '' : 'disabled'} class="text-[11px] font-semibold px-2.5 py-1 rounded-full border transition ${plein ? 'hover:opacity-80' : 'cursor-default'}" style="${style}" title="${plein ? 'Charger ce jeu de rendements' : 'Vide — mémorise d\'abord tes % dedans'}">${lbl}</button>`;
-                }).join('');
-              })()}
+              ${pillulesScenario(store)}
               <button id="btn-scn-memoriser" class="text-[11px] font-semibold px-2 py-1 rounded-lg transition hover:opacity-80" style="color:#947A36;background:rgba(185,160,92,.14)" title="Mémoriser les % actuels dans un scénario">💾 Mémoriser sous…</button>
             </div>
             ${(() => {
@@ -690,6 +695,10 @@ export function render(store) {
         const firstImmo = first?.immobilier || 0;
         const firstFin = first?.totalLiquiditesNettes || 0;
         return `
+      <div class="flex items-center justify-end gap-1.5 flex-wrap -mt-1">
+        <span class="text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
+        ${pillulesScenario(store)}
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 sm:gap-4">
         <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card">
           <p class="text-sm text-gray-400 mb-2">${first?.label || 'Fin ' + new Date().getFullYear()}</p>
@@ -2099,7 +2108,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215b');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215c');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
