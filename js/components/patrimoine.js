@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261214z';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261215a';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214z';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215a';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261214z';
+import * as Organigramme from './portefeuille-live.js?v=20261215a';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -61,9 +61,10 @@ function donneesJour(store) {
   const epargne = store.get('actifs.epargne') || [];
   const totalEpargne = epargne.reduce((s, e) => s + (Number(e.solde) || 0), 0);
 
-  // Valorisation live (Performance live) a l'affichage : quantite × dernier
-  // cours connu quand la ligne est suivie ; repli sur la valeur saisie sinon.
-  const placements = Organigramme.placementsAvecValoLive(store, store.get('actifs.placements') || []);
+  // Performance fait foi : chaque enveloppe suivie dans Performance affiche
+  // SES lignes au dernier cours, et rien d'autre ; une enveloppe sans suivi
+  // garde les saisies (repli). Affichage seulement, saisies jamais réécrites.
+  const placements = Organigramme.placementsSelonPerformance(store, store.get('actifs.placements') || []);
   const parEnv = {};
   for (const p of placements) {
     const env = normEnv(p);

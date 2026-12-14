@@ -65,6 +65,51 @@ export function lignesLiveEnfant(store, prenom, nomsDeja) {
   return out;
 }
 
+// Performance fait FOI par enveloppe : pour chaque enveloppe ayant au moins
+// une ligne Performance valorisable (mes lignes, sans titulaire), l'affichage
+// de Patrimoine montre CES lignes et rien d'autre — une seule source de
+// vérité, zéro jeu de correspondance nom/ISIN. Une enveloppe sans suivi
+// Performance garde les saisies (repli). Purement affichage : les saisies
+// ne sont jamais réécrites (règle d'or).
+export function placementsSelonPerformance(store, placements) {
+  const lignes = (store.get('perfLive')?.lignes || []).filter(l => !((l.titulaire || '').trim()));
+  if (!lignes.length) return placements;
+  const envCle = (e, cat) => {
+    const x = (e || '').toUpperCase();
+    if (x.startsWith('PEA')) return 'PEA';
+    if (x === 'AV') return 'AV';
+    if (x === 'PEE') return 'PEE';
+    if (x.startsWith('CTO')) return 'CTO';
+    if (x === 'CRYPTO' || cat === 'Crypto') return 'CRYPTO';
+    return 'AUTRES';
+  };
+  const liveParEnv = {};
+  for (const l of lignes) {
+    const v = valeurLiveDe(l);
+    if (v == null) continue;
+    const env = envCle(l.enveloppe, l.regime === 'crypto' ? 'Crypto' : '');
+    (liveParEnv[env] = liveParEnv[env] || []).push({ l, v });
+  }
+  if (!Object.keys(liveParEnv).length) return placements;
+  const out = placements.filter(p => !liveParEnv[envCle(p.enveloppe, p.categorie)]);
+  for (const arr of Object.values(liveParEnv)) {
+    for (const { l, v } of arr) {
+      const investi = (l.apports || []).filter(a => Number(a.montant) > 0)
+        .reduce((s, a) => s + Number(a.montant), 0) || Number(l.investi) || 0;
+      out.push({
+        id: 'perflive-' + l.id,
+        nom: l.nom || 'Ligne suivie',
+        isin: l.isin || '',
+        enveloppe: l.enveloppe || 'Autre',
+        categorie: l.regime === 'crypto' ? 'Crypto' : 'ETF',
+        apport: Math.round(investi * 100) / 100,
+        valeur: Math.round(v * 100) / 100,
+      });
+    }
+  }
+  return out;
+}
+
 export function placementsAvecValoLive(store, placements) {
   // Seules MES lignes (sans titulaire) alimentent mes enveloppes — celles des
   // enfants vont dans leur carte via lignesLiveEnfant
@@ -120,7 +165,7 @@ export function render(store, prefs) {
   const bankNames = store.getBankNames();
   const comptes = store.get('actifs.comptesCourants') || [];
   const epargne = store.get('actifs.epargne') || [];
-  const placements = placementsAvecValoLive(store, store.get('actifs.placements') || []);
+  const placements = placementsSelonPerformance(store, store.get('actifs.placements') || []);
   const immobilier = store.get('actifs.immobilier') || [];
   const emprunts = store.get('passifs.emprunts') || [];
 
