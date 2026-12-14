@@ -907,19 +907,26 @@ export function computeProjection(store, overrides = {}) {
         for (const ps of placSims) {
           if (!ps.isPEE || ps.value <= 0) continue;
           const anneeSource = calYear - delai;
-          let trancheApport = 0;
-          let facteur = 1;
+          // Les deux composantes s'ADDITIONNENT (avant, un « else if » faisait
+          // sauter le 5e cinquième du stock l'année où la tranche N-5 retombe
+          // sur l'année courante) : tranche versée il y a 5 ans + cinquième du
+          // stock présent au départ, chacune valorisée à son propre facteur.
+          let trancheApport = 0;      // capital retiré (base apports)
+          let trancheValorisee = 0;   // valeur de la tranche, croissance comprise
           if (anneeSource >= currentCalendarYear) {
-            trancheApport += (getDcaForYear(ps, anneeSource) || 0) * 12;
-            for (const c of ps.peeContributions) if (c.year === anneeSource) trancheApport += Number(c.montant) || 0;
-            facteur = Math.pow(1 + (ps.rendement || 0), delai);
-          } else if (recy.etalerStock !== false && (calYear - debutRecy) < delai) {
-            trancheApport += (ps.apportInitial || 0) / delai;
-            facteur = Math.pow(1 + (ps.rendement || 0), Math.max(0, calYear - currentCalendarYear));
+            let t = (getDcaForYear(ps, anneeSource) || 0) * 12;
+            for (const c of ps.peeContributions) if (c.year === anneeSource) t += Number(c.montant) || 0;
+            trancheApport += t;
+            trancheValorisee += t * Math.pow(1 + (ps.rendement || 0), delai);
+          }
+          if (recy.etalerStock !== false && (calYear - debutRecy) < delai) {
+            const t = (ps.apportInitial || 0) / delai;
+            trancheApport += t;
+            trancheValorisee += t * Math.pow(1 + (ps.rendement || 0), Math.max(0, calYear - currentCalendarYear));
           }
           if (trancheApport <= 0) continue;
           const partTotale = sommePct / 100;
-          const brut = Math.min(ps.value, trancheApport * facteur) * partTotale;
+          const brut = Math.min(ps.value, trancheValorisee) * partTotale;
           if (brut <= 0) continue;
           const apportRetire = Math.min(trancheApport * partTotale, brut);
           const gainsRetires = Math.max(0, brut - apportRetire);

@@ -343,3 +343,17 @@ test('AV pleine : valeur écrêtée à 300 k€ dans le tableau, les apports sui
   assert.ok(snaps[3].placementById.ctobb1 > 1000, 'le CTO BB (carte AV pleine) reçoit l\'excédent');
   assert.ok(snaps[3].apportById.ctobb1 > 1000, 'avec sa part d\'apports');
 });
+
+test('recyclage PEE : le 5e cinquième du stock n\'est pas avalé par la tranche N-5', () => {
+  const an = new Date().getFullYear();
+  // Stock initial seul, aucun versement l'année courante : à an+5, seule la
+  // part stock existe — elle doit être débloquée (avant le correctif, la
+  // branche « tranche N-5 » vide prenait la main en exclusif et rendait 0).
+  const avec = computeProjection(storeRecyclage({ actif: true, repartition: [{ cible: 'Épargne', pct: 100 }], delai: 5, debutAnnee: an + 1, etalerStock: true }));
+  const s5 = avec.find(x => x.calendarYear === an + 5);
+  assert.ok(s5.recyclage && s5.recyclage.brut > 0, `le 5e cinquième du stock est débloqué à an+5 (${s5.recyclage?.brut ?? 'rien'})`);
+  // Et il contient AUSSI la tranche DCA versée l'année courante (100 €/mois × 12)
+  const sans = computeProjection(storeRecyclage({ actif: true, repartition: [{ cible: 'Épargne', pct: 100 }], delai: 5, debutAnnee: an + 1, etalerStock: false }));
+  const s5sans = sans.find(x => x.calendarYear === an + 5);
+  assert.ok(s5.recyclage.brut > (s5sans.recyclage?.brut || 0), 'stock + tranche N-5 s\'additionnent');
+});
