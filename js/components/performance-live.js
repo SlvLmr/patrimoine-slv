@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214w';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214x';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -438,10 +438,10 @@ async function rafraichir(store, { force = false } = {}) {
 async function chargerHisto(isin) {
   const cache = lireCache(CACHE_HISTO);
   const c = cache[isin];
-  if (c && c.v === 2 && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
-  // 16 ans de profondeur : il faut la clôture de l'année N-16 pour calculer
-  // la performance de l'année N-15 (15 barres + l'année en cours)
-  const depuis = `${new Date().getFullYear() - 16}-12-01`;
+  if (c && c.v === 3 && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
+  // 21 ans de profondeur : il faut la clôture de l'année N-21 pour la stat
+  // sur 20 ans révolus (les barres, elles, couvrent 15 ans + l'année en cours)
+  const depuis = `${new Date().getFullYear() - 21}-12-01`;
   const r = await fetch(`${RELAIS}/api/histo?isin=${encodeURIComponent(isin)}&from=${depuis}`);
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || 'historique indisponible');
@@ -462,7 +462,9 @@ async function chargerHisto(isin) {
   };
   const [cumul5, moyenne5] = periode(5);
   const [cumul10, moyenne10] = periode(10);
-  const histo = { v: 2, annees, cumul5, moyenne5, cumul10, moyenne10, ts: Date.now() };
+  const [cumul15, moyenne15] = periode(15);
+  const [cumul20, moyenne20] = periode(20);
+  const histo = { v: 3, annees, cumul5, moyenne5, cumul10, moyenne10, cumul15, moyenne15, cumul20, moyenne20, ts: Date.now() };
   cache[isin] = histo;
   ecrireCache(CACHE_HISTO, cache);
   return histo;
@@ -490,7 +492,7 @@ function histoHtml(h, anneeCourante) {
     : '';
   return `
     <div class="flex items-end gap-2 overflow-x-auto pb-1" style="border-bottom:1px solid rgba(85,94,107,.35)">${barres}</div>
-    ${ligne(h.cumul5, h.moyenne5, 5)}${ligne(h.cumul10, h.moyenne10, 10)}
+    ${ligne(h.cumul5, h.moyenne5, 5)}${ligne(h.cumul10, h.moyenne10, 10)}${ligne(h.cumul15, h.moyenne15, 15)}${ligne(h.cumul20, h.moyenne20, 20)}
     <p class="text-[10px] text-gray-600 mt-1.5">Performance du support (cours publics, 31 déc. → 31 déc., en euros) — indépendante de tes versements.</p>`;
 }
 
