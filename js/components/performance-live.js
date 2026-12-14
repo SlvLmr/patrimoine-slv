@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214x';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214y';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -493,6 +493,7 @@ function histoHtml(h, anneeCourante) {
   return `
     <div class="flex items-end gap-2 overflow-x-auto pb-1" style="border-bottom:1px solid rgba(85,94,107,.35)">${barres}</div>
     ${ligne(h.cumul5, h.moyenne5, 5)}${ligne(h.cumul10, h.moyenne10, 10)}${ligne(h.cumul15, h.moyenne15, 15)}${ligne(h.cumul20, h.moyenne20, 20)}
+    ${(h.cumul15 == null || h.cumul20 == null) && h.annees.length ? `<p class="text-[10px] text-gray-600 mt-1">Support coté depuis ${h.annees[0][0] - 1} : ${h.cumul15 == null ? 'les stats 15 et 20 ans' : 'la stat 20 ans'} apparaîtront quand son historique le permettra — aucun chiffre n'est reconstitué.</p>` : ''}
     <p class="text-[10px] text-gray-600 mt-1.5">Performance du support (cours publics, 31 déc. → 31 déc., en euros) — indépendante de tes versements.</p>`;
 }
 
