@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214n';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214o';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214n';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214n';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214o';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214o';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -90,7 +90,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214n';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214o';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -965,7 +965,8 @@ export function render(store) {
         </div>
       </div>
 
-      <!-- Synthèse fiscale — collapsible -->
+      <!-- Pour aller plus loin : quatre volets dans une seule carte accordéon -->
+      <div class="card-dark rounded-xl overflow-hidden divide-y divide-dark-400/15">
       ${(() => {
         const fiscalSnap = snapshots[snapshots.length - 1];
         if (!fiscalSnap || groupKeys.length === 0) return '';
@@ -1012,14 +1013,16 @@ export function render(store) {
         const totNet = fiscalRows.reduce((s, r) => s + r.net, 0);
 
         return `
-      <details class="card-dark rounded-xl group">
-        <summary class="flex items-center justify-between px-3 sm:px-5 py-3 cursor-pointer select-none">
-          <div class="flex items-center gap-2 min-w-0">
-            <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2v16z"/></svg>
-            <h2 class="text-base sm:text-lg font-semibold text-gray-200">Synth\u00e8se fiscale</h2>
-            <span class="text-[10px] text-gray-600 italic hidden sm:inline">Fin ${fiscalSnap.calendarYear} \u00b7 \u00c2ge ${fiscalSnap.age}</span>
+      <details class="group">
+        <summary class="flex items-center justify-between gap-3 px-3 sm:px-5 py-3 cursor-pointer select-none hover:bg-dark-700/30 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(31,58,95,.10)"><svg class="w-3.5 h-3.5" style="color:#1F3A5F" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2v16z"/></svg></span>
+            <span class="text-sm font-semibold text-gray-200">Synth\u00e8se fiscale</span>
           </div>
-          <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span class="text-[10px] text-gray-500 tabular-nums hidden sm:inline">Net ${fmtM(totNet)} \u00b7 fin ${fiscalSnap.calendarYear} \u00b7 \u00e0 jour auto</span>
+            <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
         </summary>
         <div class="px-3 sm:px-5 pb-5">
           <div class="overflow-x-auto">
@@ -1060,7 +1063,7 @@ export function render(store) {
               </tfoot>
             </table>
           </div>
-          <p class="text-[10px] text-gray-600 mt-3">Estimation bas\u00e9e sur les r\u00e8gles fiscales en vigueur. PFU\u00a0=\u00a030% (IR 12,8% + PS 17,2%). AV &gt;8\u00a0ans\u00a0: abattement de 4\u00a0600\u00a0\u20ac (c\u00e9libataire) sur les gains avant IR \u00e0 7,5%. Livrets r\u00e9glement\u00e9s exon\u00e9r\u00e9s.</p>
+          <p class="text-[10px] text-gray-600 mt-3">Estimation bas\u00e9e sur les r\u00e8gles fiscales 2026, recalcul\u00e9e \u00e0 chaque projection. PFU\u00a0=\u00a0${(PFU * 100).toFixed(1).replace('.', ',')}\u00a0% (IR 12,8\u00a0% + PS ${(PS * 100).toFixed(1).replace('.', ',')}\u00a0%). AV &gt;8\u00a0ans\u00a0: abattement de 4\u00a0600\u00a0\u20ac (c\u00e9libataire) sur les gains avant IR \u00e0 7,5\u00a0%. Livrets r\u00e9glement\u00e9s exon\u00e9r\u00e9s.</p>
         </div>
       </details>`;
       })()}
@@ -1143,14 +1146,16 @@ export function render(store) {
         const refDepenses = fireFd ? fireFd.depenses : fireDepBase;
 
         return `
-      <details class="card-dark rounded-xl group">
-        <summary class="flex items-center justify-between px-3 sm:px-5 py-3 cursor-pointer select-none">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-base">🔥</span>
-            <h2 class="text-base sm:text-lg font-semibold text-gray-200">Stratégie FIRE</h2>
-            ${fireSnap ? `<span class="text-[10px] text-orange-400 font-medium hidden sm:inline">FIRE à ${fireSnap.age} ans (${fireSnap.calendarYear})</span>` : '<span class="text-[10px] text-gray-500 hidden sm:inline">Non atteint sur l\'horizon</span>'}
+      <details class="group">
+        <summary class="flex items-center justify-between gap-3 px-3 sm:px-5 py-3 cursor-pointer select-none hover:bg-dark-700/30 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-sm" style="background:rgba(168,90,46,.10)">🔥</span>
+            <span class="text-sm font-semibold text-gray-200">Stratégie FIRE</span>
           </div>
-          <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          <div class="flex items-center gap-2.5 shrink-0">
+            ${fireSnap ? `<span class="text-[10px] font-medium hidden sm:inline" style="color:#A85A2E">FIRE à ${fireSnap.age} ans (${fireSnap.calendarYear}) · à jour auto</span>` : '<span class="text-[10px] text-gray-500 hidden sm:inline">Non atteint sur l\'horizon · à jour auto</span>'}
+            <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
         </summary>
         <div class="px-3 sm:px-5 pb-5 space-y-4">
 
@@ -1443,14 +1448,16 @@ export function render(store) {
         const hYears = heritageItems.map(h => h.dateInjection ? new Date(h.dateInjection).getFullYear() : '?');
 
         return `
-      <details class="card-dark rounded-xl group">
-        <summary class="flex items-center justify-between px-3 sm:px-5 py-3 cursor-pointer select-none">
-          <div class="flex items-center gap-2 min-w-0">
-            <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-            <h2 class="text-base sm:text-lg font-semibold text-gray-200">Ma stratégie d'investissement</h2>
-            <span class="text-[10px] text-gray-600 italic hidden sm:inline">Cliquer pour modifier</span>
+      <details class="group">
+        <summary class="flex items-center justify-between gap-3 px-3 sm:px-5 py-3 cursor-pointer select-none hover:bg-dark-700/30 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(185,160,92,.12)"><svg class="w-3.5 h-3.5" style="color:#8A702E" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg></span>
+            <span class="text-sm font-semibold text-gray-200">Ma stratégie d'investissement</span>
           </div>
-          <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span class="text-[10px] text-gray-500 italic hidden sm:inline">tes notes libres — le seul volet à remplir toi-même</span>
+            <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
         </summary>
         <div class="px-3 sm:px-5 pb-5 space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1476,13 +1483,16 @@ export function render(store) {
       })()}
 
       <!-- Formules de calcul -->
-      <details class="card-dark rounded-xl group">
-        <summary class="flex items-center justify-between px-3 sm:px-5 py-3 cursor-pointer select-none">
-          <div class="flex items-center gap-2 min-w-0">
-            <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-            <h2 class="text-base sm:text-lg font-semibold text-gray-200">Comment sont calculées les projections</h2>
+      <details class="group">
+        <summary class="flex items-center justify-between gap-3 px-3 sm:px-5 py-3 cursor-pointer select-none hover:bg-dark-700/30 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(47,107,79,.10)"><svg class="w-3.5 h-3.5" style="color:#2F6B4F" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg></span>
+            <span class="text-sm font-semibold text-gray-200">Comment sont calculées les projections</span>
           </div>
-          <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span class="text-[10px] text-gray-500 hidden sm:inline">formules & fiscalité · à jour auto</span>
+            <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
         </summary>
         <div class="px-3 sm:px-5 pb-5 space-y-4 text-sm text-gray-400 leading-relaxed">
 
@@ -1501,26 +1511,26 @@ export function render(store) {
 
             <div class="p-3 rounded-lg bg-dark-800/30 border border-dark-400/15">
               <h3 class="text-accent-cyan font-semibold mb-1">Fiscalité PEA (après 5 ans)</h3>
-              <p>Prélèvements sociaux seuls : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × \${(PS_RATE*100).toFixed(1)}%</code></p>
-              <p class="mt-1 text-xs text-gray-500">Avant 5 ans, c'est la flat tax complète (\${(PFU_RATE*100).toFixed(1)}%). Après 5 ans, exonération d'IR → seuls les PS (\${(PS_RATE*100).toFixed(1)}%) s'appliquent.</p>
+              <p>Prélèvements sociaux seuls : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × ${(PS_RATE*100).toFixed(1)}%</code></p>
+              <p class="mt-1 text-xs text-gray-500">Avant 5 ans, c'est la flat tax complète (${(PFU_RATE*100).toFixed(1)}%). Après 5 ans, exonération d'IR → seuls les PS (${(PS_RATE*100).toFixed(1)}%) s'appliquent.</p>
             </div>
 
             <div class="p-3 rounded-lg bg-dark-800/30 border border-dark-400/15">
-              <h3 class="text-blue-400 font-semibold mb-1">Flat Tax CTO / Crypto (\${(PFU_RATE*100).toFixed(1)}%)</h3>
-              <p>Sur les plus-values : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × \${(PFU_RATE*100).toFixed(1)}%</code></p>
-              <p class="mt-1 text-xs text-gray-500">Le PFU = 12,8% d'IR + \${(PS_RATE*100).toFixed(1)}% de prélèvements sociaux. Appliqué uniquement sur les gains, pas sur le capital investi.</p>
+              <h3 class="text-blue-400 font-semibold mb-1">Flat Tax CTO / Crypto (${(PFU_RATE*100).toFixed(1)}%)</h3>
+              <p>Sur les plus-values : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × ${(PFU_RATE*100).toFixed(1)}%</code></p>
+              <p class="mt-1 text-xs text-gray-500">Le PFU = 12,8% d'IR + ${(PS_RATE*100).toFixed(1)}% de prélèvements sociaux. Appliqué uniquement sur les gains, pas sur le capital investi.</p>
             </div>
 
             <div class="p-3 rounded-lg bg-dark-800/30 border border-dark-400/15">
               <h3 class="text-teal-400 font-semibold mb-1">Assurance Vie</h3>
-              <p>Transmission au décès : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × \${(PS_RATE*100).toFixed(1)}% (PS seuls)</code></p>
+              <p>Transmission au décès : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × ${(PS_RATE*100).toFixed(1)}% (PS seuls)</code></p>
               <p class="mt-1 text-xs text-gray-500">Hypothèse : le contrat n'est jamais racheté et est transmis aux enfants au décès. Les gains sont exonérés d'IR ; seuls les prélèvements sociaux sont dus au dénouement. Abattement transmission : 152 500 € par bénéficiaire (versements avant 70 ans), puis 20%.</p>
             </div>
 
             <div class="p-3 rounded-lg bg-dark-800/30 border border-dark-400/15">
               <h3 class="text-emerald-400 font-semibold mb-1">PEE</h3>
-              <p>Prélèvements sociaux uniquement : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × \${(PS_RATE*100).toFixed(1)}%</code></p>
-              <p class="mt-1 text-xs text-gray-500">Le PEE est exonéré d'IR après 5 ans de blocage. Seuls les PS (\${(PS_RATE*100).toFixed(1)}%) s'appliquent.</p>
+              <p>Prélèvements sociaux uniquement : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × ${(PS_RATE*100).toFixed(1)}%</code></p>
+              <p class="mt-1 text-xs text-gray-500">Le PEE est exonéré d'IR après 5 ans de blocage. Seuls les PS (${(PS_RATE*100).toFixed(1)}%) s'appliquent.</p>
             </div>
 
             <div class="p-3 rounded-lg bg-dark-800/30 border border-dark-400/15">
@@ -1550,6 +1560,7 @@ export function render(store) {
 
         </div>
       </details>
+      </div>
     </div>
   `;
 }
@@ -2088,7 +2099,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214n');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214o');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
