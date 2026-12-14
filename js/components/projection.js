@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215g';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215h';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215g';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261215g';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215h';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261215h';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -110,7 +110,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215g';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215h';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -690,11 +690,19 @@ export function render(store) {
 
       <!-- Summary -->
       ${(() => {
-        // 5 jalons éditables (nouveau défaut : 5, 10, 15, 20, 30 ans) + la
-        // carte « Fin année courante » ; l'ancien réglage kpiYears est laissé
-        // intact en stockage (aucune donnée perdue), kpiYears2 prend le relais
-        const targetYears = (Array.isArray(params.kpiYears2) && params.kpiYears2.length === 5)
-          ? params.kpiYears2 : [5, 10, 15, 20, 30];
+        // Jalons éditables ET supprimables (défaut : 5, 10, 15, 20, 30 ans) +
+        // la carte « Fin année courante » ; la grille s'adapte au nombre de
+        // cartes. L'ancien réglage kpiYears reste intact en stockage.
+        const targetYears = Array.isArray(params.kpiYears2)
+          ? params.kpiYears2.slice(0, 5) : [5, 10, 15, 20, 30];
+        const nbCartes = 1 + targetYears.length + (targetYears.length < 5 ? 1 : 0);
+        const grilles = {
+          1: 'grid-cols-1', 2: 'grid-cols-1 sm:grid-cols-2',
+          3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+          4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+          5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5',
+          6: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6',
+        };
         const firstNet = first?.patrimoineNet || 0;
         const firstImmo = first?.immobilier || 0;
         const firstFin = first?.totalLiquiditesNettes || 0;
@@ -703,7 +711,7 @@ export function render(store) {
         <span class="text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
         ${pillulesScenario(store)}
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 sm:gap-4">
+      <div class="grid ${grilles[nbCartes] || grilles[6]} gap-3 sm:gap-4">
         <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card">
           <p class="text-sm text-gray-400 mb-2">${first?.label || 'Fin ' + new Date().getFullYear()}</p>
           <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstNet).replace(/[\u202f\u00a0]/g, ' ')}</p>
@@ -723,7 +731,8 @@ export function render(store) {
           const evolPct = firstNet ? evol / Math.abs(firstNet) : 0;
           const glows = ['glow-blue', 'glow-green', 'glow-blue'];
           return `
-        <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card ${glows[i % 3]}">
+        <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card ${glows[i % 3]} relative group/kpi">
+          <button class="kpi-del absolute top-2 right-2 text-[11px] opacity-0 group-hover/kpi:opacity-100 transition hover:opacity-70" style="color:#8F3A44" data-kpi-del="${i}" title="Supprimer ce jalon">✕</button>
           <p class="text-sm text-gray-400 mb-2">Fin ${targetCalYear} <span class="text-gray-600">(+<input type="number" class="kpi-year-input bg-transparent border-b border-dashed border-gray-600 w-8 text-center text-gray-400 focus:border-accent-cyan focus:text-gray-200 outline-none" value="${targetYr}" min="1" max="50" data-kpi-idx="${i}"> ans)</span></p>
           <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#947A36">${formatCurrency(net).replace(/[\u202f\u00a0]/g, ' ')}</p>
           <div class="flex gap-3 mt-2 text-xs">
@@ -739,6 +748,8 @@ export function render(store) {
           </div>
         </div>`;
         }).join('')}
+        ${targetYears.length < 5 ? `
+        <button id="kpi-add" class="rounded-xl border-2 border-dashed flex items-center justify-center text-[12px] font-semibold transition hover:bg-dark-700/30" style="border-color:rgba(173,170,161,.45);color:#9AA0AA;min-height:96px" title="Ajouter un jalon">+ jalon</button>` : ''}
       </div>`;
       })()}
 
@@ -2109,7 +2120,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215g');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215h');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2451,11 +2462,32 @@ export function mount(store, navigate) {
       const idx = parseInt(input.dataset.kpiIdx);
       const val = parseInt(input.value) || 1;
       const stocke = store.get('parametres.kpiYears2');
-      const current = (Array.isArray(stocke) && stocke.length === 5) ? [...stocke] : [5, 10, 15, 20, 30];
+      const current = Array.isArray(stocke) ? [...stocke] : [5, 10, 15, 20, 30];
       current[idx] = Math.max(1, Math.min(50, val));
       store.set('parametres.kpiYears2', current);
       navigate('projection');
     });
+  });
+  // Jalons : suppression au ✕, ajout via la case « + jalon »
+  document.querySelectorAll('[data-kpi-del]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const stocke = store.get('parametres.kpiYears2');
+      const current = Array.isArray(stocke) ? [...stocke] : [5, 10, 15, 20, 30];
+      current.splice(parseInt(btn.dataset.kpiDel), 1);
+      store.set('parametres.kpiYears2', current);
+      navigate('projection');
+    });
+  });
+  document.getElementById('kpi-add')?.addEventListener('click', () => {
+    const stocke = store.get('parametres.kpiYears2');
+    const current = Array.isArray(stocke) ? [...stocke] : [5, 10, 15, 20, 30];
+    const defauts = [5, 10, 15, 20, 30];
+    const prochain = defauts.find(x => !current.includes(x)) ?? Math.min(50, (current[current.length - 1] || 0) + 5);
+    current.push(prochain);
+    current.sort((a, b) => a - b);
+    store.set('parametres.kpiYears2', current.slice(0, 5));
+    navigate('projection');
   });
 
   // Update params

@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261215g';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261215h';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215g';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215h';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261215g';
+import * as Organigramme from './portefeuille-live.js?v=20261215h';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -263,13 +263,17 @@ function chapitre2Html(store, d) {
   const annee = new Date().getFullYear();
   const parEnvDca = {};
   // Le DCA vit dans les FICHES saisies (c'est là qu'il s'édite, table en bas) —
-  // pas dans les lignes Performance qui remplacent l'affichage des valeurs
+  // pas dans les lignes Performance qui remplacent l'affichage des valeurs.
+  // Les hausses programmées (dcaOverrides) pour l'an prochain s'affichent
+  // en « dès janvier N+1 » sans gonfler le total du mois courant.
   for (const p of (store.get('actifs.placements') || [])) {
     const dca = getDcaForYear(p, annee);
-    if (dca > 0) {
+    const dcaProchain = getDcaForYear(p, annee + 1);
+    if (dca > 0 || dcaProchain > 0) {
       const env = normEnv(p);
-      (parEnvDca[env] = parEnvDca[env] || { total: 0, noms: [] });
+      (parEnvDca[env] = parEnvDca[env] || { total: 0, aVenir: 0, noms: [] });
       parEnvDca[env].total += dca;
+      if (dcaProchain > dca) parEnvDca[env].aVenir += dcaProchain - dca;
       parEnvDca[env].noms.push(p.nom || 'Placement');
     }
   }
@@ -277,13 +281,15 @@ function chapitre2Html(store, d) {
   let dcaEnfants = 0;
   for (const e of enfantsCfg) for (const pl of (e.placements || [])) dcaEnfants += getDcaForYear(pl, annee);
   const totalDCA = Object.values(parEnvDca).reduce((s, g) => s + g.total, 0) + dcaEnfants;
+  const totalAVenir = Object.values(parEnvDca).reduce((s, g) => s + g.aVenir, 0);
 
-  if (totalDCA <= 0) return `<p class="text-xs text-gray-600 px-1">Aucun DCA mensuel saisi — les versements se règlent dans la table « Détail » en bas.</p>`;
+  if (totalDCA <= 0 && totalAVenir <= 0) return `<p class="text-xs text-gray-600 px-1">Aucun DCA mensuel saisi — les versements se règlent dans la table « Détail » en bas.</p>`;
 
   const cartes = [...Object.entries(parEnvDca).sort((a, b) => b[1].total - a[1].total).map(([env, g]) => `
     <div class="card-dark rounded-xl px-4 py-3" style="border-top:3px solid ${SEG_COLORS[env] || '#9AA0AA'}">
       <p class="text-[9.5px] uppercase tracking-widest font-bold text-gray-500">${env}</p>
       <p class="text-base font-bold text-gray-100 tabular-nums mt-0.5">${formatCurrency(g.total)}</p>
+      ${g.aVenir > 0 ? `<p class="text-[10px] font-semibold tabular-nums" style="color:#947A36">+${formatCurrency(g.aVenir)} dès janv. ${annee + 1}</p>` : ''}
       <p class="text-[10px] text-gray-600 truncate">${g.noms.join(' · ')}</p>
     </div>`),
   ...(dcaEnfants > 0 ? [`
@@ -298,6 +304,7 @@ function chapitre2Html(store, d) {
       <span class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">DCA mensuel total</span>
       <span class="text-xl font-bold tabular-nums" style="color:#947A36">${formatCurrency(totalDCA)}</span>
       <span class="text-[11px] text-gray-500 tabular-nums">soit ${formatCurrency(totalDCA * 12)} par an</span>
+      ${totalAVenir > 0 ? `<span class="text-[11px] font-semibold tabular-nums" style="color:#947A36">+${formatCurrency(totalAVenir)}/mois dès janvier ${annee + 1} → ${formatCurrency(totalDCA + totalAVenir)}</span>` : ''}
     </div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">${cartes}</div>`;
 }
