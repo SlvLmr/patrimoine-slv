@@ -1213,52 +1213,9 @@ export function computeProjection(store, overrides = {}) {
       }
     });
 
-    // AV value cap: if total AV value exceeds 300K (from growth), cap at 300K
-    // and redirect excess to overflow targets. DCA is already stopped by the ceiling check above.
-    {
-      const avTotalNow = getAvTotalValue();
-      if (avTotalNow > AV_PLAFOND) {
-        const excess = avTotalNow - AV_PLAFOND;
-        // Distribute excess proportionally from AV placements
-        const avPlacements = placSims.filter(p => p.groupKey === 'Assurance Vie');
-        avPlacements.forEach(ps => {
-          const ratio = ps.value / avTotalNow;
-          const psExcess = excess * ratio;
-          ps.value -= psExcess;
-          ps.totalGains = ps.value - ps.totalApports;
-        });
-        // Redirect excess to AV overflow targets
-        let distributed = 0;
-        for (const target of avOverflowTargets) {
-          if (target.category === 'av') continue; // avoid circular
-          const share = excess * (target.pct || 0) / 100;
-          if (share <= 0) continue;
-          if (target.category === 'epargne') {
-            epar += share;
-            distributed += share;
-          } else if (target.category === 'donation') {
-            donation += share;
-            distributed += share;
-          } else {
-            const targetSim = findSimByCategory(target.category, '__av_overflow__');
-            if (targetSim) {
-              targetSim.value += share;
-              targetSim.totalApports += share;
-              distributed += share;
-            }
-          }
-        }
-        const remainder = excess - distributed;
-        if (remainder > 0) {
-          if (needsAVCTOFallback) {
-            avOverflow.value += remainder;
-            avOverflow.totalApports += remainder;
-          } else {
-            epar += remainder; // jamais perdu
-          }
-        }
-      }
-    }
+    // (L'écrêtage de l'AV à 300 k€ est fait en FIN d'année, après tous les
+    // flux, juste avant le snapshot — voir plus bas — pour que le tableau
+    // affiche une AV réellement plafonnée.)
 
     // PEA overflow: distribute to configured category targets (or fallback CTO)
     {
@@ -1276,6 +1233,18 @@ export function computeProjection(store, overrides = {}) {
             distributed += share;
           } else if (target.category === 'donation') {
             donation += share;
+            distributed += share;
+          } else if (target.category === 'av') {
+            // AV : plafond (valeur totale) respecté au moment du crédit ;
+            // l'excédent suit la carte « AV pleine » (cascade), jamais perdu
+            const targetSim = findSimByCategory('av');
+            const credit = targetSim ? Math.min(share, Math.max(0, AV_PLAFOND - getAvTotalValue())) : 0;
+            if (credit > 0) {
+              targetSim.value += credit;
+              targetSim.totalApports += credit;
+              effectiveDcaByGroup[targetSim.groupKey] = (effectiveDcaByGroup[targetSim.groupKey] || 0) + credit;
+            }
+            if (share - credit > 0) routerExcedent(share - credit, 'AV');
             distributed += share;
           } else {
             // Find first placement matching the category group key
@@ -1367,6 +1336,58 @@ export function computeProjection(store, overrides = {}) {
         avOverflow.totalGains = avOverflow.value - avOverflow.totalApports;
         const apportsThisPeriod = avOverflow.totalApports - prevApports;
         interetsAnnuels += avOverflow.value - prevValue - apportsThisPeriod;
+      }
+    }
+
+    // Écrêtage AV en fin d'année : si la valeur totale dépasse 300 k€ (après
+    // tous les flux et la croissance), l'excédent part vers les cibles de la
+    // carte « AV pleine » — en emportant SA PART D'APPORTS, pour que la ligne
+    // d'apports de l'AV cesse de grossir quand l'argent est déjà parti.
+    {
+      const avTotalNow = getAvTotalValue();
+      if (avTotalNow > AV_PLAFOND) {
+        const excess = avTotalNow - AV_PLAFOND;
+        let apportsMigres = 0;
+        placSims.filter(p => p.groupKey === 'Assurance Vie').forEach(ps => {
+          const psExcess = excess * (ps.value / avTotalNow);
+          const partApports = ps.value > 0 ? Math.min(ps.totalApports, psExcess * (ps.totalApports / ps.value)) : 0;
+          ps.value -= psExcess;
+          ps.totalApports -= partApports;
+          ps.totalGains = ps.value - ps.totalApports;
+          apportsMigres += partApports;
+        });
+        const ratioApports = excess > 0 ? apportsMigres / excess : 0;
+        let distributed = 0;
+        for (const target of avOverflowTargets) {
+          if (target.category === 'av') continue; // pas de boucle AV → AV
+          const share = excess * (target.pct || 0) / 100;
+          if (share <= 0) continue;
+          if (target.category === 'epargne') {
+            epar += share;
+            distributed += share;
+          } else if (target.category === 'donation') {
+            donation += share;
+            distributed += share;
+          } else {
+            const targetSim = findSimByCategory(target.category, '__av_overflow__');
+            if (targetSim) {
+              targetSim.value += share;
+              targetSim.totalApports += share * ratioApports;
+              targetSim.totalGains = targetSim.value - targetSim.totalApports;
+              distributed += share;
+            }
+          }
+        }
+        const remainder = excess - distributed;
+        if (remainder > 0) {
+          if (needsAVCTOFallback) {
+            avOverflow.value += remainder;
+            avOverflow.totalApports += remainder * ratioApports;
+            avOverflow.totalGains = avOverflow.value - avOverflow.totalApports;
+          } else {
+            epar += remainder; // jamais perdu
+          }
+        }
       }
     }
     } // end if (!cashedOut)

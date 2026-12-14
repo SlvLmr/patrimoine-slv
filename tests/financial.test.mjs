@@ -330,3 +330,16 @@ test('retraite : le PEE restant est débloqué selon la carte Recyclage, visible
   assert.ok(sR2.peeRetraite && sR2.peeRetraite.cible.includes('Épargne'), 'carte inactive → tout vers l\'épargne');
   assert.equal(sansCarte.find(x => x.calendarYear === an + 4).placementById.pee1, 0, 'carte inactive → PEE vidé');
 });
+
+test('AV pleine : valeur écrêtée à 300 k€ dans le tableau, les apports suivent l\'argent', () => {
+  const st = storeCascade({ peaApport: 10000, epargne: 1000 });
+  const av = st.getAll().actifs.placements.find(p => p.id === 'av1');
+  av.valeur = 295000; av.apport = 250000; av.dcaMensuel = 1000;
+  const snaps = computeProjection(st);
+  for (const s of snaps.slice(1, 6)) {
+    assert.ok(s.placementById.av1 <= 300001, `AV écrêtée en ${s.calendarYear} (${s.placementById.av1})`);
+    assert.ok(s.apportById.av1 <= s.placementById.av1 + 1, `apports ≤ valeur en ${s.calendarYear} (${s.apportById.av1} vs ${s.placementById.av1})`);
+  }
+  assert.ok(snaps[3].placementById.ctobb1 > 1000, 'le CTO BB (carte AV pleine) reçoit l\'excédent');
+  assert.ok(snaps[3].apportById.ctobb1 > 1000, 'avec sa part d\'apports');
+});

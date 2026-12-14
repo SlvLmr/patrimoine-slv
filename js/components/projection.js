@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214i';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214j';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214i';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214i';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214j';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214j';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -73,7 +73,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214i';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214j';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -798,6 +798,8 @@ export function render(store) {
                   const shortName = { 'Assurance Vie': 'Ass. Vie' };
                   const titreGk = gk === 'PEE'
                     ? 'Valeur projetée du PEE en fin d\'année ; en dessous, le cumul des versements. Chaque tranche versée est débloquable 5 ans plus tard (carte Recyclage ♻), et tout est débloqué à la retraite (🔓).'
+                    : gk === 'Assurance Vie'
+                    ? 'Valeur projetée de l\'assurance vie ; en dessous, le cumul des apports. Plafond modélisé à 300 000 € de VALEUR totale : au-delà, l\'excédent (et sa part d\'apports) part vers la cible de la carte « AV pleine ».'
                     : `Valeur projetée de ${gk} en fin d'année (apports + gains au rendement choisi) ; en dessous, le cumul de tes apports.`;
                   return `<th class="px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}" title="${titreGk}">${shortName[gk] || gk}</th>`;
                 }).join('')}
@@ -2027,7 +2029,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214i');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214j');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
