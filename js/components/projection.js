@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214h';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214i';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214h';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214h';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214i';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214i';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -73,7 +73,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214h';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214i';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -789,26 +789,32 @@ export function render(store) {
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm table-fixed min-w-[1000px]">
-            <thead class="bg-dark-800/50 text-gray-500 text-[10px]">
+            <thead class="bg-dark-800/50 text-gray-500 text-[10px] leading-tight">
               <tr>
-                <th class="w-[92px] px-1 py-1.5 text-center">Année</th>
-                <th class="w-[28px] px-0 py-1.5 text-center">An</th>
-                <th class="w-[32px] px-0 py-1.5 text-center border-r-2 border-dark-300/40">Âge</th>
-                ${groupKeys.map((gk, i) => { const shortName = { 'Assurance Vie': 'Ass. Vie' }; return `<th class="px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}">${shortName[gk] || gk}</th>`; }).join('')}
-                <th class="px-1 py-1.5 text-center font-semibold text-gray-400">Apports</th>
-                <th class="px-1 py-1.5 text-center font-semibold text-accent-green/70">Gain</th>
-                <th class="px-1 py-1.5 text-center font-semibold border-r-2 border-dark-300/40">Net imp.</th>
-                <th class="px-1 py-1.5 text-center">Épargne</th>
-                <th class="px-1 py-1.5 text-center">Hérit.</th>
-                <th class="px-1 py-1.5 text-center border-r-2 border-dark-300/40">Immo.</th>
-                <th class="px-1 py-1.5 text-center font-semibold">Liq.</th>
-                <th class="px-1 py-1.5 text-center text-pink-300/70">Mouv.</th>
-                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70" title="Salaire net annuel (saisi par année)">Salaire net</th>
-                <th class="px-1 py-1.5 text-center" style="color: rgb(163,190,100)" title="Autres revenus nets annuels (saisis par année)">Autre</th>
-                <th class="px-1 py-1.5 text-center text-amber-400/70" title="Pension nette annuelle (saisie par année)">Pension nette</th>
-                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-orange-400/70">🔥 Rente</th>
-                <th class="px-1 py-1.5 text-center text-orange-400/50" title="Dépenses annuelles du foyer, projetées avec l'inflation">Dépenses</th>
-                <th class="px-1 py-1.5 text-center text-orange-400/70">FIRE</th>
+                <th class="w-[92px] px-1 py-1.5 text-center" title="Fin d'année projetée. Le R marque l'année du départ à la retraite.">Année</th>
+                <th class="w-[28px] px-0 py-1.5 text-center" title="Nombre d'années écoulées depuis aujourd'hui.">An</th>
+                <th class="w-[32px] px-0 py-1.5 text-center border-r-2 border-dark-300/40" title="Ton âge en fin d'année.">Âge</th>
+                ${groupKeys.map((gk, i) => {
+                  const shortName = { 'Assurance Vie': 'Ass. Vie' };
+                  const titreGk = gk === 'PEE'
+                    ? 'Valeur projetée du PEE en fin d\'année ; en dessous, le cumul des versements. Chaque tranche versée est débloquable 5 ans plus tard (carte Recyclage ♻), et tout est débloqué à la retraite (🔓).'
+                    : `Valeur projetée de ${gk} en fin d'année (apports + gains au rendement choisi) ; en dessous, le cumul de tes apports.`;
+                  return `<th class="px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}" title="${titreGk}">${shortName[gk] || gk}</th>`;
+                }).join('')}
+                <th class="px-1 py-1.5 text-center font-semibold text-gray-400" title="Cumul de l'argent réellement versé dans les placements (toutes enveloppes), hors gains.">Apports</th>
+                <th class="px-1 py-1.5 text-center font-semibold text-accent-green/70" title="Gains cumulés nets d'impôts latents : Net imp. − Apports.">Gain</th>
+                <th class="px-1 py-1.5 text-center font-semibold border-r-2 border-dark-300/40" title="Ce qu'il te resterait si tout était liquidé cette année-là : placements − impôts latents (PS ou PFU selon l'enveloppe et son âge). Les sommes déjà taxées à la sortie (♻ recyclage, 🔓 retraite PEE) arrivent nettes dans leur cible et ne sont pas comptées deux fois.">Net imp.</th>
+                <th class="px-1 py-1.5 text-center" title="Livrets et liquidités, intérêts compris. Reçoit aussi, en dernier recours, tout excédent qu'aucune carte ne sait placer — rien ne se perd jamais en route.">Épargne</th>
+                <th class="px-1 py-1.5 text-center" title="Héritage reçu (carte Héritage) pas encore réinvesti via les Transferts.">Hérit.</th>
+                <th class="px-1 py-1.5 text-center border-r-2 border-dark-300/40" title="Valeur projetée de l'immobilier.">Immo.</th>
+                <th class="px-1 py-1.5 text-center font-semibold" title="Liquidités totales nettes : Net imp. + Épargne + Héritage + comptes courants. C'est ce que tu pourrais mobiliser, impôts déjà déduits.">Liq.</th>
+                <th class="px-1 py-1.5 text-center text-pink-300/70" title="Mouvements de l'année : ● transferts et rentrées, ★ donations, ♻ tranche PEE recyclée (net versé selon ta carte Recyclage, PS déduits), 🔓 PEE débloqué intégralement à la retraite. Survole la cellule pour le détail chiffré.">Mouv.</th>
+                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70" title="Ton salaire NET annuel, modifiable directement dans la cellule, année par année.">Salaire net</th>
+                <th class="px-1 py-1.5 text-center" style="color: rgb(163,190,100)" title="Autres revenus nets annuels (loyers, activités…), modifiables dans la cellule.">Autre</th>
+                <th class="px-1 py-1.5 text-center text-amber-400/70" title="Ta pension de retraite NETTE annuelle, modifiable dans la cellule.">Pension nette</th>
+                <th class="px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-orange-400/70" title="Rente FIRE théorique : patrimoine liquide × SWR (taux de retrait réglé dans le bandeau 🔥). Ce que tu pourrais retirer chaque année sans entamer le capital.">🔥 Rente</th>
+                <th class="px-1 py-1.5 text-center text-orange-400/50" title="Dépenses annuelles du foyer, projetées avec l'inflation.">Dépenses</th>
+                <th class="px-1 py-1.5 text-center text-orange-400/70" title="Taux d'autonomie : Rente ÷ Dépenses. 100 % = la rente couvre ton train de vie, indépendance financière atteinte.">FIRE</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-dark-400/20">
@@ -976,13 +982,13 @@ export function render(store) {
             <table class="w-full text-sm min-w-[600px]">
               <thead class="bg-dark-800/50 text-gray-500 text-[10px] uppercase tracking-wider">
                 <tr>
-                  <th class="px-2 sm:px-3 py-1 text-left">Enveloppe</th>
-                  <th class="px-3 py-1 text-right">Valeur</th>
-                  <th class="px-3 py-1 text-right">Apports</th>
-                  <th class="px-3 py-1 text-right">Plus-value</th>
-                  <th class="px-3 py-1 text-center">R\u00e9gime fiscal</th>
-                  <th class="px-3 py-1 text-right">Imp\u00f4t estim\u00e9</th>
-                  <th class="px-3 py-1 text-right">Net apr\u00e8s imp\u00f4t</th>
+                  <th class="px-2 sm:px-3 py-1 text-left" title="Groupe de placements (PEA, CTO, AV, PEE, Crypto\u2026).">Enveloppe</th>
+                  <th class="px-3 py-1 text-right" title="Valeur projet\u00e9e de l'enveloppe \u00e0 la fin de l'horizon.">Valeur</th>
+                  <th class="px-3 py-1 text-right" title="Cumul des versements r\u00e9ellement effectu\u00e9s dans l'enveloppe.">Apports</th>
+                  <th class="px-3 py-1 text-right" title="Gains latents : Valeur \u2212 Apports.">Plus-value</th>
+                  <th class="px-3 py-1 text-center" title="Fiscalit\u00e9 applicable \u00e0 la sortie, selon l'enveloppe et son anciennet\u00e9 (PS seuls ou PFU).">R\u00e9gime fiscal</th>
+                  <th class="px-3 py-1 text-right" title="Imp\u00f4t d\u00fb si tout \u00e9tait liquid\u00e9 \u00e0 cette date, au taux du r\u00e9gime affich\u00e9, sur la plus-value seulement.">Imp\u00f4t estim\u00e9</th>
+                  <th class="px-3 py-1 text-right" title="Ce qu'il te resterait apr\u00e8s imp\u00f4t : Valeur \u2212 Imp\u00f4t estim\u00e9.">Net apr\u00e8s imp\u00f4t</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-dark-400/20">
@@ -1140,12 +1146,12 @@ export function render(store) {
               <table class="w-full text-sm min-w-[500px]">
                 <thead class="bg-dark-800/50 text-gray-500 text-[10px] uppercase tracking-wider">
                   <tr>
-                    <th class="px-2 py-1 text-center w-8">#</th>
-                    <th class="px-2 py-1 text-left">Source</th>
-                    <th class="px-2 py-1 text-right">Valeur</th>
-                    <th class="px-2 py-1 text-center">Régime</th>
-                    <th class="px-2 py-1 text-center">Taux</th>
-                    <th class="px-2 py-1 text-left">Raison</th>
+                    <th class="px-2 py-1 text-center w-8" title="Ordre de retrait conseillé — glisse les lignes pour le changer.">#</th>
+                    <th class="px-2 py-1 text-left" title="Enveloppe dans laquelle puiser la rente.">Source</th>
+                    <th class="px-2 py-1 text-right" title="Valeur projetée de cette enveloppe au moment du FIRE.">Valeur</th>
+                    <th class="px-2 py-1 text-center" title="Fiscalité applicable aux retraits de cette enveloppe.">Régime</th>
+                    <th class="px-2 py-1 text-center" title="Taux d'imposition des gains retirés.">Taux</th>
+                    <th class="px-2 py-1 text-left" title="Pourquoi cette enveloppe passe avant les suivantes.">Raison</th>
                   </tr>
                 </thead>
                 <tbody id="fire-withdrawal-tbody" class="divide-y divide-dark-400/20">
@@ -2021,7 +2027,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214h');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214i');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
