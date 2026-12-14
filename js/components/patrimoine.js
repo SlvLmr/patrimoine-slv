@@ -5,12 +5,12 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261215f';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261215g';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215f';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215g';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261215f';
+import * as Organigramme from './portefeuille-live.js?v=20261215g';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
@@ -262,7 +262,9 @@ function chapitre1Html(store, d, prefs) {
 function chapitre2Html(store, d) {
   const annee = new Date().getFullYear();
   const parEnvDca = {};
-  for (const p of d.placements) {
+  // Le DCA vit dans les FICHES saisies (c'est là qu'il s'édite, table en bas) —
+  // pas dans les lignes Performance qui remplacent l'affichage des valeurs
+  for (const p of (store.get('actifs.placements') || [])) {
     const dca = getDcaForYear(p, annee);
     if (dca > 0) {
       const env = normEnv(p);
