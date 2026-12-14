@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214f';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214g';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214f';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214f';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214g';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214g';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -9,6 +9,18 @@ import { calculerFiscaliteDonation } from '../fiscal.js';
 let _paramsOpen = false;
 let _keepScroll = null;
 let _flashRecalc = false;
+
+// Échéance « plein » des cartes Scénarios : parle en années (et année
+// calendaire), pas en mois — « ~24 ans · 2050 » ; sous un an, reste en mois ;
+// au-delà de l'horizon de projection, le dit simplement.
+function chipEcheance(mois, params) {
+  if (!(mois > 0)) return '';
+  if (mois < 12) return `~${Math.round(mois)} mois`;
+  const ans = mois / 12;
+  if (ans > (Number(params?.anneesProjection) || 30)) return 'au-delà de l\'horizon';
+  const txt = ans < 10 ? (Math.round(ans * 10) / 10).toLocaleString('fr-FR') : String(Math.round(ans));
+  return `~${txt} ans · ${new Date().getFullYear() + Math.round(ans)}`;
+}
 
 function microInvestToggleHtml(store) {
   const state = store.getAll();
@@ -61,7 +73,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214f';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214g';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -543,7 +555,7 @@ export function render(store) {
             <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">PEA plein</span>
-              <span class="text-[10px] text-gray-600 ml-auto">${peaRestant <= 0 ? 'Déjà plein' : `~${moisRestant} mois`}</span>
+              <span class="text-[10px] text-gray-600 ml-auto">${peaRestant <= 0 ? 'Déjà plein' : chipEcheance(moisRestant, params)}</span>
             </div>
             <div class="px-2 py-1.5 space-y-1" id="pea-overflow-targets">
               ${hasTargets ? overflowTargets.map((t, idx) => `
@@ -604,7 +616,7 @@ export function render(store) {
             <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">AV pleine</span>
-              <span class="text-[10px] text-gray-600 ml-auto">${avRestant <= 0 ? 'Déjà pleine' : `~${moisRestantAV} mois`}</span>
+              <span class="text-[10px] text-gray-600 ml-auto">${avRestant <= 0 ? 'Déjà pleine' : chipEcheance(moisRestantAV, params)}</span>
             </div>
             <div class="px-2 py-1.5 space-y-1" id="av-overflow-targets">
               ${hasAVTargets ? avOverflowTargets.map((t, idx) => `
@@ -1992,7 +2004,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214f');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214g');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

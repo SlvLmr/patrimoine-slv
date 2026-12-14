@@ -260,3 +260,55 @@ test('recyclage PEE avant 5 ans : l\'impôt sur le revenu s\'ajoute aux prélèv
   assert.ok(a1.ir > 0 && a1.avant5Ans === true, 'avant 5 ans : IR prélevé et signalé');
   assert.ok(Math.abs(a1.ir - Math.round(a1.ps / 0.186 * 0.30)) <= 2, `IR ≈ gains × 30 % (${a1.ir} vs ${Math.round(a1.ps / 0.186 * 0.30)})`);
 });
+
+// ---------- Cascade de plafonds : rien ne se perd en route ----------
+function storeCascade({ recyclagePEE = null, capitalTransfers = [], peaApport = 149000, epargne = 1000 } = {}) {
+  const data = {
+    userInfo: { dateNaissance: '1983-06-15' },
+    parametres: {
+      projectionYears: 8, inflationRate: 0.02,
+      rendementPlacements: { pee1: 0.04, pea1: 0.06, av1: 0.05, ctobb1: 0.07 },
+      peaOverflowTargets: [{ category: 'av', pct: 100 }],
+      avOverflowTargets: [{ category: 'cto_bb', pct: 100 }],
+      ...(recyclagePEE ? { recyclagePEE } : {}),
+      ...(capitalTransfers.length ? { capitalTransfers } : {}),
+    },
+    actifs: {
+      placements: [
+        { id: 'pee1', nom: 'PEE Amundi', enveloppe: 'PEE', valeur: 10000, apport: 9000, dcaMensuel: 100 },
+        { id: 'pea1', nom: 'PEA ETF', enveloppe: 'PEA ETF', valeur: peaApport, apport: peaApport },
+        { id: 'av1', nom: 'Linxea', enveloppe: 'AV', valeur: 5000, apport: 5000 },
+        { id: 'ctobb1', nom: 'CTO BB', enveloppe: 'CTO BB', valeur: 1000, apport: 1000 },
+      ],
+      comptesCourants: [], epargne: [{ id: 'e1', nom: 'Livret', solde: epargne, tauxInteret: 0.02 }], immobilier: [],
+    },
+    passifs: { emprunts: [] }, revenus: [], depenses: [],
+  };
+  return { get: (k) => k.split('.').reduce((o, p) => (o ? o[p] : undefined), data), getAll: () => data };
+}
+
+test('recyclage PEE : PEA plein → l\'excédent suit la carte « PEA plein » (AV), pas l\'épargne', () => {
+  const an = new Date().getFullYear();
+  const recy = { actif: true, repartition: [{ cible: 'PEA', pct: 100 }], delai: 5, debutAnnee: an + 1, etalerStock: true };
+  const avec = computeProjection(storeCascade({ recyclagePEE: recy, peaApport: 149900 }));
+  const sans = computeProjection(storeCascade({ peaApport: 149900 }));
+  const s1 = avec.find(x => x.calendarYear === an + 1);
+  const sans1 = sans.find(x => x.calendarYear === an + 1);
+  assert.ok(s1.apportById.pea1 <= 150001, `plafond PEA respecté (${s1.apportById.pea1})`);
+  assert.ok(s1.apportById.av1 > sans1.apportById.av1, 'l\'AV reçoit l\'excédent (carte PEA plein)');
+  assert.ok(Math.abs(s1.epargne - sans1.epargne) < 50, `l'épargne ne reçoit pas l'excédent par défaut (${s1.epargne} vs ${sans1.epargne})`);
+});
+
+test('transfert vers un PEA plein : l\'excédent suit la cascade, aucun euro perdu', () => {
+  const an = new Date().getFullYear();
+  const transferts = [{ id: 't1', source: 'epargne', destinationId: '__cat_pea__', montant: 20000, startYear: an + 1, frequency: 'once' }];
+  const avec = computeProjection(storeCascade({ capitalTransfers: transferts, peaApport: 140000, epargne: 25000 }));
+  const sans = computeProjection(storeCascade({ peaApport: 140000, epargne: 25000 }));
+  const s1 = avec.find(x => x.calendarYear === an + 1);
+  const sans1 = sans.find(x => x.calendarYear === an + 1);
+  const dPea = s1.apportById.pea1 - sans1.apportById.pea1;
+  const dAv = s1.apportById.av1 - sans1.apportById.av1;
+  assert.ok(s1.apportById.pea1 <= 150001, `plafond respecté (${s1.apportById.pea1})`);
+  assert.ok(dAv > 9000, `l'AV reçoit ~10 000 € d'excédent (reçu : ${dAv})`);
+  assert.ok(Math.abs(dPea + dAv - 20000) < 50, `rien ne se perd : ${dPea} + ${dAv} ≈ 20 000`);
+});

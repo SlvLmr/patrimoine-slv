@@ -601,6 +601,34 @@ export function computeProjection(store, overrides = {}) {
   }
   // Helper: compute total current value of all AV placements (for value-based ceiling)
   const getAvTotalValue = () => placSims.filter(p => p.groupKey === 'Assurance Vie').reduce((sum, p) => sum + p.value, 0);
+  // Routeur d'excédent de plafond : un montant qui ne rentre pas dans un PEA
+  // plein (origine 'PEA') ou une AV pleine (origine 'AV') suit les cartes
+  // « PEA plein » / « AV pleine » du profil, en cascade (PEA → AV → CTO…),
+  // et finit en épargne en tout dernier recours — rien ne s'évapore jamais.
+  function routerExcedent(montant, origine, profondeur = 0) {
+    if (!(montant > 0)) return;
+    if (profondeur >= 3) { epar += montant; return; }
+    const targets = origine === 'PEA' ? peaOverflowTargets : avOverflowTargets;
+    let restant = montant;
+    for (const target of targets) {
+      let part = Math.min(restant, montant * (Number(target.pct) || 0) / 100);
+      if (part <= 0) continue;
+      if (target.category === 'epargne') { epar += part; restant -= part; continue; }
+      if (target.category === 'donation') { donation += part; restant -= part; continue; }
+      if (target.category === 'av') {
+        if (origine === 'AV') continue; // pas de boucle AV → AV
+        const sim = findSimByCategory('av');
+        const ok = sim ? Math.min(part, Math.max(0, AV_PLAFOND - getAvTotalValue())) : 0;
+        if (ok > 0) { sim.value += ok; sim.totalApports += ok; }
+        restant -= part;
+        if (part - ok > 0) routerExcedent(part - ok, 'AV', profondeur + 1); // AV pleine → sa carte à elle
+        continue;
+      }
+      const sim = findSimByCategory(target.category);
+      if (sim) { sim.value += part; sim.totalApports += part; restant -= part; }
+    }
+    if (restant > 0) epar += restant; // cartes absentes ou incomplètes → épargne
+  }
   let cumulInterets = 0;
   let fraisCumules = 0;
   const PFU_RATE = params.tauxPFU || 0.314;  // Prélèvement Forfaitaire Unique: 12.8% IR + 18.6% PS (2026)
@@ -781,19 +809,27 @@ export function computeProjection(store, overrides = {}) {
         } else if (isSurplusDest) {
           surplus += amount;
         } else {
-          // Respect PEA/AV ceiling on capital transfers
+          // Respect PEA/AV ceiling on capital transfers — l'excédent n'est
+          // JAMAIS perdu : il suit les cartes « PEA plein » / « AV pleine »
+          // (cascade), épargne en dernier recours
           const destIsPEA = destSim.groupKey.startsWith('PEA');
           const destIsAV = destSim.groupKey === 'Assurance Vie';
+          let credite = amount;
           if (destIsPEA) {
-            amount = Math.min(amount, Math.max(0, PEA_PLAFOND - peaApportsCumules));
+            credite = Math.min(credite, Math.max(0, PEA_PLAFOND - peaApportsCumules));
           }
           if (destIsAV) {
-            amount = Math.min(amount, Math.max(0, AV_PLAFOND - getAvTotalValue()));
+            credite = Math.min(credite, Math.max(0, AV_PLAFOND - getAvTotalValue()));
           }
-          if (amount > 0) {
-            destSim.value += amount;
-            destSim.totalApports += amount;
-            if (destIsPEA) peaApportsCumules += amount;
+          if (credite > 0) {
+            destSim.value += credite;
+            destSim.totalApports += credite;
+            if (destIsPEA) peaApportsCumules += credite;
+          }
+          const excedent = amount - credite;
+          if (excedent > 0) {
+            if (destIsPEA || destIsAV) routerExcedent(excedent, destIsPEA ? 'PEA' : 'AV');
+            else epar += excedent;
           }
         }
       }
@@ -860,15 +896,21 @@ export function computeProjection(store, overrides = {}) {
             else if (cible === 'Assurance Vie') destSim = placSims.find(x => x.groupKey === 'Assurance Vie');
             if (destSim && cible !== 'Épargne' && cible !== 'Epargne') {
               let credit = montant;
+              let origineExcedent = null;
               if (destSim.groupKey.startsWith('PEA')) {
                 credit = Math.min(credit, Math.max(0, PEA_PLAFOND - peaApportsCumules));
                 peaApportsCumules += credit;
+                origineExcedent = 'PEA';
               }
               if (destSim.groupKey === 'Assurance Vie') {
                 credit = Math.min(credit, Math.max(0, AV_PLAFOND - getAvTotalValue()));
+                origineExcedent = 'AV';
               }
               if (credit > 0) { destSim.value += credit; destSim.totalApports += credit; }
-              montant -= credit; // excédent de plafond → épargne
+              montant -= credit;
+              // Excédent de plafond : suit les cartes « PEA plein » / « AV pleine »
+              // du profil (cascade), épargne en dernier recours
+              if (montant > 0 && origineExcedent) { routerExcedent(montant, origineExcedent); montant = 0; }
             }
             if (montant > 0) epar += montant;
           }
@@ -1188,9 +1230,13 @@ export function computeProjection(store, overrides = {}) {
           }
         }
         const remainder = excess - distributed;
-        if (remainder > 0 && needsAVCTOFallback) {
-          avOverflow.value += remainder;
-          avOverflow.totalApports += remainder;
+        if (remainder > 0) {
+          if (needsAVCTOFallback) {
+            avOverflow.value += remainder;
+            avOverflow.totalApports += remainder;
+          } else {
+            epar += remainder; // jamais perdu
+          }
         }
       }
     }
@@ -1226,10 +1272,14 @@ export function computeProjection(store, overrides = {}) {
         }
         // Remainder goes to CTO fallback
         const remainder = ctoOverflowMonthly[m] - distributed;
-        if (remainder > 0 && needsCTOFallback) {
-          ctoOverflow.value += remainder;
-          ctoOverflow.totalApports += remainder;
-          effectiveDcaByGroup[ctoOverflow.groupKey] = (effectiveDcaByGroup[ctoOverflow.groupKey] || 0) + remainder;
+        if (remainder > 0) {
+          if (needsCTOFallback) {
+            ctoOverflow.value += remainder;
+            ctoOverflow.totalApports += remainder;
+            effectiveDcaByGroup[ctoOverflow.groupKey] = (effectiveDcaByGroup[ctoOverflow.groupKey] || 0) + remainder;
+          } else {
+            epar += remainder; // cible introuvable, pas de fallback → épargne, jamais perdu
+          }
         }
       }
 
@@ -1252,8 +1302,6 @@ export function computeProjection(store, overrides = {}) {
 
     // AV overflow: distribute to configured category targets (or fallback CTO)
     {
-      const categoryToGroupKey = { cto: 'CTO', av: 'Assurance Vie', bitcoin: 'Crypto' };
-
       for (let m = 0; m < monthsInPeriod; m++) {
         if (avOverflowMonthly[m] <= 0) continue;
         let distributed = 0;
@@ -1268,21 +1316,26 @@ export function computeProjection(store, overrides = {}) {
             donation += share;
             distributed += share;
           } else {
-            const gk = categoryToGroupKey[target.category];
-            const targetSim = gk ? placSims.find(ps => ps.groupKey === gk && ps.id !== '__av_overflow__') : null;
+            // findSimByCategory couvre aussi cto_tr / cto_bb (la table locale
+            // cto/av/bitcoin les ignorait → cible « CTO BB » perdue à 100 %)
+            const targetSim = findSimByCategory(target.category, '__av_overflow__');
             if (targetSim) {
               targetSim.value += share;
               targetSim.totalApports += share;
-              effectiveDcaByGroup[gk] = (effectiveDcaByGroup[gk] || 0) + share;
+              effectiveDcaByGroup[targetSim.groupKey] = (effectiveDcaByGroup[targetSim.groupKey] || 0) + share;
               distributed += share;
             }
           }
         }
         const remainder = avOverflowMonthly[m] - distributed;
-        if (remainder > 0 && needsAVCTOFallback) {
-          avOverflow.value += remainder;
-          avOverflow.totalApports += remainder;
-          effectiveDcaByGroup[avOverflow.groupKey] = (effectiveDcaByGroup[avOverflow.groupKey] || 0) + remainder;
+        if (remainder > 0) {
+          if (needsAVCTOFallback) {
+            avOverflow.value += remainder;
+            avOverflow.totalApports += remainder;
+            effectiveDcaByGroup[avOverflow.groupKey] = (effectiveDcaByGroup[avOverflow.groupKey] || 0) + remainder;
+          } else {
+            epar += remainder; // cible introuvable, pas de fallback CTO → épargne, jamais perdu
+          }
         }
       }
 
