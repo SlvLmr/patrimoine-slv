@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215a';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215b';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215a';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261215a';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215b';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261215b';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -90,7 +90,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215a';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215b';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -681,12 +681,16 @@ export function render(store) {
 
       <!-- Summary -->
       ${(() => {
-        const targetYears = params.kpiYears || [20, 25, 30];
+        // 5 jalons éditables (nouveau défaut : 5, 10, 15, 20, 30 ans) + la
+        // carte « Fin année courante » ; l'ancien réglage kpiYears est laissé
+        // intact en stockage (aucune donnée perdue), kpiYears2 prend le relais
+        const targetYears = (Array.isArray(params.kpiYears2) && params.kpiYears2.length === 5)
+          ? params.kpiYears2 : [5, 10, 15, 20, 30];
         const firstNet = first?.patrimoineNet || 0;
         const firstImmo = first?.immobilier || 0;
         const firstFin = first?.totalLiquiditesNettes || 0;
         return `
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 sm:gap-4">
         <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card">
           <p class="text-sm text-gray-400 mb-2">${first?.label || 'Fin ' + new Date().getFullYear()}</p>
           <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstNet).replace(/[\u202f\u00a0]/g, ' ')}</p>
@@ -2095,7 +2099,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215a');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215b');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2436,9 +2440,10 @@ export function mount(store, navigate) {
     input.addEventListener('change', () => {
       const idx = parseInt(input.dataset.kpiIdx);
       const val = parseInt(input.value) || 1;
-      const current = store.get('parametres.kpiYears') || [20, 25, 30];
+      const stocke = store.get('parametres.kpiYears2');
+      const current = (Array.isArray(stocke) && stocke.length === 5) ? [...stocke] : [5, 10, 15, 20, 30];
       current[idx] = Math.max(1, Math.min(50, val));
-      store.set('parametres.kpiYears', current);
+      store.set('parametres.kpiYears2', current);
       navigate('projection');
     });
   });
