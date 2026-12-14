@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214b';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214c';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214b';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214b';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214c';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214c';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -61,7 +61,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214b';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214c';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -445,7 +445,7 @@ export function render(store) {
               <div class="space-y-0.5">
                 ${rep.filter(x => (Number(x.pct) || 0) > 0).map(x => `<div class="flex items-center justify-between text-[10px]"><span class="text-gray-200">→ ${x.cible}</span><span class="text-gray-400 tabular-nums">${Math.round(x.pct)} %</span></div>`).join('')}
                 ${reste > 0 ? `<div class="flex items-center justify-between text-[10px]"><span class="text-gray-500">reste dans le PEE</span><span class="text-gray-600 tabular-nums">${Math.round(reste)} %</span></div>` : ''}
-                <div class="text-[9px] text-gray-600 pt-0.5">dès ${r.debutAnnee || (new Date().getFullYear() + 1)}${delai < 5 ? ' · <span style="color:#8F3A44">⚠ avant 5 ans : IR en plus</span>' : ''}</div>
+                <div class="text-[9px] text-gray-600 pt-0.5">dès ${r.debutAnnee || (new Date().getFullYear() + 1)} · tranches de 5 ans</div>
               </div>` : '<p class="text-center text-gray-600 text-[10px] py-1">Désactivé — clique pour régler</p>'}
             </div>
           </div>`;
@@ -1992,7 +1992,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214b');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214c');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2725,14 +2725,8 @@ export function mount(store, navigate) {
         <p class="text-[10px] uppercase tracking-wider font-bold text-gray-500">Répartition de la tranche débloquée</p>
         ${ligne(0)}${ligne(1)}${ligne(2)}
         <p class="text-[11px] text-gray-500">Reste dans le PEE : <b id="recy-reste">—</b></p>
-        <div class="grid grid-cols-2 gap-3 pt-2">
-          <label class="text-sm text-gray-300">À partir de<input type="number" name="recy-debut" value="${r.debutAnnee}" min="${new Date().getFullYear()}" max="2100" class="input-field w-full mt-1"></label>
-          <label class="text-sm text-gray-300">Ancienneté des tranches<select name="recy-delai" class="input-field w-full mt-1">${[5, 4, 3, 2].map(d => `<option value="${d}" ${(r.delai || 5) === d ? 'selected' : ''}>${d} ans${d < 5 ? ' ⚠' : ' (normal)'}</option>`).join('')}</select></label>
-        </div>
-        <div id="recy-alerte-ir" class="hidden px-3 py-2 rounded-xl text-xs leading-relaxed" style="background:rgba(143,58,68,.1);color:#8F3A44;border:1px solid rgba(143,58,68,.25)">
-          ⚠ <b>Avant 5 ans</b>, un retrait de PEE n'est possible que dans les cas légaux de déblocage anticipé (achat de la résidence principale, mariage…), qui conservent l'exonération. Hors de ces cas, cette simulation ajoute <b>l'impôt sur le revenu</b> sur les gains, au taux ci-dessous — et la colonne « Net imp. » s'en ressentira.
-          <label class="flex items-center gap-2 mt-2 text-gray-300" style="color:#8F3A44">Taux d'IR appliqué <input type="number" name="recy-ir" value="${Math.round((r.tauxIRAvant5Ans ?? 0.30) * 100)}" min="0" max="45" class="input-field w-20 text-right"> %</label>
-        </div>
+        <label class="text-sm text-gray-300 block pt-2">À partir de<input type="number" name="recy-debut" value="${r.debutAnnee}" min="${new Date().getFullYear()}" max="2100" class="input-field w-28 mt-1"></label>
+        <p class="text-[11px] text-gray-500 leading-relaxed">Seules les tranches de <b>5 ans ou plus</b> sont débloquables : c'est la loi du PEE, pas un réglage. Avant 5 ans, aucune sortie n'est possible — sauf cas légaux de déblocage anticipé (résidence principale, mariage, 3ᵉ enfant, départ de l'entreprise…), qui restent eux aussi exonérés d'impôt sur le revenu.</p>
         <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer"><input type="checkbox" name="recy-stock" ${r.etalerStock !== false ? 'checked' : ''}> Débloquer aussi le stock actuel (étalé sur 5 ans)</label>
         <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer"><input type="checkbox" name="recy-actif" ${r.actif ? 'checked' : ''}> <b>Règle active</b></label>
       </div>`, () => {
@@ -2741,12 +2735,10 @@ export function mount(store, navigate) {
         cible: mb.querySelector(`[name="recy-cible-${i}"]`).value,
         pct: Math.max(0, Number(mb.querySelector(`[name="recy-pct-${i}"]`).value) || 0),
       })).filter(x => x.cible !== '—' && x.pct > 0);
-      const delai = Number(mb.querySelector('[name="recy-delai"]').value) || 5;
       store.set('parametres.recyclagePEE', {
         actif: mb.querySelector('[name="recy-actif"]').checked,
         repartition: repartition.length ? repartition : [{ cible: 'PEA', pct: 100 }],
-        delai,
-        tauxIRAvant5Ans: Math.min(0.45, Math.max(0, (Number(mb.querySelector('[name="recy-ir"]')?.value) || 30) / 100)),
+        delai: 5, // la loi du PEE : pas un réglage
         debutAnnee: Number(mb.querySelector('[name="recy-debut"]').value) || (new Date().getFullYear() + 1),
         etalerStock: mb.querySelector('[name="recy-stock"]').checked,
       });
@@ -2759,14 +2751,8 @@ export function mount(store, navigate) {
       const el = modal.querySelector('#recy-reste');
       if (el) { el.textContent = `${Math.max(0, 100 - somme)} %`; el.style.color = somme > 100 ? '#8F3A44' : ''; if (somme > 100) el.textContent = 'répartition > 100 % (sera ramenée à 100)'; }
     };
-    const majAlerte = () => {
-      const d = Number(modal.querySelector('[name="recy-delai"]').value) || 5;
-      modal.querySelector('#recy-alerte-ir')?.classList.toggle('hidden', d >= 5);
-    };
     modal.querySelectorAll('.recy-pct').forEach(i2 => i2.addEventListener('input', majReste));
-    modal.querySelector('[name="recy-delai"]')?.addEventListener('change', majAlerte);
     majReste();
-    majAlerte();
   });
 
   // --- Mouvements modal ---
