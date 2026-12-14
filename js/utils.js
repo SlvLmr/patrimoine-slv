@@ -441,6 +441,7 @@ export function computeProjection(store, overrides = {}) {
     nom: p.nom || '',
     value: initialValue,
     apportInitial: Number(p.apport) || initialValue, // real money invested (for PEA ceiling)
+    valeurInitiale: initialValue, // valeur de départ (recyclage PEE : étalement du stock)
     rendement: rendAfterFees,
     rendementBrut: rend,
     fraisRate: fraisRate,
@@ -917,12 +918,17 @@ export function computeProjection(store, overrides = {}) {
             let t = (getDcaForYear(ps, anneeSource) || 0) * 12;
             for (const c of ps.peeContributions) if (c.year === anneeSource) t += Number(c.montant) || 0;
             trancheApport += t;
-            trancheValorisee += t * Math.pow(1 + (ps.rendement || 0), delai);
+            // Versés au fil de l'année N, retirés en début d'année N+5 :
+            // ~4,5 ans de croissance réelle, pas 5 (sinon on retire plus de
+            // gains que le PEE n'en a produit et la valeur finit sous les apports)
+            trancheValorisee += t * Math.pow(1 + (ps.rendement || 0), delai - 0.5);
           }
           if (recy.etalerStock !== false && (calYear - debutRecy) < delai) {
-            const t = (ps.apportInitial || 0) / delai;
-            trancheApport += t;
-            trancheValorisee += t * Math.pow(1 + (ps.rendement || 0), Math.max(0, calYear - currentCalendarYear));
+            // Le stock étalé emporte sa VALEUR de départ (gains inclus) par
+            // cinquièmes, et sa part d'apports réels — pas d'apports fantômes
+            trancheApport += (ps.apportInitial || 0) / delai;
+            trancheValorisee += ((ps.valeurInitiale ?? ps.apportInitial) || 0) / delai
+              * Math.pow(1 + (ps.rendement || 0), Math.max(0, calYear - currentCalendarYear - 0.5));
           }
           if (trancheApport <= 0) continue;
           const partTotale = sommePct / 100;
@@ -935,6 +941,10 @@ export function computeProjection(store, overrides = {}) {
           const net = brut - psSociaux - irAnticipe;
           ps.value -= brut;
           ps.totalApports = Math.max(0, ps.totalApports - apportRetire);
+          // Cohérence : le PEE vidé ne garde pas d'apports fantômes, et avec un
+          // rendement positif la valeur ne passe pas sous les apports restants
+          if (ps.value <= 0.5) { ps.value = Math.max(0, ps.value); ps.totalApports = Math.min(ps.totalApports, ps.value); }
+          else if ((ps.rendement || 0) >= 0 && ps.totalApports > ps.value) ps.totalApports = ps.value;
           ps.totalGains = ps.value - ps.totalApports;
 
           // Répartition du net entre les cibles (au prorata des %) — plafonds
