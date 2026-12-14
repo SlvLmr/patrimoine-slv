@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214l';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214m';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214l';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214l';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214m';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214m';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -20,6 +20,14 @@ function chipEcheance(mois, params) {
   if (ans > (Number(params?.anneesProjection) || 30)) return 'au-delà de l\'horizon';
   const txt = ans < 10 ? (Math.round(ans * 10) / 10).toLocaleString('fr-FR') : String(Math.round(ans));
   return `~${txt} ${txt === '1' ? 'an' : 'ans'} · ${new Date().getFullYear() + Math.round(ans)}`;
+}
+
+// Notes d'année : plusieurs par ligne, chacune rattachée au scénario actif à
+// sa création ('tous' pour les anciennes notes texte — rétro-compatibilité).
+function lireNotesAnnee(brut) {
+  if (!brut) return [];
+  if (typeof brut === 'string') return [{ id: 'legacy', texte: brut, scn: 'tous' }];
+  return Array.isArray(brut) ? brut.filter(n => n && n.texte) : [];
 }
 
 // Montants compacts pour les cellules du tableau : au-delà du million,
@@ -82,7 +90,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214l';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214m';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -869,7 +877,7 @@ export function render(store) {
                     ${s.label}${isRetirement ? ' <span class="text-[9px] text-accent-amber font-semibold">R</span>' : ''}
                     ${s.isActualiseMensuel ? '<span class="text-[9px] text-cyan-400" title="Actualisé (mensuel)">&#9783;</span>' : s.isActualise ? '<span class="text-[9px] text-accent-green" title="Actualisé">&#10003;</span>' : ''}
                     <button class="btn-actualiser text-[9px] text-gray-600 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-0.5" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">&#9998;</button>
-                    ${(store.get('notesAnnees') || {})[String(s.calendarYear)] ? '' : `<button class="btn-note-annee text-[10px] transition ml-0.5 opacity-0 group-hover/row:opacity-100" style="color:#9AA0AA" data-year="${s.calendarYear}" title="Ajouter une note sur cette année">💬</button>`}
+                    <button class="btn-note-annee text-[10px] transition ml-0.5 opacity-0 group-hover/row:opacity-100" style="color:#9AA0AA" data-year="${s.calendarYear}" title="Ajouter une note sur cette année (scénario actif)">💬</button>
                   </span>
                 </td>
                 <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.annee + 1}</td>
@@ -932,10 +940,25 @@ export function render(store) {
                 <td class="px-1 py-1 text-center text-[9px] text-gray-500 ${bt}">${fmtM(fire.depenses)}</td>
                 <td class="px-1 py-1 text-center text-[9px] font-bold ${bt} ${fire.couvertureFire >= 1 ? 'text-orange-400' : fire.couvertureFire >= 0.8 ? 'text-yellow-400/80' : 'text-gray-500'}">${Math.round(fire.couvertureFire * 100)}%${isFireFirst ? ' 🔥' : ''}</td>
               </tr>
-              ${(() => { const note = (store.get('notesAnnees') || {})[String(s.calendarYear)]; return note ? `
-              <tr class="note-annee-ligne cursor-pointer hover:opacity-80 transition" data-year="${s.calendarYear}" title="Cliquer pour modifier">
-                <td colspan="${18 + groupKeys.length}" class="text-left px-3 py-1.5 text-[10.5px] font-medium" style="background:rgba(185,160,92,.14);color:#8A702E;border-left:3px solid #B9A05C">💬 <span class="font-bold">${s.calendarYear}</span> — ${note.replace(/</g, '&lt;')}</td>
-              </tr>` : ''; })()}`;
+              ${(() => {
+                const scnActif = store.get('parametres')?.scenarioActif || 'neutre';
+                const toutes = lireNotesAnnee((store.get('notesAnnees') || {})[String(s.calendarYear)]);
+                const visibles = toutes.filter(n => !n.scn || n.scn === 'tous' || n.scn === scnActif);
+                if (!visibles.length) return '';
+                const ETIQ = { pessimiste: 'pess.', optimiste: 'opt.' };
+                return `
+              <tr class="note-annee-ligne" data-year="${s.calendarYear}">
+                <td colspan="${18 + groupKeys.length}" class="text-left px-3 py-0.5 text-[10px]" style="background:rgba(85,94,107,.07);border-left:2px solid #8A93A3">
+                  <span class="inline-flex items-center gap-1.5 flex-wrap" style="color:#555E6B">
+                    <span>💬 <b>${s.calendarYear}</b></span>
+                    ${visibles.map((n, i) => `${i > 0 ? '<span style="color:#C2C7CE">·</span>' : ''}<span class="inline-flex items-center gap-1">
+                      <span class="note-edit cursor-pointer hover:underline underline-offset-2" data-year="${s.calendarYear}" data-note-id="${n.id}" title="Modifier cette note">${String(n.texte).replace(/</g, '&lt;')}</span>
+                      ${n.scn && n.scn !== 'tous' && n.scn !== 'neutre' ? `<span class="text-[8px] uppercase tracking-wide font-bold" style="color:#8A93A3">${ETIQ[n.scn] || n.scn}</span>` : ''}
+                      <button class="note-suppr px-0.5 hover:opacity-60 transition" style="color:#8F3A44" data-year="${s.calendarYear}" data-note-id="${n.id}" title="Supprimer cette note">✕</button>
+                    </span>`).join('')}
+                  </span>
+                </td>
+              </tr>`; })()}`;
               }).join('')}
             </tbody>
           </table>
@@ -2048,7 +2071,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214l');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214m');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2659,29 +2682,46 @@ export function mount(store, navigate) {
     const t = td.closest('table');
     if (t) td.setAttribute('colspan', t.querySelectorAll('thead th').length);
   });
-  document.querySelectorAll('.note-annee-ligne').forEach(tr => {
-    tr.addEventListener('click', () => {
-      const annee = tr.dataset.year;
-      const notes = { ...(store.get('notesAnnees') || {}) };
-      promptModal(`Note sur ${annee}`, notes[annee] || '', (val) => {
-        const texte = String(val || '').trim();
-        if (texte) notes[annee] = texte; else delete notes[annee];
-        store.set('notesAnnees', notes);
-        navigate('projection');
-      }, { label: 'Modifie ta note — vide le champ pour la supprimer.', placeholder: '', allowEmpty: true });
-    });
-  });
+  // Notes d'année : plusieurs par ligne, rattachées au scénario actif,
+  // suppression directe au ✕, édition au clic sur le texte
+  const majNotes = (annee, fn) => {
+    const notes = { ...(store.get('notesAnnees') || {}) };
+    const liste = lireNotesAnnee(notes[annee]).map(n => ({ ...n }));
+    const nouvelle = fn(liste);
+    if (nouvelle.length) notes[annee] = nouvelle; else delete notes[annee];
+    store.set('notesAnnees', notes);
+    navigate('projection');
+  };
   document.querySelectorAll('.btn-note-annee').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const annee = btn.dataset.year;
-      const notes = { ...(store.get('notesAnnees') || {}) };
-      promptModal(`Note sur ${annee}`, notes[annee] || '', (val) => {
+      const scnActif = store.get('parametres')?.scenarioActif || 'neutre';
+      promptModal(`Note sur ${annee}`, '', (val) => {
         const texte = String(val || '').trim();
-        if (texte) notes[annee] = texte; else delete notes[annee];
-        store.set('notesAnnees', notes);
-        navigate('projection');
-      }, { label: 'Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre… Vide = supprimer la note.', placeholder: 'Ex. : solde du crédit maison cette année-là', allowEmpty: true });
+        if (!texte) return;
+        majNotes(annee, (liste) => [...liste, { id: 'n' + Date.now(), texte, scn: scnActif }]);
+      }, { label: `Ta vision du moment : un objectif, un évènement prévu, une décision à reprendre… La note sera liée au scénario « ${scnActif} ».`, placeholder: 'Ex. : solde du crédit maison cette année-là', allowEmpty: true });
+    });
+  });
+  document.querySelectorAll('.note-edit').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const annee = el.dataset.year;
+      const id = el.dataset.noteId;
+      const actuelle = lireNotesAnnee((store.get('notesAnnees') || {})[annee]).find(n => n.id === id);
+      promptModal(`Note sur ${annee}`, actuelle?.texte || '', (val) => {
+        const texte = String(val || '').trim();
+        majNotes(annee, (liste) => texte
+          ? liste.map(n => n.id === id ? { ...n, texte } : n)
+          : liste.filter(n => n.id !== id));
+      }, { label: 'Modifie ta note — vide le champ pour la supprimer.', placeholder: '', allowEmpty: true });
+    });
+  });
+  document.querySelectorAll('.note-suppr').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      majNotes(btn.dataset.year, (liste) => liste.filter(n => n.id !== btn.dataset.noteId));
     });
   });
 
