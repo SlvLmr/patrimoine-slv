@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214m';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214n';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214m';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214m';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214n';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214n';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -90,7 +90,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214m';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214n';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -2039,12 +2039,29 @@ export function mount(store, navigate) {
     navigate('projection');
   });
 
-  // Tooltips du tableau : tap-to-toggle sur écrans tactiles (le survol ne suffit pas)
+  // Tooltips du tableau : rabattre l'infobulle à l'intérieur du cadre défilant
+  // (sur les colonnes de bord, le centrage la ferait sortir et se faire couper)
+  const rabattreTip = (el) => {
+    const tip = el.querySelector(':scope > .proj-tip');
+    if (!tip) return;
+    tip.style.left = '50%';
+    tip.style.transform = 'translateX(-50%)';
+    const conteneur = el.closest('.overflow-x-auto') || document.body;
+    const r = tip.getBoundingClientRect();
+    const lim = conteneur.getBoundingClientRect();
+    let decal = 0;
+    if (r.left < lim.left + 6) decal = (lim.left + 6) - r.left;
+    else if (r.right > lim.right - 6) decal = (lim.right - 6) - r.right;
+    if (decal) tip.style.transform = `translateX(calc(-50% + ${Math.round(decal)}px))`;
+  };
+  // Tap-to-toggle sur écrans tactiles (le survol ne suffit pas)
   document.querySelectorAll('.proj-tip-wrap').forEach(el => {
+    el.addEventListener('mouseenter', () => rabattreTip(el));
     el.addEventListener('click', () => {
       if (!window.matchMedia('(hover: none)').matches) return;
       document.querySelectorAll('.proj-tip-wrap.tip-open').forEach(o => { if (o !== el) o.classList.remove('tip-open'); });
       el.classList.toggle('tip-open');
+      if (el.classList.contains('tip-open')) rabattreTip(el);
     });
   });
 
@@ -2071,7 +2088,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214m');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214n');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
