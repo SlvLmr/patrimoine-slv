@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214v';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261214w';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -438,8 +438,10 @@ async function rafraichir(store, { force = false } = {}) {
 async function chargerHisto(isin) {
   const cache = lireCache(CACHE_HISTO);
   const c = cache[isin];
-  if (c && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
-  const depuis = `${new Date().getFullYear() - 11}-12-01`;
+  if (c && c.v === 2 && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
+  // 16 ans de profondeur : il faut la clôture de l'année N-16 pour calculer
+  // la performance de l'année N-15 (15 barres + l'année en cours)
+  const depuis = `${new Date().getFullYear() - 16}-12-01`;
   const r = await fetch(`${RELAIS}/api/histo?isin=${encodeURIComponent(isin)}&from=${depuis}`);
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || 'historique indisponible');
@@ -448,18 +450,19 @@ async function chargerHisto(isin) {
   for (const [date, val] of j.serie) clotures[date.slice(0, 4)] = val;
   const anneeCourante = new Date().getFullYear();
   const annees = [];
-  for (let a = anneeCourante - 10; a <= anneeCourante; a++) {
+  for (let a = anneeCourante - 15; a <= anneeCourante; a++) {
     const fin = clotures[String(a)], base = clotures[String(a - 1)];
     if (fin != null && base != null && base > 0) annees.push([a, (fin / base - 1) * 100]);
   }
-  // Moyenne annualisee sur les 5 dernieres annees revolues
-  let cumul5 = null, moyenne5 = null;
-  const vFin = clotures[String(anneeCourante - 1)], vDebut = clotures[String(anneeCourante - 6)];
-  if (vFin != null && vDebut != null && vDebut > 0) {
-    cumul5 = (vFin / vDebut - 1) * 100;
-    moyenne5 = (Math.pow(vFin / vDebut, 1 / 5) - 1) * 100;
-  }
-  const histo = { annees, cumul5, moyenne5, ts: Date.now() };
+  // Moyennes annualisees sur les 5 et 10 dernieres annees revolues
+  const periode = (n) => {
+    const vFin = clotures[String(anneeCourante - 1)], vDebut = clotures[String(anneeCourante - 1 - n)];
+    if (vFin == null || vDebut == null || !(vDebut > 0)) return [null, null];
+    return [(vFin / vDebut - 1) * 100, (Math.pow(vFin / vDebut, 1 / n) - 1) * 100];
+  };
+  const [cumul5, moyenne5] = periode(5);
+  const [cumul10, moyenne10] = periode(10);
+  const histo = { v: 2, annees, cumul5, moyenne5, cumul10, moyenne10, ts: Date.now() };
   cache[isin] = histo;
   ecrireCache(CACHE_HISTO, cache);
   return histo;
@@ -467,27 +470,27 @@ async function chargerHisto(isin) {
 
 function histoHtml(h, anneeCourante) {
   if (!h.annees.length) return `<p class="text-xs text-gray-500">Pas assez d'historique public pour cet ISIN.</p>`;
-  const derniers = h.annees.slice(-10);
+  const derniers = h.annees.slice(-16); // 15 années révolues + l'année en cours
   const maxAbs = Math.max(...derniers.map(([, p]) => Math.abs(p)), 1);
   const barres = derniers.map(([annee, p]) => {
     const hauteur = Math.max(6, Math.round(Math.abs(p) / maxAbs * 80));
     const up = p >= 0;
     return `
-      <div class="flex flex-col items-center" style="width:64px">
+      <div class="flex flex-col items-center shrink-0" style="width:56px">
         <div class="flex flex-col justify-end" style="height:96px">
-          <div class="text-[11px] font-bold ${up ? 'text-accent-green' : 'text-red-400'} text-center mb-1">${fmtPct(p)}</div>
-          ${up ? `<div class="rounded-t mx-auto" style="width:30px;height:${hauteur}px;background:rgba(47,107,79,.75)"></div>` : ''}
+          <div class="text-[10.5px] font-bold ${up ? 'text-accent-green' : 'text-red-400'} text-center mb-1 whitespace-nowrap">${fmtPct(p)}</div>
+          ${up ? `<div class="rounded-t mx-auto" style="width:26px;height:${hauteur}px;background:rgba(47,107,79,.75)"></div>` : ''}
         </div>
-        <div style="height:30px">${up ? '' : `<div class="rounded-b mx-auto" style="width:30px;height:${Math.min(hauteur, 26)}px;background:rgba(143,58,68,.75)"></div>`}</div>
+        <div style="height:30px">${up ? '' : `<div class="rounded-b mx-auto" style="width:26px;height:${Math.min(hauteur, 26)}px;background:rgba(143,58,68,.75)"></div>`}</div>
         <div class="text-[10px] font-semibold text-gray-400 -mt-1">${annee}${annee === anneeCourante ? '<span class="block font-normal text-gray-600">en cours</span>' : ''}</div>
       </div>`;
   }).join('');
-  const cumul = (h.cumul5 != null)
-    ? `<p class="text-[11px] text-gray-500 mt-2">Sur 5 ans révolus : <span class="font-semibold" style="color:#947A36">${fmtPct(h.cumul5)} cumulés</span>, soit <span class="font-semibold" style="color:#947A36">${fmtPct(h.moyenne5)} par an</span> en moyenne.</p>`
+  const ligne = (cumul, moyenne, n) => (cumul != null)
+    ? `<p class="text-[11px] text-gray-500 mt-1.5">Sur ${n} ans révolus : <span class="font-semibold" style="color:#947A36">${fmtPct(cumul)} cumulés</span>, soit <span class="font-semibold" style="color:#947A36">${fmtPct(moyenne)} par an</span> en moyenne.</p>`
     : '';
   return `
     <div class="flex items-end gap-2 overflow-x-auto pb-1" style="border-bottom:1px solid rgba(85,94,107,.35)">${barres}</div>
-    ${cumul}
+    ${ligne(h.cumul5, h.moyenne5, 5)}${ligne(h.cumul10, h.moyenne10, 10)}
     <p class="text-[10px] text-gray-600 mt-1.5">Performance du support (cours publics, 31 déc. → 31 déc., en euros) — indépendante de tes versements.</p>`;
 }
 
