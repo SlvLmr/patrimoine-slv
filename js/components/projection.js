@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214c';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261214d';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214c';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261214c';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261214d';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261214d';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -61,7 +61,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214c';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261214d';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -423,7 +423,7 @@ export function render(store) {
               <svg class="w-3 h-3 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
               <span class="text-base font-bold text-gray-300 uppercase tracking-wide">Scénarios</span>
             </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+          <div id="proj-scn-grille" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
 
           <!-- Recyclage PEE -->
           ${(() => {
@@ -433,8 +433,8 @@ export function render(store) {
             const reste = Math.max(0, 100 - somme);
             const delai = r.delai || 5;
             return `
-          <div class="rounded-lg border overflow-hidden" style="border-color:rgba(185,160,92,.35)">
-            <div class="flex items-center gap-1.5 px-2 py-1.5 border-b" style="background:rgba(185,160,92,.07);border-color:rgba(185,160,92,.2)">
+          <div class="rounded-lg border overflow-hidden scn-carte" data-scn-carte="recyclage" draggable="true" style="border-color:rgba(185,160,92,.35)">
+            <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 border-b cursor-grab active:cursor-grabbing" style="background:rgba(185,160,92,.07);border-color:rgba(185,160,92,.2)">
               <span class="w-1.5 h-1.5 rounded-full" style="background:#B9A05C"></span>
               <span class="text-[10px] font-semibold uppercase tracking-wide" style="color:#8A702E">♻ Recyclage PEE</span>
               <span class="text-[10px] text-gray-600">${delai} ans</span>
@@ -452,8 +452,8 @@ export function render(store) {
           })()}
 
           <!-- Transferts -->
-          <div class="rounded-lg border border-gray-500/20 overflow-hidden">
-            <div class="flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15">
+          <div class="rounded-lg border border-gray-500/20 overflow-hidden scn-carte" data-scn-carte="transferts" draggable="true">
+            <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">Transferts</span>
               <span class="text-[10px] text-gray-600">${capitalTransfers.length}</span>
@@ -482,8 +482,8 @@ export function render(store) {
           </div>
 
           <!-- Héritage -->
-          <div class="rounded-lg border border-gray-500/20 overflow-hidden">
-            <div class="flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15">
+          <div class="rounded-lg border border-gray-500/20 overflow-hidden scn-carte" data-scn-carte="heritage" draggable="true">
+            <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">Héritage</span>
               <span class="text-[10px] text-gray-600">${heritageItems.length}</span>
@@ -539,8 +539,8 @@ export function render(store) {
             const totalPct = overflowTargets.reduce((s, t) => s + (Number(t.pct) || 0), 0);
 
             return `
-          <div class="rounded-lg border border-gray-500/20 overflow-hidden">
-            <div class="flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15">
+          <div class="rounded-lg border border-gray-500/20 overflow-hidden scn-carte" data-scn-carte="peaplein" draggable="true">
+            <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">PEA plein</span>
               <span class="text-[10px] text-gray-600 ml-auto">${peaRestant <= 0 ? 'Déjà plein' : `~${moisRestant} mois`}</span>
@@ -600,8 +600,8 @@ export function render(store) {
             const totalAVPct = avOverflowTargets.reduce((s, t) => s + (Number(t.pct) || 0), 0);
 
             return `
-          <div class="rounded-lg border border-gray-500/20 overflow-hidden">
-            <div class="flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15">
+          <div class="rounded-lg border border-gray-500/20 overflow-hidden scn-carte" data-scn-carte="avpleine" draggable="true">
+            <div class="scn-entete flex items-center gap-1.5 px-2 py-1.5 bg-gray-500/5 border-b border-gray-500/15 cursor-grab active:cursor-grabbing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
               <span class="text-[10px] font-semibold text-gray-300 uppercase tracking-wide">AV pleine</span>
               <span class="text-[10px] text-gray-600 ml-auto">${avRestant <= 0 ? 'Déjà pleine' : `~${moisRestantAV} mois`}</span>
@@ -1992,7 +1992,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214c');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261214d');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2699,6 +2699,51 @@ export function mount(store, navigate) {
       navigate('projection');
     });
   });
+
+  // --- Scénarios : ordre des cartes mémorisé + drag and drop (poignée = en-tête) ---
+  {
+    const grille = document.getElementById('proj-scn-grille');
+    if (grille) {
+      const ordre = store.get('parametres')?.ordreScenarios;
+      if (Array.isArray(ordre) && ordre.length) {
+        for (const cle of ordre) {
+          const carte = grille.querySelector(`[data-scn-carte="${cle}"]`);
+          if (carte) grille.appendChild(carte);
+        }
+      }
+      let carteTiree = null;
+      grille.querySelectorAll('.scn-carte').forEach(carte => {
+        carte.addEventListener('dragstart', (e) => {
+          if (!e.target.closest || !carte.querySelector('.scn-entete').contains(e.target) && e.target !== carte) {
+            // Autoriser uniquement depuis l'en-tête (les champs internes restent utilisables)
+            if (!carte.querySelector('.scn-entete').matches(':hover')) { e.preventDefault(); return; }
+          }
+          carteTiree = carte;
+          carte.style.opacity = '0.4';
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        carte.addEventListener('dragend', () => {
+          if (carteTiree) carteTiree.style.opacity = '';
+          carteTiree = null;
+          grille.querySelectorAll('.scn-carte').forEach(c => c.classList.remove('ring-2'));
+        });
+        carte.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          grille.querySelectorAll('.scn-carte').forEach(c => c.classList.remove('ring-2'));
+          if (carte !== carteTiree) carte.classList.add('ring-2');
+        });
+        carte.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (!carteTiree || carte === carteTiree) return;
+          const cartes = [...grille.querySelectorAll('.scn-carte')];
+          if (cartes.indexOf(carteTiree) < cartes.indexOf(carte)) carte.after(carteTiree);
+          else carte.before(carteTiree);
+          store.set('parametres.ordreScenarios', [...grille.querySelectorAll('.scn-carte')].map(c => c.dataset.scnCarte));
+        });
+      });
+    }
+  }
 
   // --- Recyclage PEE : toggle + modal de réglage (répartition multi-cibles) ---
   document.getElementById('proj-recyclage-actif')?.addEventListener('change', (e) => {
