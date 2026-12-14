@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261214r';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261214s';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -318,6 +318,7 @@ export function render(store) {
             <span class="text-[10px] ${balance >= 0 ? 'text-purple-400/60' : 'text-orange-400/60'}">${formatCurrencyCents(Math.abs(balance))} lissé</span>
             <span class="text-[10px] text-gray-500">${formatCurrencyCents(Math.abs(balance * 12))}/an</span>
           </div>
+          <p class="text-[9px] text-gray-600 mt-1">Hors 13ᵉ mois, hors primes, hors TR, hors Int. et Part.</p>
           ${infoLisse > 0.005 || infoDirect > 0.005 ? `
           <div class="mt-1.5 pt-1.5 border-t border-dark-400/15 text-[10px] text-gray-500" title="Les lignes marquées « informatif » sont réintégrées, sauf les tickets resto (pas du cash librement disponible)">
             avec info <span class="text-gray-600">(hors T. Resto)</span> :
