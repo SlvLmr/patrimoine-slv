@@ -1,4 +1,4 @@
-import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261214p';
+import { formatCurrencyCents, openModal, getFormData, inputField, selectField, confirmModal } from '../utils.js?v=20261214q';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 const DEPENSE_TYPES = [
@@ -232,13 +232,23 @@ function renderDepenseBlock(g) {
 export function render(store) {
   const revenus = store.get('revenus');
   const depenses = store.get('depenses');
-  const totalR = store.totalRevenus();
-  const totalD = store.totalDepenses();
+  // Lissé = même formule que le Sankey et les pieds de tableaux
+  // (getMensuelLisse : annuels /12 ET lignes « N mois par an » × N/12) —
+  // sinon la carte Balance et le graphe divergent dès qu'une ligne n'est
+  // pas prélevée 12 mois sur 12 (taxe foncière, gaz, cantine…)
+  const totalR = revenus.filter(r => !r.informatif).reduce((s, r) => s + getMensuelLisse(r), 0);
+  const totalD = depenses.reduce((s, d) => s + getMensuelLisse(d), 0);
   const balance = totalR - totalD;
 
   // Compute direct monthly totals (only items marked mensuel, excluding informatif)
   const revMensuelDirect = revenus.filter(r => r.frequence !== 'Annuel' && !r.informatif).reduce((s, r) => s + (Number(r.montantMensuel) || 0), 0);
   const depMensuelDirect = depenses.filter(d => d.frequence !== 'Annuel').reduce((s, d) => s + (Number(d.montantMensuel) || 0), 0);
+
+  // Balance « avec info » : les lignes marquées informatives sont réintégrées,
+  // SAUF les tickets resto (pas du cash librement disponible)
+  const revInfoHorsTR = revenus.filter(r => r.informatif && !/resto|restaurant/i.test(r.nom || ''));
+  const infoDirect = revInfoHorsTR.filter(r => r.frequence !== 'Annuel').reduce((s, r) => s + (Number(r.montantMensuel) || 0), 0);
+  const infoLisse = revInfoHorsTR.reduce((s, r) => s + ((Number(r.montantMensuel) || 0) / (r.frequence === 'Annuel' ? 12 : 1)), 0);
 
   // Check if there are any annual items
   const hasAnnualItems = revenus.some(r => r.frequence === 'Annuel') || depenses.some(d => d.frequence === 'Annuel');
@@ -308,6 +318,12 @@ export function render(store) {
             <span class="text-[10px] ${balance >= 0 ? 'text-purple-400/60' : 'text-orange-400/60'}">${formatCurrencyCents(Math.abs(balance))} lissé</span>
             <span class="text-[10px] text-gray-500">${formatCurrencyCents(Math.abs(balance * 12))}/an</span>
           </div>
+          ${infoLisse > 0.005 || infoDirect > 0.005 ? `
+          <div class="mt-1.5 pt-1.5 border-t border-dark-400/15 text-[10px] text-gray-500" title="Les lignes marquées « informatif » sont réintégrées, sauf les tickets resto (pas du cash librement disponible)">
+            avec info <span class="text-gray-600">(hors T. Resto)</span> :
+            <span class="font-semibold ${revMensuelDirect + infoDirect - depMensuelDirect >= 0 ? 'text-purple-400' : 'text-orange-400'}">${formatCurrencyCents(Math.abs(revMensuelDirect + infoDirect - depMensuelDirect))}/mois</span>
+            · ${formatCurrencyCents(Math.abs(balance + infoLisse))} lissé
+          </div>` : ''}
         </div>
       </div>
 
