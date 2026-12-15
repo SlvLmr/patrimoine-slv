@@ -22,7 +22,8 @@
 
 /* ---------- En-tête ---------- */
 .zenith .zn-entete { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: rgba(238,241,234,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--zn-bord); }
-.zenith .zn-logo-i { font-style: italic; font-weight: 600; color: var(--zn-terre-texte); padding: 0 0.01em; }
+.zenith .zn-logo-i { font-style: italic; font-weight: 600; color: var(--zn-terre-texte); padding: 0 0.07em 0 0.02em; }
+.zenith .zn-marque > span { font-weight: 600; letter-spacing: 0.025em; }
 .zenith .zn-marque { display: flex; align-items: center; gap: 10px; font-family: 'Fraunces', Georgia, serif; font-size: 24px; font-weight: 700; color: var(--zn-foret); }
 .zenith .zn-onglets { display: flex; gap: 4px; margin: 0 auto; }
 .zenith .zn-onglet { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--zn-doux); font-weight: 600; font-size: 15px; cursor: pointer; transition: background .15s, color .15s; }
