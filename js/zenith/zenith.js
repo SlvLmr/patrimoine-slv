@@ -24,6 +24,9 @@ let choix = { type: null, minutes: null };
 let uidCharge = undefined;
 let desabonner = null;
 let navigateHorizon = null;
+let menuOuvert = false;      // tiroir du menu sur téléphone
+let basculeOuverte = false;  // choix Horizon / Zénith sous le logo
+let menuReplie = (() => { try { return localStorage.getItem('zenith:menu-replie') === '1'; } catch { return false; } })();
 
 const ONGLETS = [
   { id: 'aujourdhui', label: 'Aujourd\'hui', icone: 'M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4l-1.4 1.4M7 17l-1.4 1.4m12.8 0L17 17M7 7L5.6 5.6M16 12a4 4 0 11-8 0 4 4 0 018 0z' },
@@ -99,24 +102,41 @@ function configure() { const p = D.etat().profil; return L.gardeConfiguree(p.gar
 // ============================================================
 // Enveloppe
 // ============================================================
+const SOLEIL = (t = 34) => `<svg width="${t}" height="${t}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="6.5" fill="#2F5D50"/><g stroke="#C2703F" stroke-width="2" stroke-linecap="round"><path d="M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3"/></g><path d="M5 25h22" stroke="#2F5D50" stroke-width="2" stroke-linecap="round"/></svg>`;
+const NOM_ZENITH = 'Zén<span class="zn-logo-i">i</span>th';
+function boutonLogo(lieu) {
+  return `<button type="button" class="zn-marque" data-a="bascule" data-v="${lieu}" aria-haspopup="menu" aria-expanded="${basculeOuverte === lieu}" aria-label="Zénith : changer d'univers">${SOLEIL(lieu === 'haut' ? 28 : 34)}<span class="zn-marque-nom">${NOM_ZENITH}</span></button>`;
+}
+function menuBascule(lieu) {
+  if (basculeOuverte !== lieu) return '';
+  const coche = icone('M5 12l5 5 9-10', 18);
+  return `<div class="zn-bascule" role="menu" aria-label="Changer d'univers">
+    <button type="button" role="menuitemradio" aria-checked="false" class="zn-bascule-item" data-a="horizon">
+      <span class="zn-bascule-textes"><span class="zn-bascule-nom zn-nom-horizon">Hor<span class="zn-i-horizon">i</span>zon</span><small>Finances et patrimoine</small></span><span class="zn-bascule-coche">${coche}</span></button>
+    <button type="button" role="menuitemradio" aria-checked="true" class="zn-bascule-item actif" data-a="fermer-bascule">
+      <span class="zn-bascule-textes"><span class="zn-bascule-nom">${NOM_ZENITH}</span><small>Repas, poids, sport</small></span><span class="zn-bascule-coche">${coche}</span></button>
+  </div>`;
+}
 function enveloppe() {
   const st = D.statut();
   const libSync = { ok: 'Synchronisé', sync: 'Synchronisation…', erreur: 'Erreur de synchronisation', local: 'Sur cet appareil uniquement' }[st];
-  const onglets = ONGLETS.map(o => `<button type="button" class="zn-onglet" data-a="onglet" data-v="${o.id}" ${onglet === o.id ? 'aria-current="page"' : ''}>${icone(o.icone, 20)}<span>${o.label}</span></button>`).join('');
+  const liens = ONGLETS.map(o => `<button type="button" class="zn-lien-menu" data-a="onglet" data-v="${o.id}" ${onglet === o.id ? 'aria-current="page"' : ''} title="${o.label}">${icone(o.icone, 22)}<span class="zn-lien-texte">${o.label}</span></button>`).join('');
   return `
-  <header class="zn-entete">
-    <div class="zn-marque">
-      <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="6.5" fill="#2F5D50"/><g stroke="#C2703F" stroke-width="2" stroke-linecap="round"><path d="M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3"/></g><path d="M5 25h22" stroke="#2F5D50" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>Zén<span class="zn-logo-i">i</span>th</span>
-    </div>
-    <nav class="zn-onglets" aria-label="Sections de Zénith">${onglets}</nav>
-    <div class="zn-entete-droite">
+  <aside class="zn-cote${menuReplie ? ' replie' : ''}${menuOuvert ? ' ouvert' : ''}" aria-label="Menu de Zénith">
+    <div class="zn-cote-logo">${boutonLogo('cote')}${menuBascule('cote')}</div>
+    <button type="button" class="zn-replier" data-a="replier" aria-label="${menuReplie ? 'Déplier le menu' : 'Replier le menu'}" title="${menuReplie ? 'Déplier le menu' : 'Replier le menu'}">${icone(menuReplie ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6', 14)}</button>
+    <nav class="zn-liens">${liens}</nav>
+    <div class="zn-cote-pied"><span class="zn-sync zn-sync-${st}" aria-hidden="true"></span><span class="zn-lien-texte">${libSync}</span></div>
+  </aside>
+  <div class="zn-voile${menuOuvert ? ' ouvert' : ''}" data-a="fermer-menu" aria-hidden="true"></div>
+  <div class="zn-principal">
+    <header class="zn-barre-haut">
+      <button type="button" class="zn-btn-menu" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="${menuOuvert}">${icone('M4 6h16M4 12h16M4 18h16', 24)}</button>
+      <div class="zn-barre-logo">${boutonLogo('haut')}${menuBascule('haut')}</div>
       <span class="zn-sync zn-sync-${st}" title="${libSync}"><span class="zn-sr">${libSync}</span></span>
-      <button type="button" class="zn-vers-horizon" data-a="horizon" title="Revenir à Horizon">${icone(I.retour, 18)}<span>Horizon</span></button>
-    </div>
-  </header>
-  <main class="zn-contenu" id="zn-main" tabindex="-1">${vue()}</main>
-  <nav class="zn-barre-bas" aria-label="Sections de Zénith">${onglets}</nav>`;
+    </header>
+    <main class="zn-contenu" id="zn-main" tabindex="-1">${vue()}</main>
+  </div>`;
 }
 function vue() {
   switch (onglet) {
@@ -651,8 +671,13 @@ function lancer(type, minutes, seanceToute = null) {
 function action(a, el) {
   const v = el.dataset.v;
   switch (a) {
-    case 'onglet': onglet = v; recetteOuverte = null; alternativesOuvertes = null; rafraichir(true); return;
-    case 'horizon': navigateHorizon?.('suivi-depenses'); return;
+    case 'onglet': onglet = v; recetteOuverte = null; alternativesOuvertes = null; menuOuvert = false; basculeOuverte = false; rafraichir(true); return;
+    case 'horizon': basculeOuverte = false; menuOuvert = false; navigateHorizon?.('suivi-depenses'); return;
+    case 'bascule': basculeOuverte = basculeOuverte === v ? false : v; rafraichir(); if (basculeOuverte) document.querySelector('.zn-bascule [data-a="horizon"]')?.focus(); return;
+    case 'fermer-bascule': basculeOuverte = false; rafraichir(); return;
+    case 'menu': menuOuvert = true; basculeOuverte = false; rafraichir(); document.querySelector('.zn-cote .zn-lien-menu[aria-current="page"]')?.focus(); return;
+    case 'fermer-menu': menuOuvert = false; basculeOuverte = false; rafraichir(); return;
+    case 'replier': menuReplie = !menuReplie; basculeOuverte = false; try { localStorage.setItem('zenith:menu-replie', menuReplie ? '1' : '0'); } catch { /* */ } rafraichir(); return;
     case 'generer': generer(v); return;
     case 'semaine': lundiAffiche = L.ajouterJours(lundiAffiche || L.lundiDe(aujourdhui()), Number(v)); alternativesOuvertes = null; rafraichir(); return;
     case 'prefs': prefsOuvertes = !prefsOuvertes; rafraichir(); if (prefsOuvertes) document.getElementById('zn-prefs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
@@ -787,7 +812,8 @@ export function mount(store, navigate) {
   if (!racine) return;
   racine.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-a]');
-    if (b && racine.contains(b)) action(b.dataset.a, b);
+    if (b && racine.contains(b)) { action(b.dataset.a, b); return; }
+    if (basculeOuverte && !ev.target.closest('.zn-bascule')) { basculeOuverte = false; rafraichir(); }
   });
   racine.addEventListener('submit', (ev) => {
     const f = ev.target.closest('form[data-form]');
@@ -798,7 +824,10 @@ export function mount(store, navigate) {
     if (i) changement(i);
   });
   racine.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && recetteOuverte) { recetteOuverte = null; rafraichir(); }
+    if (ev.key !== 'Escape') return;
+    if (basculeOuverte) { const lieu = basculeOuverte; basculeOuverte = false; rafraichir(); document.querySelector(`.zn-marque[data-v="${lieu}"]`)?.focus(); }
+    else if (menuOuvert) { menuOuvert = false; rafraichir(); document.querySelector('.zn-btn-menu')?.focus(); }
+    else if (recetteOuverte) { recetteOuverte = null; rafraichir(); }
   });
   desabonner?.();
   desabonner = D.surChangement(() => rafraichir());
