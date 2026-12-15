@@ -107,7 +107,7 @@ function enveloppe() {
   <header class="zn-entete">
     <div class="zn-marque">
       <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="6.5" fill="#2F5D50"/><g stroke="#C2703F" stroke-width="2" stroke-linecap="round"><path d="M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3"/></g><path d="M5 25h22" stroke="#2F5D50" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>Zénith</span>
+      <span>Zén<span class="zn-logo-i">i</span>th</span>
     </div>
     <nav class="zn-onglets" aria-label="Sections de Zénith">${onglets}</nav>
     <div class="zn-entete-droite">
