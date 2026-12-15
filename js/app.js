@@ -21,6 +21,7 @@ import * as SimulateurSalaire from './components/simulateur-salaire.js?v=2026121
 import * as Hypotheses from './components/hypotheses.js?v=20261215i';
 import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261215i';
 import * as F1 from './components/f1.js?v=20261215i';
+import * as Zenith from './zenith/zenith.js?v=z1';
 import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261215i';
 import { showToast, promptModal, confirmModal } from './utils.js?v=20261215i';
 
@@ -49,6 +50,7 @@ const routes = {
   conseiller: Conseiller,
   'simulateur-succession': SimulateurSuccession,
   f1: F1,
+  zenith: Zenith,
 };
 
 const navItems = [
@@ -260,7 +262,7 @@ function renderPage() {
   const iconLink = document.querySelector('link[rel="icon"]');
   if (iconLink) {
     if (!iconLink.dataset.horizonHref) iconLink.dataset.horizonHref = iconLink.href;
-    iconLink.href = hash === 'f1' ? F1.F1_FAVICON : iconLink.dataset.horizonHref;
+    iconLink.href = hash === 'f1' ? F1.F1_FAVICON : hash === 'zenith' ? Zenith.ZENITH_FAVICON : iconLink.dataset.horizonHref;
   }
 }
 
@@ -317,6 +319,16 @@ function initNav() {
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 21V4m0 0c3-2 6 2 9 0s6-2 9 0v9c-3 2-6-2-9 0s-6 2-9 0"/>
       </svg>
       <span class="nav-label">Paddock F1</span>
+    </a>`);
+
+  // Zénith : univers séparé (vie quotidienne), accès en haut de la barre latérale
+  document.getElementById('sidebar')?.querySelector('a[data-nav="zenith"]')?.remove();
+  document.getElementById('sidebar-logo')?.insertAdjacentHTML('afterend', `
+    <a href="#zenith" data-nav="zenith" title="Zénith : repas, poids, sport"
+      class="mx-4 mt-3 mb-1 flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-semibold transition-all"
+      style="background:#EEF1EA;color:#2F5D50;border:1px solid #D7DFD2">
+      <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="6.5" fill="#2F5D50"/><g stroke="#C2703F" stroke-width="2.4" stroke-linecap="round"><path d="M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3"/></g><path d="M5 25h22" stroke="#2F5D50" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span class="nav-label">Zénith</span>
     </a>`);
 
   // Intercept nav links so they go through navigate() (needed for sim leave prompt)
