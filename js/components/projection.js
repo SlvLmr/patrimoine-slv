@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215h';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261215i';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215h';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261215h';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261215i';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261215i';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -110,7 +110,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215h';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261215i';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -841,6 +841,19 @@ export function render(store) {
                 // mobile) — le title natif était trop discret pour être trouvé
                 const thT = (cls, label, tip) => `<th class="${cls} proj-tip-wrap proj-tip-below cursor-help">${label}<div class="proj-tip" style="white-space:normal;min-width:200px;max-width:260px;text-align:left;font-weight:400;text-transform:none;letter-spacing:normal;line-height:1.5">${tip}</div></th>`;
                 const shortName = { 'Assurance Vie': 'Ass. Vie' };
+                // Micro-investissements inclus (case 💫 cochée) : le dire dans
+                // l'infobulle de la colonne cible, sinon ça ressemble à un DCA fantôme
+                const microTxt = {};
+                if (params.inclureMicroInvest) {
+                  const stM = store.getAll();
+                  const m = computeMicroInvestMoyennes(stM);
+                  const tfM = stM.trFeatures || {};
+                  const fmtE = (v) => v.toFixed(2).replace('.', ',');
+                  const cSb = m.sbMoy > 0 ? findPlacementCible(stM, tfM.savebackIsin, tfM.savebackProduit || 'bitcoin') : null;
+                  const cRu = m.ruMoy > 0 ? findPlacementCible(stM, tfM.roundupIsin, tfM.roundupProduit || 'cto') : null;
+                  if (cSb) { const g = getPlacementGroupKey(cSb); microTxt[g] = (microTxt[g] || '') + ` 💫 Inclut le Saveback TR : ${fmtE(m.sbMoy)} €/mois vers ${cSb.nom} (case « micro-investissements » au-dessus du tableau — décoche-la pour l'exclure).`; }
+                  if (cRu) { const g = getPlacementGroupKey(cRu); microTxt[g] = (microTxt[g] || '') + ` 💫 Inclut les arrondis TR : ${fmtE(m.ruMoy)} €/mois vers ${cRu.nom} (case « micro-investissements » au-dessus du tableau — décoche-la pour l'exclure).`; }
+                }
                 return [
                   thT('w-[92px] px-1 py-1.5 text-center', 'Année', 'Fin d\'année projetée. Le R marque l\'année du départ à la retraite.'),
                   thT('w-[28px] px-0 py-1.5 text-center', 'An', 'Nombre d\'années écoulées depuis aujourd\'hui.'),
@@ -851,7 +864,7 @@ export function render(store) {
                       : gk === 'Assurance Vie'
                       ? 'Valeur projetée de l\'assurance vie ; en dessous, le cumul des apports. Plafond modélisé à 300 000 € de VALEUR totale : au-delà, l\'excédent (et sa part d\'apports) part vers la cible de la carte « AV pleine ».'
                       : `Valeur projetée de ${gk} en fin d'année (apports + gains au rendement choisi) ; en dessous, le cumul de tes apports.`;
-                    return thT(`px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}`, shortName[gk] || gk, titreGk);
+                    return thT(`px-1 py-1.5 text-center ${i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : ''}`, shortName[gk] || gk, titreGk + (microTxt[gk] || ''));
                   }),
                   thT('px-1 py-1.5 text-center font-semibold text-gray-400', 'Apports', 'Cumul de l\'argent réellement versé dans les placements (toutes enveloppes), hors gains.'),
                   thT('px-1 py-1.5 text-center font-semibold text-accent-green/70', 'Gain', 'Gains cumulés nets d\'impôts latents : Net imp. − Apports.'),
@@ -2120,7 +2133,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215h');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261215i');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
