@@ -5,12 +5,12 @@
 // sauf la connexion Firebase du socle (via donnees.js et ci-dessous).
 // ============================================================
 import { getCurrentUser } from '../firebase-config.js';
-import * as D from './donnees.js?v=z1';
-import * as L from './logique.js?v=z1';
-import { RECETTES, RECETTES_PAR_ID, MATERIEL, OBJECTIFS_SANTE } from './recettes.js?v=z1';
-import { EXERCICES, EXERCICES_PAR_ID, silhouette, illustrationMachine, genererSeance, TYPES_SEANCE, DUREES, dureeSeance } from './exercices.js?v=z1';
-import { lancerSeance } from './seance.js?v=z1';
-import { astuceDuJour, messageCoach } from './coach.js?v=z1';
+import * as D from './donnees.js?v=z2';
+import * as L from './logique.js?v=z2';
+import { RECETTES, RECETTES_PAR_ID, MATERIEL, OBJECTIFS_SANTE } from './recettes.js?v=z2';
+import { EXERCICES, EXERCICES_PAR_ID, silhouette, illustrationMachine, genererSeance, TYPES_SEANCE, DUREES, dureeSeance } from './exercices.js?v=z2';
+import { lancerSeance } from './seance.js?v=z2';
+import { astuceDuJour, messageCoach } from './coach.js?v=z2';
 
 export const ZENITH_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='#EEF1EA'/><circle cx='16' cy='17' r='6.5' fill='#2F5D50'/><g stroke='#C2703F' stroke-width='2' stroke-linecap='round'><path d='M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3'/></g><path d='M5 25h22' stroke='#2F5D50' stroke-width='2' stroke-linecap='round'/></svg>`);
 
@@ -65,7 +65,7 @@ const reduireAnimations = () => !D.etat().profil.animations || window.matchMedia
 function cssCharge() {
   if (document.getElementById('zenith-css')) return;
   const l = document.createElement('link');
-  l.id = 'zenith-css'; l.rel = 'stylesheet'; l.href = 'css/zenith.css?v=z1';
+  l.id = 'zenith-css'; l.rel = 'stylesheet'; l.href = 'css/zenith.css?v=z2';
   document.head.appendChild(l);
 }
 
