@@ -3,7 +3,7 @@
 // Ton : doux par défaut, plus ferme quand tu décroches. Conseils de bien-être,
 // pas des avis médicaux.
 // ============================================================
-import { ecartJours } from './logique.js?v=z3';
+import { ecartJours } from './logique.js?v=z4';
 
 export const ASTUCES = [
   { theme: 'Sommeil', texte: 'Ce soir, pose le téléphone hors de la chambre 30 minutes avant de dormir. Un vrai réveil coûte moins de 10 €.' },

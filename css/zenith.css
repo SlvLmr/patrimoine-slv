@@ -22,8 +22,16 @@
 
 /* ---------- Menu latéral (même logique qu'Horizon) ---------- */
 .zenith .zn-logo-i { font-style: italic; font-weight: 600; color: var(--zn-terre-texte); padding: 0 0.07em 0 0.02em; }
-.zenith .zn-marque { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 6px 8px; border-radius: 12px; cursor: pointer; font-family: 'Fraunces', Georgia, serif; font-size: 25px; font-weight: 600; letter-spacing: 0.025em; color: var(--zn-foret); }
-.zenith .zn-marque:hover { background: var(--zn-sauge); }
+.zenith .zn-marque { display: flex; align-items: center; justify-content: center; border: 0; background: none; padding: 4px 8px; border-radius: 12px; cursor: pointer; font-family: 'Fraunces', Georgia, serif; font-weight: 600; color: var(--zn-foret); user-select: none; }
+.zenith .zn-marque-bloc { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.zenith .zn-marque-nom { font-size: 1.9rem; letter-spacing: 0.025em; line-height: 1; }
+.zenith .zn-logo-trait { width: 138px; height: 12px; display: block; opacity: .9; }
+.zenith .zn-marque-sm .zn-marque-bloc { gap: 3px; }
+.zenith .zn-marque-sm .zn-marque-nom { font-size: 1.1rem; }
+.zenith .zn-marque-sm .zn-logo-trait { width: 86px; height: 9px; }
+.zenith .zn-marque-lettre { display: none; font-size: 1.5rem; font-weight: 700; line-height: 1; }
+.zenith .zn-cote.replie .zn-marque-bloc { display: none; }
+.zenith .zn-cote.replie .zn-marque-lettre { display: inline; }
 .zenith .zn-cote { position: fixed; top: 0; left: 0; bottom: 0; width: 256px; z-index: 30; display: flex; flex-direction: column; background: #F7F9F5; border-right: 1px solid var(--zn-bord); transition: width .25s ease, transform .25s ease; }
 .zenith .zn-cote-logo { position: relative; display: flex; justify-content: center; padding: 20px 32px 20px 20px; border-bottom: 1px solid var(--zn-bord); }
 .zenith .zn-replier { position: absolute; top: 28px; right: -12px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--zn-bord); background: #fff; color: var(--zn-doux); cursor: pointer; box-shadow: 0 2px 6px rgba(30,43,36,.12); z-index: 2; }
@@ -39,7 +47,7 @@
 .zenith .zn-principal { margin-left: 256px; min-height: 100%; transition: margin-left .25s ease; }
 .zenith .zn-cote.replie { width: 64px; }
 .zenith .zn-cote.replie ~ .zn-principal { margin-left: 64px; }
-.zenith .zn-cote.replie .zn-lien-texte, .zenith .zn-cote.replie .zn-marque-nom { display: none; }
+.zenith .zn-cote.replie .zn-lien-texte { display: none; }
 .zenith .zn-cote.replie .zn-lien-menu { justify-content: center; padding: 0; }
 .zenith .zn-cote.replie .zn-cote-pied { justify-content: center; padding: 12px 0; }
 .zenith .zn-cote.replie .zn-cote-logo { padding: 20px 4px; }
@@ -320,7 +328,9 @@
 @media (max-width: 1023px) {
   .zenith .zn-cote, .zenith .zn-cote.replie { width: 256px; transform: translateX(-100%); box-shadow: none; }
   .zenith .zn-cote.ouvert { transform: none; box-shadow: 12px 0 40px rgba(30,43,36,.2); }
-  .zenith .zn-cote .zn-lien-texte, .zenith .zn-cote .zn-marque-nom { display: inline; }
+  .zenith .zn-cote .zn-lien-texte { display: inline; }
+  .zenith .zn-cote.replie .zn-marque-bloc { display: flex; }
+  .zenith .zn-cote.replie .zn-marque-lettre { display: none; }
   .zenith .zn-cote.replie .zn-lien-menu { justify-content: flex-start; padding: 6px 16px; }
   .zenith .zn-cote.replie .zn-liens { padding: 16px; }
   .zenith .zn-cote.replie .zn-cote-pied { justify-content: flex-start; padding: 12px 16px; }
@@ -330,7 +340,6 @@
   .zenith .zn-voile.ouvert { opacity: 1; pointer-events: auto; }
   .zenith .zn-barre-haut { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 20; padding: 8px 12px; background: rgba(238,241,234,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--zn-bord); }
   .zenith .zn-barre-logo { position: relative; flex: 1; display: flex; }
-  .zenith .zn-barre-haut .zn-marque { font-size: 21px; }
   .zenith .zn-barre-haut .zn-bascule { left: 0; transform: none; top: calc(100% + 4px); }
   .zenith .zn-barre-haut .zn-sync { margin-right: 6px; }
   .zenith .zn-btn-menu { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--zn-encre); cursor: pointer; }

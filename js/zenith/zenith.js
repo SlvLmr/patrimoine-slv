@@ -5,12 +5,12 @@
 // sauf la connexion Firebase du socle (via donnees.js et ci-dessous).
 // ============================================================
 import { getCurrentUser } from '../firebase-config.js';
-import * as D from './donnees.js?v=z3';
-import * as L from './logique.js?v=z3';
-import { RECETTES, RECETTES_PAR_ID, MATERIEL, OBJECTIFS_SANTE } from './recettes.js?v=z3';
-import { EXERCICES, EXERCICES_PAR_ID, silhouette, illustrationMachine, genererSeance, TYPES_SEANCE, DUREES, dureeSeance } from './exercices.js?v=z3';
-import { lancerSeance } from './seance.js?v=z3';
-import { astuceDuJour, messageCoach } from './coach.js?v=z3';
+import * as D from './donnees.js?v=z4';
+import * as L from './logique.js?v=z4';
+import { RECETTES, RECETTES_PAR_ID, MATERIEL, OBJECTIFS_SANTE } from './recettes.js?v=z4';
+import { EXERCICES, EXERCICES_PAR_ID, silhouette, illustrationMachine, genererSeance, TYPES_SEANCE, DUREES, dureeSeance } from './exercices.js?v=z4';
+import { lancerSeance } from './seance.js?v=z4';
+import { astuceDuJour, messageCoach } from './coach.js?v=z4';
 
 export const ZENITH_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='#EEF1EA'/><circle cx='16' cy='17' r='6.5' fill='#2F5D50'/><g stroke='#C2703F' stroke-width='2' stroke-linecap='round'><path d='M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3'/></g><path d='M5 25h22' stroke='#2F5D50' stroke-width='2' stroke-linecap='round'/></svg>`);
 
@@ -65,7 +65,7 @@ const reduireAnimations = () => !D.etat().profil.animations || window.matchMedia
 function cssCharge() {
   if (document.getElementById('zenith-css')) return;
   const l = document.createElement('link');
-  l.id = 'zenith-css'; l.rel = 'stylesheet'; l.href = 'css/zenith.css?v=z3';
+  l.id = 'zenith-css'; l.rel = 'stylesheet'; l.href = 'css/zenith.css?v=z4';
   document.head.appendChild(l);
 }
 
@@ -106,10 +106,11 @@ function titrePage(id, titre, sous) {
   const o = ONGLETS.find(x => x.id === id);
   return `<div><h1 class="zn-h1"><span class="zn-titre-icone">${icone(o.icone, 20)}</span>${titre}</h1><p class="zn-sous-titre">${sous}</p></div>`;
 }
-const SOLEIL = (t = 34) => `<svg width="${t}" height="${t}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="6.5" fill="#2F5D50"/><g stroke="#C2703F" stroke-width="2" stroke-linecap="round"><path d="M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3"/></g><path d="M5 25h22" stroke="#2F5D50" stroke-width="2" stroke-linecap="round"/></svg>`;
 const NOM_ZENITH = 'Zén<span class="zn-logo-i">i</span>th';
 function boutonLogo(lieu) {
-  return `<button type="button" class="zn-marque" data-a="bascule" data-v="${lieu}" aria-haspopup="menu" aria-expanded="${basculeOuverte === lieu}" aria-label="Zénith : changer d'univers">${SOLEIL(lieu === 'haut' ? 28 : 34)}<span class="zn-marque-nom">${NOM_ZENITH}</span></button>`;
+  const petit = lieu === 'haut';
+  const trait = `<svg class="zn-logo-trait" viewBox="0 0 140 12" fill="none" aria-hidden="true"><defs><linearGradient id="zn-lgtr-${lieu}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#C2703F" stop-opacity="0"/><stop offset="30%" stop-color="#C2703F"/><stop offset="70%" stop-color="#C2703F"/><stop offset="100%" stop-color="#C2703F" stop-opacity="0"/></linearGradient></defs><rect x="2" y="8.6" width="136" height="1" rx="0.5" fill="url(#zn-lgtr-${lieu})"/></svg>`;
+  return `<button type="button" class="zn-marque${petit ? ' zn-marque-sm' : ''}" data-a="bascule" data-v="${lieu}" aria-haspopup="menu" aria-expanded="${basculeOuverte === lieu}" aria-label="Zénith : changer d'univers"><span class="zn-marque-bloc"><span class="zn-marque-nom">${NOM_ZENITH}</span>${trait}</span><span class="zn-marque-lettre" aria-hidden="true">Z</span></button>`;
 }
 function menuBascule(lieu) {
   if (basculeOuverte !== lieu) return '';

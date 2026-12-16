@@ -21,7 +21,7 @@ import * as SimulateurSalaire from './components/simulateur-salaire.js?v=2026121
 import * as Hypotheses from './components/hypotheses.js?v=20261215i';
 import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261215i';
 import * as F1 from './components/f1.js?v=20261215i';
-import * as Zenith from './zenith/zenith.js?v=z3';
+import * as Zenith from './zenith/zenith.js?v=z4';
 import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261215i';
 import { showToast, promptModal, confirmModal } from './utils.js?v=20261215i';
 

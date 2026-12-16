@@ -3,8 +3,8 @@
 // Minuteur visuel, voix (optionnelle), bips, écran maintenu allumé,
 // pause / passer / précédent, célébration et ressenti à la fin.
 // ============================================================
-import { EXERCICES_PAR_ID, silhouette, illustrationMachine, dureeSeance } from './exercices.js?v=z3';
-import { iso, momentDe } from './logique.js?v=z3';
+import { EXERCICES_PAR_ID, silhouette, illustrationMachine, dureeSeance } from './exercices.js?v=z4';
+import { iso, momentDe } from './logique.js?v=z4';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : String(s); };
