@@ -5,12 +5,12 @@
 // sauf la connexion Firebase du socle (via donnees.js et ci-dessous).
 // ============================================================
 import { getCurrentUser } from '../firebase-config.js';
-import * as D from './donnees.js?v=z2';
-import * as L from './logique.js?v=z2';
-import { RECETTES, RECETTES_PAR_ID, MATERIEL, OBJECTIFS_SANTE } from './recettes.js?v=z2';
-import { EXERCICES, EXERCICES_PAR_ID, silhouette, illustrationMachine, genererSeance, TYPES_SEANCE, DUREES, dureeSeance } from './exercices.js?v=z2';
-import { lancerSeance } from './seance.js?v=z2';
-import { astuceDuJour, messageCoach } from './coach.js?v=z2';
+import * as D from './donnees.js?v=z3';
+import * as L from './logique.js?v=z3';
+import { RECETTES, RECETTES_PAR_ID, MATERIEL, OBJECTIFS_SANTE } from './recettes.js?v=z3';
+import { EXERCICES, EXERCICES_PAR_ID, silhouette, illustrationMachine, genererSeance, TYPES_SEANCE, DUREES, dureeSeance } from './exercices.js?v=z3';
+import { lancerSeance } from './seance.js?v=z3';
+import { astuceDuJour, messageCoach } from './coach.js?v=z3';
 
 export const ZENITH_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='#EEF1EA'/><circle cx='16' cy='17' r='6.5' fill='#2F5D50'/><g stroke='#C2703F' stroke-width='2' stroke-linecap='round'><path d='M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3'/></g><path d='M5 25h22' stroke='#2F5D50' stroke-width='2' stroke-linecap='round'/></svg>`);
 
@@ -65,7 +65,7 @@ const reduireAnimations = () => !D.etat().profil.animations || window.matchMedia
 function cssCharge() {
   if (document.getElementById('zenith-css')) return;
   const l = document.createElement('link');
-  l.id = 'zenith-css'; l.rel = 'stylesheet'; l.href = 'css/zenith.css?v=z2';
+  l.id = 'zenith-css'; l.rel = 'stylesheet'; l.href = 'css/zenith.css?v=z3';
   document.head.appendChild(l);
 }
 
@@ -102,6 +102,10 @@ function configure() { const p = D.etat().profil; return L.gardeConfiguree(p.gar
 // ============================================================
 // Enveloppe
 // ============================================================
+function titrePage(id, titre, sous) {
+  const o = ONGLETS.find(x => x.id === id);
+  return `<div><h1 class="zn-h1"><span class="zn-titre-icone">${icone(o.icone, 20)}</span>${titre}</h1><p class="zn-sous-titre">${sous}</p></div>`;
+}
 const SOLEIL = (t = 34) => `<svg width="${t}" height="${t}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="6.5" fill="#2F5D50"/><g stroke="#C2703F" stroke-width="2" stroke-linecap="round"><path d="M16 4v3M6.5 8l2 2M25.5 8l-2 2M3.5 17h3M25.5 17h3"/></g><path d="M5 25h22" stroke="#2F5D50" stroke-width="2" stroke-linecap="round"/></svg>`;
 const NOM_ZENITH = 'Zén<span class="zn-logo-i">i</span>th';
 function boutonLogo(lieu) {
@@ -201,7 +205,7 @@ function vueAujourdhui() {
     </section>` : '';
   return `
   <div class="zn-page">
-    <div class="zn-titre-page"><p class="zn-surtitre">${esc(L.dateLongue(c.jour))}</p><h1>${salutation()}</h1></div>
+    <div class="zn-titre-page">${titrePage('aujourdhui', salutation(), esc(L.dateLongue(c.jour)))}</div>
     ${accueil}
     ${bandeauGarde(c)}
     <div class="zn-grille zn-grille-accueil">
@@ -289,7 +293,7 @@ function vuePoids() {
   const paliers = L.paliersAtteints(b.perdu).filter(p => obj.depart == null || obj.cible == null || p.kg <= Math.ceil(obj.depart - obj.cible));
   return `
   <div class="zn-page">
-    <div class="zn-titre-page"><p class="zn-surtitre">Objectif ${obj.cible != null ? `${kg(obj.cible)} kg` : 'à définir'}${obj.date ? ` · ${esc(L.dateLongue(obj.date))}` : ''}</p><h1>Poids</h1></div>
+    <div class="zn-titre-page">${titrePage('poids', 'Poids', `Objectif ${obj.cible != null ? `${kg(obj.cible)} kg` : 'à définir'}${obj.date ? ` pour le ${esc(L.dateLongue(obj.date))}` : ''}`)}</div>
     ${obj.cible == null ? `<div class="zn-bandeau zn-bandeau-neutre"><div><strong>Fixe ton objectif</strong><span>Poids de départ, poids visé et date : Zénith calcule le reste.</span></div><button type="button" class="zn-btn zn-btn-petit" data-a="onglet" data-v="reglages">Définir</button></div>` : ''}
     <div class="zn-stats">
       <div class="zn-stat"><span>Aujourd'hui (lissé)</span><strong>${kg(b.actuel)} kg</strong></div>
@@ -443,7 +447,7 @@ function vueRepas() {
   return `
   <div class="zn-page">
     <div class="zn-titre-page zn-titre-actions">
-      <div><p class="zn-surtitre">Semaine du ${esc(L.dateLongue(lundi))}</p><h1>Repas</h1></div>
+      ${titrePage('repas', 'Repas', `Semaine du ${esc(L.dateLongue(lundi))}`)}
       <div class="zn-actions">
         <button type="button" class="zn-btn-icone" data-a="semaine" data-v="-7" aria-label="Semaine précédente">${icone(I.gauche, 20)}</button>
         <button type="button" class="zn-btn-icone" data-a="semaine" data-v="7" aria-label="Semaine suivante">${icone(I.droite, 20)}</button>
@@ -491,7 +495,7 @@ function vueSport() {
   const exosAffiches = EXERCICES.filter(x => mat.halteres !== false || !x.halteres);
   return `
   <div class="zn-page">
-    <div class="zn-titre-page"><p class="zn-surtitre">Sans impact pour le genou · vélo, tapis, haltères légers</p><h1>Sport</h1></div>
+    <div class="zn-titre-page">${titrePage('sport', 'Sport', 'Sans impact pour le genou : vélo, tapis, haltères légers')}</div>
     <section class="zn-carte zn-hero">
       <div class="zn-hero-visuel">${visuel}</div>
       <div class="zn-hero-texte">
@@ -554,7 +558,7 @@ function vueReglages() {
   const jours = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   return `
   <div class="zn-page">
-    <div class="zn-titre-page"><p class="zn-surtitre">Tout s'adapte à ces réponses</p><h1>Réglages</h1></div>
+    <div class="zn-titre-page">${titrePage('reglages', 'Réglages', 'Tout Zénith s\'adapte à ces réponses')}</div>
     <div class="zn-grille zn-grille-2">
       <section class="zn-carte">
         <h2 class="zn-h2">Garde des enfants</h2>
