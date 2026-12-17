@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261215i';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261217a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -1159,7 +1159,19 @@ function coursHtml(l, v) {
     if (v.estime) return `<span style="color:#947A36">≈ estimé ${(Number(l.tauxAnnuel) || 0).toLocaleString('fr-FR')} %/an</span> <span class="text-[9px] text-gray-600">depuis le ${l.valeurDate ? new Date(l.valeurDate).toLocaleDateString('fr-FR') : '—'}</span>`;
     return '<span class="text-gray-600">saisie annuelle</span>';
   }
-  if (v.cours != null) return `${formatCurrency(v.cours)} ${pastilleVar(v.varPct)}`;
+  if (v.cours != null) {
+    // Date du cours : visible sur chaque ligne, et teintée bronze quand la
+    // source retarde (≥ 2 jours — les week-ends ne déclenchent pas l'alerte)
+    let horodatage = '';
+    if (l.regime === 'crypto' && v.ts) {
+      horodatage = `à ${new Date(v.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    } else if (v.date) {
+      const ageJours = (Date.now() - new Date(v.date + 'T12:00:00').getTime()) / 86400000;
+      const retarde = ageJours >= 2;
+      horodatage = `<span${retarde ? ' style="color:#947A36" title="La place de cotation suivie n\u2019a pas coté depuis — l\u2019écart avec ton courtier peut être plus grand que d\u2019habitude"' : ''}>cours du ${new Date(v.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>`;
+    }
+    return `${formatCurrency(v.cours)} ${pastilleVar(v.varPct)}${horodatage ? ` <span class="text-[9px] text-gray-600">${horodatage}</span>` : ''}`;
+  }
   return `<span class="text-amber-400">cours indisponible</span>`;
 }
 
