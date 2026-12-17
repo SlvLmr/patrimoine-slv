@@ -23,6 +23,7 @@ import * as SimulateurSuccession from './components/simulateur-succession.js?v=2
 import * as F1 from './components/f1.js?v=20261217a';
 import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261217a';
 import { showToast, promptModal, confirmModal } from './utils.js?v=20261217a';
+import * as Zenith from './zenith/zenith.js?v=z4';
 
 // Auto-configure Google Drive Client ID
 setClientId('594473713679-k6olf2a2ig455b7b6ilpjgq9anoircao.apps.googleusercontent.com');
@@ -49,6 +50,7 @@ const routes = {
   conseiller: Conseiller,
   'simulateur-succession': SimulateurSuccession,
   f1: F1,
+  zenith: Zenith,
 };
 
 const navItems = [
@@ -260,7 +262,7 @@ function renderPage() {
   const iconLink = document.querySelector('link[rel="icon"]');
   if (iconLink) {
     if (!iconLink.dataset.horizonHref) iconLink.dataset.horizonHref = iconLink.href;
-    iconLink.href = hash === 'f1' ? F1.F1_FAVICON : iconLink.dataset.horizonHref;
+    iconLink.href = hash === 'f1' ? F1.F1_FAVICON : hash === 'zenith' ? Zenith.ZENITH_FAVICON : iconLink.dataset.horizonHref;
   }
 }
 
@@ -637,7 +639,12 @@ function initLogo() {
       <span style="font-family:'Fraunces',Georgia,serif;cursor:pointer" class="logo-icon hidden text-2xl font-bold">H</span>
     `;
     logoContainer.style.cursor = 'pointer';
-    logoContainer.addEventListener('click', () => navigate('suivi-depenses'));
+    logoContainer.setAttribute('role', 'button');
+    logoContainer.setAttribute('tabindex', '0');
+    logoContainer.setAttribute('aria-haspopup', 'menu');
+    logoContainer.setAttribute('aria-label', 'Horizon : changer d\'univers');
+    logoContainer.addEventListener('click', () => ouvrirBasculeUnivers(logoContainer));
+    logoContainer.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrirBasculeUnivers(logoContainer); } });
   }
   // Mobile
   const mobileLogo = document.getElementById('mobile-logo');
@@ -653,8 +660,54 @@ function initLogo() {
         </svg>
       </div>
     `;
-    mobileLogo.addEventListener('click', () => navigate('suivi-depenses'));
+    mobileLogo.setAttribute('role', 'button');
+    mobileLogo.setAttribute('tabindex', '0');
+    mobileLogo.setAttribute('aria-haspopup', 'menu');
+    mobileLogo.setAttribute('aria-label', 'Horizon : changer d\'univers');
+    mobileLogo.addEventListener('click', () => ouvrirBasculeUnivers(mobileLogo));
+    mobileLogo.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrirBasculeUnivers(mobileLogo); } });
   }
+}
+
+// Bascule d'univers : toucher le logo propose Horizon ou Zénith
+function ouvrirBasculeUnivers(ancre) {
+  const existant = document.getElementById('bascule-univers');
+  if (existant) { existant.remove(); return; }
+  const actuel = (window.location.hash || '').replace('#', '') === 'zenith' ? 'zenith' : 'horizon';
+  const r = ancre.getBoundingClientRect();
+  const menu = document.createElement('div');
+  menu.id = 'bascule-univers';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Changer d\'univers');
+  const gauche = Math.min(Math.max(8, r.left + r.width / 2 - 130), window.innerWidth - 268);
+  menu.style.cssText = `position:fixed;top:${Math.round(r.bottom + 6)}px;left:${Math.round(gauche)}px;width:260px;z-index:70;background:#fff;border:1px solid rgba(31,36,43,.12);border-radius:16px;box-shadow:0 14px 36px rgba(31,36,43,.2);padding:6px;font-family:Inter,system-ui,sans-serif;color:#1F242B`;
+  const coche = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+  const item = (id, logo, sous) => `<button type="button" role="menuitemradio" aria-checked="${actuel === id}" data-univers="${id}"
+    style="display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 12px;border:0;border-radius:12px;background:${actuel === id ? '#F4F1E8' : 'transparent'};cursor:pointer;text-align:left;color:inherit;font:inherit">
+    <span style="flex:1;display:flex;flex-direction:column;gap:1px">${logo}<span style="font-size:12.5px;color:#5B6169">${sous}</span></span>
+    <span style="color:#947A36;opacity:${actuel === id ? 1 : 0}">${coche}</span></button>`;
+  const nom = (txt, couleur, iCouleur) => `<span style="font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:19px;letter-spacing:.025em;color:${couleur}">${txt.replace('i', `<span style="font-style:italic;color:${iCouleur};padding:0 .07em 0 .02em">i</span>`)}</span>`;
+  menu.innerHTML = item('horizon', nom('Horizon', '#1F242B', '#B3541E'), 'Finances et patrimoine')
+    + item('zenith', nom('Zénith', '#2F5D50', '#9A4F22'), 'Repas, poids, sport');
+  document.body.appendChild(menu);
+  const fermer = () => { menu.remove(); document.removeEventListener('pointerdown', dehors, true); document.removeEventListener('keydown', clavier, true); };
+  const dehors = (e) => { if (!menu.contains(e.target) && !ancre.contains(e.target)) fermer(); };
+  const clavier = (e) => {
+    const items = [...menu.querySelectorAll('[data-univers]')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); fermer(); ancre.focus?.(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+  };
+  menu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-univers]');
+    if (!b) return;
+    fermer();
+    // Horizon ramène toujours à l'accueil (comme l'ancien clic sur le logo)
+    if (b.dataset.univers === 'zenith') { if (actuel !== 'zenith') navigate('zenith'); }
+    else navigate('suivi-depenses');
+  });
+  setTimeout(() => { document.addEventListener('pointerdown', dehors, true); document.addEventListener('keydown', clavier, true); }, 0);
+  menu.querySelector('[aria-checked="false"]')?.focus();
 }
 
 // Mobile menu toggle
