@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261218a';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261218b';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -23,6 +23,9 @@ const CHILD_CATEGORIES = [
 
 const CHILD_COLORS = ['#4ade80', '#f472b6'];
 const DEFAULT_RENDEMENT = 0.07;
+// Le panneau Paramètres garde son état ouvert/fermé entre deux recalculs
+// (même fonctionnement que la projection adulte)
+let _peParamsOuvert = false;
 const FIXED_GROUP_KEYS = ['ETF (CTO TR)', 'ETF (CTO BB)', 'ETF (CTO)', 'ETF (PEA)', 'Actions (PEA)', 'Bitcoin', 'Assurance Vie'];
 
 // ─── Fiscalité ───────────────────────────────────────────────────────────────
@@ -319,8 +322,8 @@ export function render(store, { embedded = false } = {}) {
       ${embedded ? '' : renderHeader(enfants)}
       ${embedded ? '' : tabs}
 
-      <!-- Parameters — collapsible -->
-      <details class="card-dark rounded-xl group">
+      <!-- Parameters — collapsible (état mémorisé entre recalculs) -->
+      <details id="pe-params" class="card-dark rounded-xl group" ${_peParamsOuvert ? 'open' : ''}>
         <summary class="flex items-center justify-between px-4 py-2 cursor-pointer select-none">
           <div class="flex items-center gap-2">
             <svg class="w-3.5 h-3.5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
@@ -993,6 +996,10 @@ export function mount(store, navigate, { embedded = false } = {}) {
   } else if (enf) {
     drawChildChart(enf, Number(enf.horizonYears) || 20, store);
   }
+
+  // Le panneau Paramètres mémorise son état ouvert/fermé (comme chez l'adulte)
+  const dPE = document.getElementById('pe-params');
+  if (dPE) dPE.addEventListener('toggle', () => { _peParamsOuvert = dPE.open; });
 
   // Horizon change
   document.getElementById('pe-horizon')?.addEventListener('change', (e) => {
