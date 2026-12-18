@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261218c';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261218d';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261218c';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261218c';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261218d';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261218d';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -111,7 +111,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261218c';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261218d';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -157,7 +157,18 @@ export function render(store) {
     // Sync _peActiveTab so projection-enfants renders the right child
     const peTab = activeTab.replace('child-', '');
     store.set('_peActiveTab', peTab);
-    const childContent = ProjectionEnfants.render(store, { embedded: true });
+    let childContent = ProjectionEnfants.render(store, { embedded: true });
+    // Rangée Scénario insérée APRÈS le panneau Paramètres (seul <details> de
+    // la vue enfant) — même position que sur la vue adulte
+    const rangeeScn = `
+      <div class="flex items-center justify-end gap-1.5 flex-wrap -mt-1 mb-3">
+        <span class="text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
+        ${pillulesScenario(store, true)}
+      </div>`;
+    const finPanneau = childContent.indexOf('</details>');
+    childContent = finPanneau >= 0
+      ? childContent.slice(0, finPanneau + '</details>'.length) + rangeeScn + childContent.slice(finPanneau + '</details>'.length)
+      : rangeeScn + childContent;
     // Strip the header and internal tabs from projection-enfants output,
     // replace with our unified header + tabs
     return `
@@ -175,10 +186,6 @@ export function render(store) {
         ${majDonneesHtml()}
       </div>
       ${renderProjTabs(store)}
-      <div class="flex items-center justify-end gap-1.5 flex-wrap -mt-1">
-        <span class="text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
-        ${pillulesScenario(store, true)}
-      </div>
       <div id="proj-child-content">${childContent}</div>
     </div>`;
   }
@@ -2187,7 +2194,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261218c');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261218d');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
