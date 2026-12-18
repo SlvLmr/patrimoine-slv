@@ -42,6 +42,24 @@ export function formatPercent(value) {
   return percentFormatter.format(value);
 }
 
+// Pilules de scénario (Pessimiste / Neutre / Optimiste) + bouton 💾 optionnel —
+// partagées entre la projection adulte et la projection enfants (les
+// gestionnaires [data-scn-charge] / [data-scn-memoriser] câblent toutes les
+// occurrences, où qu'elles soient rendues).
+export function pillulesScenario(store, avecMemoriser = false) {
+  const scn = store.get('parametres')?.scenariosRendements || {};
+  const actif = store.get('parametres')?.scenarioActif || '';
+  const pilules = ['pessimiste', 'neutre', 'optimiste'].map(id => {
+    const plein = !!scn[id];
+    const lbl = id.charAt(0).toUpperCase() + id.slice(1);
+    const style = actif === id && plein ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F'
+      : plein ? 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'
+      : 'background:transparent;color:#9AA0AA;border-color:rgba(173,170,161,.4)';
+    return `<button data-scn-charge="${id}" ${plein ? '' : 'disabled'} class="text-[11px] font-semibold px-2.5 py-1 rounded-full border transition ${plein ? 'hover:opacity-80' : 'cursor-default'}" style="${style}" title="${plein ? 'Charger ce jeu de rendements' : 'Vide — mémorise d\'abord tes % dedans (💾)'}">${lbl}</button>`;
+  }).join('');
+  return pilules + (avecMemoriser ? `<button data-scn-memoriser class="text-[11px] font-semibold px-2 py-1 rounded-lg transition hover:opacity-80" style="color:#947A36;background:rgba(185,160,92,.14)" title="Enregistrer les % actuels (toi + enfants) dans un scénario">💾 Mémoriser sous…</button>` : '');
+}
+
 export function formatNumber(value) {
   return numberFormatter.format(value);
 }

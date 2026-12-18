@@ -1,7 +1,7 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261218d';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261218e';
 import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261218d';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261218d';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261218e';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261218e';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -33,19 +33,7 @@ function lireNotesAnnee(brut) {
 // Pilules de scénario (Pessimiste / Neutre / Optimiste) — affichées en haut
 // de page ET dans le panneau Paramètres ; le gestionnaire [data-scn-charge]
 // câble toutes les occurrences d'un coup.
-function pillulesScenario(store, avecMemoriser = false) {
-  const scn = store.get('parametres')?.scenariosRendements || {};
-  const actif = store.get('parametres')?.scenarioActif || '';
-  const pilules = ['pessimiste', 'neutre', 'optimiste'].map(id => {
-    const plein = !!scn[id];
-    const lbl = id.charAt(0).toUpperCase() + id.slice(1);
-    const style = actif === id && plein ? 'background:#1F3A5F;color:#F7F1E8;border-color:#1F3A5F'
-      : plein ? 'background:#FCFBF9;color:#39414C;border-color:rgba(85,94,107,.45)'
-      : 'background:transparent;color:#9AA0AA;border-color:rgba(173,170,161,.4)';
-    return `<button data-scn-charge="${id}" ${plein ? '' : 'disabled'} class="text-[11px] font-semibold px-2.5 py-1 rounded-full border transition ${plein ? 'hover:opacity-80' : 'cursor-default'}" style="${style}" title="${plein ? 'Charger ce jeu de rendements' : 'Vide — mémorise d\'abord tes % dedans (💾)'}">${lbl}</button>`;
-  }).join('');
-  return pilules + (avecMemoriser ? `<button data-scn-memoriser class="text-[11px] font-semibold px-2 py-1 rounded-lg transition hover:opacity-80" style="color:#947A36;background:rgba(185,160,92,.14)" title="Enregistrer les % actuels (toi + enfants) dans un scénario">💾 Mémoriser sous…</button>` : '');
-}
+// (pillulesScenario vit désormais dans utils.js — partagée avec la vue enfants)
 
 // Montants compacts pour les cellules du tableau : au-delà du million,
 // « 1,014 M€ » (précis au millier) pour ne plus déborder des colonnes ;
@@ -111,7 +99,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261218d';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261218e';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -2194,7 +2182,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261218d');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261218e');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

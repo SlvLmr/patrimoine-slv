@@ -8,7 +8,7 @@
 // Biais du survivant NON éliminable en données gratuites : les
 // résultats historiques du panier sont surestimés et affichés comme tels.
 // ============================================================
-import { scoreTendance, scoreResultats, sma, plusHaut, momentum12_1 } from './moteur.js?v=20261218d';
+import { scoreTendance, scoreResultats, sma, plusHaut, momentum12_1 } from './moteur.js?v=20261218e';
 
 // Valeurs moyennes européennes éligibles PEA (liquides, cotées en EUR)
 export const UNIVERS_RADAR_PEA = [
