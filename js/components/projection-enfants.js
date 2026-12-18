@@ -1,4 +1,4 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261217b';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal } from '../utils.js?v=20261218a';
 import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ============================================================================
@@ -180,10 +180,16 @@ function computeChildProjection(enfant, horizonYears, store) {
         }
         return s + applicable;
       }, 0);
-      const rend = groups[k].reduce((s, p) => {
-        const r = rendements[p.id] !== undefined ? rendements[p.id] : DEFAULT_RENDEMENT;
-        return Math.max(s, r);
-      }, DEFAULT_RENDEMENT);
+      // Rendement du groupe : le plus élevé des taux SAISIS (défaut 7 % pour
+      // un placement sans taux). Le max était amorcé avec le défaut, ce qui
+      // plafonnait silencieusement tout taux saisi sous 7 % — 3 % et 5 %
+      // donnaient exactement la même projection qu'à 7 %.
+      const rend = groups[k].length
+        ? groups[k].reduce((s, p) => {
+          const r = rendements[p.id] !== undefined ? rendements[p.id] : DEFAULT_RENDEMENT;
+          return Math.max(s, r);
+        }, -Infinity)
+        : DEFAULT_RENDEMENT;
       const periodDca = monthlyDca * monthsInPeriod;
       // Cash injections for this year
       const cashInj = groups[k].reduce((s, p) => {
