@@ -1,6 +1,6 @@
 import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast } from './utils.js?v=20261222e';
-import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261222e';
+import { showToast, nomAppareil } from './utils.js?v=20261222f';
+import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261222f';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -19,6 +19,17 @@ const DEVICE_ID = sessionStorage.getItem('_slv_device') || (() => {
 // prendre en flagrant délit un écrasement par un instantané périmé.
 const JOURNAL_KEY = 'patrimoine-slv-journal';
 const JOURNAL_WATCH = ['soldeMoisPrecedent', 'trFeatures', 'actifs', 'suiviDepenses', 'suiviRevenus', 'trRecurringConfirmed', 'cicMensuellesCochees', 'cicApportsCoches', 'extraMensuellesCochees', 'extraApportsCoches', 'archiveDepenses', 'perfLive'];
+function _noterDistant(docData, statut) {
+  try {
+    localStorage.setItem('patrimoine-slv-dernier-distant', JSON.stringify({
+      quand: docData.updatedAt || null,
+      appareil: docData.deviceNom || null,
+      statut,
+      recuLe: new Date().toISOString(),
+    }));
+  } catch (e) { /* plein */ }
+}
+
 function _journalResume(state, key) {
   try {
     const v = state?.[key];
@@ -307,7 +318,7 @@ function _pushToCloud(userId, profileId, state) {
     : Promise.resolve();
 
   Promise.all([
-    saveToCloud(userId, profileId, state, DEVICE_ID),
+    saveToCloud(userId, profileId, state, DEVICE_ID, nomAppareil()),
     metaPromise
   ]).then(([ok]) => {
     clearTimeout(chrono);
@@ -544,7 +555,7 @@ const Store = {
 
       for (const p of profiles) {
         const data = loadState(p.id);
-        await saveToCloud(user.uid, p.id, data, DEVICE_ID);
+        await saveToCloud(user.uid, p.id, data, DEVICE_ID, nomAppareil());
       }
       localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
       _hasPendingSave = false;
@@ -957,7 +968,7 @@ const Store = {
 
       for (const p of profiles) {
         const data = loadState(p.id);
-        const ok = await saveToCloud(user.uid, p.id, data, DEVICE_ID);
+        const ok = await saveToCloud(user.uid, p.id, data, DEVICE_ID, nomAppareil());
         if (!ok) throw new Error(`Failed to save profile ${p.id}`);
       }
       localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
@@ -1009,6 +1020,7 @@ const Store = {
       const pendingCoince = _cloudSyncPending > 0 && _pendingDepuis && (Date.now() - _pendingDepuis) > 30000;
       if ((_cloudSaveTimer || _cloudSyncPending > 0) && !pendingCoince) {
         _journalLog('distant', 'ignoré', 'instantané distant ignoré : sauvegarde locale en attente');
+        _noterDistant(docData, 'ignoré (sauvegarde locale en attente)');
         return;
       }
       if (pendingCoince) {
@@ -1023,6 +1035,7 @@ const Store = {
       // locale : c'est un echo perime d'un autre appareil, on l'ignore.
       if (_lastLocalSaveAt && docData.updatedAt && docData.updatedAt <= _lastLocalSaveAt) {
         _journalLog('distant', 'ignoré', `instantané distant périmé (${docData.updatedAt} ≤ ${_lastLocalSaveAt})`);
+        _noterDistant(docData, 'ignoré (périmé)');
         return;
       }
 
@@ -1042,6 +1055,7 @@ const Store = {
           if (apres !== avant[k]) _journalLog('distant', k, `${avant[k]}  →  ${apres}`);
         });
         localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
+        _noterDistant(docData, 'appliqué');
         if (_onRemoteChangeCallback) _onRemoteChangeCallback();
       } catch (e) {
         console.error('Error applying remote state:', e);

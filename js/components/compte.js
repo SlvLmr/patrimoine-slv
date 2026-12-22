@@ -1,5 +1,5 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261222e';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261222f';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -407,6 +407,28 @@ export function render(store) {
         </div>
       </div>
 
+      <!-- Synchronisation : qui a enregistré quoi, et quand -->
+      ${(() => {
+        const fmt = (iso) => iso ? `${new Date(iso).toLocaleDateString('fr-FR')} à ${new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '—';
+        const majLocale = localStorage.getItem('patrimoine-slv-data-maj');
+        let distant = null;
+        try { distant = JSON.parse(localStorage.getItem('patrimoine-slv-dernier-distant')); } catch (e) { /* vide */ }
+        return `
+      <div class="card-dark rounded-2xl overflow-hidden">
+        <div class="flex items-center gap-2 px-4 sm:px-6 py-3 border-b border-dark-400/20">
+          <span class="text-base">🔄</span>
+          <h2 class="text-base font-semibold text-gray-200">Synchronisation</h2>
+          <span class="text-[11px] text-gray-400">cet appareil : <b class="text-gray-200">${nomAppareil()}</b></span>
+          <button id="btn-renommer-appareil" class="text-[11px] text-gray-500 hover:text-gray-300 transition" title="Renommer cet appareil">✎</button>
+        </div>
+        <div class="p-4 sm:p-6 space-y-1.5 text-xs text-gray-400">
+          <p>💾 Dernier enregistrement <b class="text-gray-200">sur cet appareil</b> : <span class="text-gray-200">${fmt(majLocale)}</span></p>
+          <p>📥 Dernier instantané <b class="text-gray-200">reçu des autres appareils</b> : ${distant ? `<span class="text-gray-200">${fmt(distant.quand)}</span> depuis <b class="text-gray-200">${distant.appareil || 'appareil non nommé'}</b> <span class="${distant.statut === 'appliqué' ? 'text-accent-green' : ''}" style="${distant.statut !== 'appliqué' ? 'color:#947A36' : ''}">(${distant.statut})</span>` : '<span class="text-gray-600">rien reçu pour l\'instant sur cet appareil</span>'}</p>
+          <p class="text-[10px] text-gray-600 pt-1">Le nom d'appareil accompagne désormais chaque enregistrement — les autres appareils afficheront « depuis ${nomAppareil()} » (après leur mise à jour sur cette version).</p>
+        </div>
+      </div>`;
+      })()}
+
       <!-- Sauvegardes versionnées locales (IndexedDB, 30 versions) -->
       <div class="card-dark rounded-2xl overflow-hidden">
         <div class="flex items-center gap-2 px-4 sm:px-6 py-3 border-b border-dark-400/20">
@@ -435,6 +457,16 @@ export function render(store) {
 
 export function mount(store, navigate) {
   let saveTimeout = null;
+
+  // Renommage de cet appareil (affiché chez les autres comme origine des enregistrements)
+  document.getElementById('btn-renommer-appareil')?.addEventListener('click', () => {
+    promptModal('Nom de cet appareil', nomAppareil(), (val) => {
+      const nom = String(val || '').trim();
+      if (!nom) return;
+      try { localStorage.setItem('patrimoine-slv-appareil', nom); } catch (e) { /* plein */ }
+      navigate('compte');
+    }, { label: 'Ce nom accompagnera chaque enregistrement fait depuis cet appareil (ex. « PC bureau », « Téléphone Sylvain »).' });
+  });
 
   // ── Versions locales : liste + restauration en deux clics ──
   const MOTIFS = { saisie: 'au fil des saisies', 'avant instantané distant': 'avant une synchro entrante', 'avant restauration': 'avant une restauration' };

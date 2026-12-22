@@ -119,7 +119,7 @@ async function withRetry(fn, maxRetries = 2) {
 }
 
 // Firestore sync functions
-async function saveToCloud(userId, profileId, data, deviceId) {
+async function saveToCloud(userId, profileId, data, deviceId, deviceNom) {
   const { db } = initFirebase();
   if (!db || !userId) {
     console.warn('Cloud save skipped: db=', !!db, 'userId=', !!userId);
@@ -130,7 +130,8 @@ async function saveToCloud(userId, profileId, data, deviceId) {
       _firebaseFirestore.doc(db, 'users', userId, 'profiles', profileId), {
       data: JSON.stringify(data),
       updatedAt: new Date().toISOString(),
-      deviceId: deviceId || null
+      deviceId: deviceId || null,
+      deviceNom: deviceNom || null
     }));
     return true;
   } catch (e) {

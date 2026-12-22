@@ -38,6 +38,21 @@ export function formatCurrencyCents(value) {
   return currencyFormatterCents.format(v === 0 ? 0 : v);
 }
 
+// Nom lisible de CET appareil (persistant, renommable page Compte) —
+// transmis avec chaque enregistrement cloud pour savoir d'où vient quoi.
+export function nomAppareil() {
+  try {
+    const n = localStorage.getItem('patrimoine-slv-appareil');
+    if (n) return n;
+    const ua = navigator.userAgent || '';
+    const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone/iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : '';
+    const type = /Mobi|Android|iPhone/i.test(ua) ? 'Téléphone' : 'Ordinateur';
+    const nom = (type + ' ' + os).trim();
+    localStorage.setItem('patrimoine-slv-appareil', nom);
+    return nom;
+  } catch (e) { return 'Appareil'; }
+}
+
 export function formatPercent(value) {
   return percentFormatter.format(value);
 }
