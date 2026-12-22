@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261222a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261222b';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -1175,7 +1175,9 @@ function coursHtml(l, v) {
       const retarde = v.date < `${prec.getFullYear()}-${String(prec.getMonth() + 1).padStart(2, '0')}-${String(prec.getDate()).padStart(2, '0')}`;
       // « clôture du … » : justETF publie les cours de clôture — en journée,
       // la dernière clôture est celle de la veille, c'est normal (pas un retard)
-      horodatage = `<span${retarde ? ' style="color:#947A36" title="La place de cotation suivie n\u2019a pas coté depuis — l\u2019écart avec ton courtier peut être plus grand que d\u2019habitude"' : ' title="Dernier cours de clôture publié par la place de cotation — l\u2019intraday n\u2019est pas diffusé"'}>clôture du ${new Date(v.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>`;
+      const aujourdHui = new Date().toISOString().slice(0, 10);
+      const libelle = v.date === aujourdHui ? 'cours du' : 'clôture du';
+      horodatage = `<span${retarde ? ' style="color:#947A36" title="La place de cotation suivie n\u2019a pas coté depuis — l\u2019écart avec ton courtier peut être plus grand que d\u2019habitude"' : ' title="Date de la dernière cotation publiée par la source — la clôture de la veille est le rythme normal de justETF"'}>${libelle} ${new Date(v.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>`;
     }
     return `${formatCurrency(v.cours)} ${pastilleVar(v.varPct)}${horodatage ? ` <span class="text-[9px] text-gray-600">${horodatage}</span>` : ''}`;
   }
