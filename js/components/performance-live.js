@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261222b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261222c';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -405,10 +405,20 @@ async function fetchQuote(l) {
     const pct = Number(d.eur_24h_change) || 0;
     return { prix: d.eur, veille: d.eur / (1 + pct / 100), varPct: pct, date: new Date().toISOString().slice(0, 10), ts: Date.now() };
   }
-  const r = await fetch(`${RELAIS}/api/quote?isin=${encodeURIComponent((l.isin || '').toUpperCase())}`);
+  // &t= par tranches de 10 min : déjoue le cache HTTP du navigateur (qui peut
+  // resservir un vieux JSON) tout en laissant le cache CDN efficace
+  const r = await fetch(`${RELAIS}/api/quote?isin=${encodeURIComponent((l.isin || '').toUpperCase())}&t=${Math.floor(Date.now() / 600000)}`);
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || 'source indisponible');
   return { prix: j.prix, veille: j.veille, varPct: j.varPct, date: j.date, ts: Date.now() };
+}
+
+// Cours daté d'avant la dernière séance de bourse attendue (week-ends exclus)
+function coursEnRetard(q) {
+  if (!q || !q.date) return false;
+  const prec = new Date();
+  do { prec.setDate(prec.getDate() - 1); } while (prec.getDay() === 0 || prec.getDay() === 6);
+  return q.date < `${prec.getFullYear()}-${String(prec.getMonth() + 1).padStart(2, '0')}-${String(prec.getDate()).padStart(2, '0')}`;
 }
 
 async function rafraichir(store, { force = false } = {}) {
@@ -418,7 +428,9 @@ async function rafraichir(store, { force = false } = {}) {
   const cache = lireCache(CACHE_COURS);
   const aFaire = lignes.filter(l => {
     const q = cache[cleCours(l)];
-    return force || !q || (Date.now() - (q.ts || 0)) > TTL_COURS;
+    // Un cours en retard est redemandé à chaque cycle, sans attendre le TTL —
+    // sinon une vieille réponse en cache bloquait la ligne 15 min de plus
+    return force || !q || coursEnRetard(q) || (Date.now() - (q.ts || 0)) > TTL_COURS;
   });
   if (!aFaire.length) return;
   _refreshEnCours = true;
