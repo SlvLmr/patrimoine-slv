@@ -1,7 +1,7 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261218e';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261222a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
@@ -11,6 +11,8 @@ const CACHE_HISTO = 'patrimoine-slv-histo';
 const CACHE_SERIES = 'patrimoine-slv-series';
 const TTL_COURS = 15 * 60 * 1000;      // 15 minutes
 const TTL_HISTO = 12 * 60 * 60 * 1000; // 12 heures
+let _timerCours = null;        // minuterie de rafraichissement auto (page visible)
+let _surVisibilite = null;     // relance au retour sur l onglet
 
 const PLATEFORMES = ['Trade Republic', 'Linxea', 'Amundi', 'Autre'];
 const ENVELOPPES = ['PEA', 'AV', 'PEE', 'CTO', 'Crypto', 'Autre'];
@@ -1171,7 +1173,9 @@ function coursHtml(l, v) {
       const prec = new Date();
       do { prec.setDate(prec.getDate() - 1); } while (prec.getDay() === 0 || prec.getDay() === 6);
       const retarde = v.date < `${prec.getFullYear()}-${String(prec.getMonth() + 1).padStart(2, '0')}-${String(prec.getDate()).padStart(2, '0')}`;
-      horodatage = `<span${retarde ? ' style="color:#947A36" title="La place de cotation suivie n\u2019a pas coté depuis — l\u2019écart avec ton courtier peut être plus grand que d\u2019habitude"' : ''}>cours du ${new Date(v.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>`;
+      // « clôture du … » : justETF publie les cours de clôture — en journée,
+      // la dernière clôture est celle de la veille, c'est normal (pas un retard)
+      horodatage = `<span${retarde ? ' style="color:#947A36" title="La place de cotation suivie n\u2019a pas coté depuis — l\u2019écart avec ton courtier peut être plus grand que d\u2019habitude"' : ' title="Dernier cours de clôture publié par la place de cotation — l\u2019intraday n\u2019est pas diffusé"'}>clôture du ${new Date(v.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>`;
     }
     return `${formatCurrency(v.cours)} ${pastilleVar(v.varPct)}${horodatage ? ` <span class="text-[9px] text-gray-600">${horodatage}</span>` : ''}`;
   }
@@ -1872,4 +1876,20 @@ export function mount(store) {
   _histoOuverts = new Set();
   cablerZone(store);
   rafraichir(store, { force: false });
+
+  // Rafraîchissement automatique tant que la page Performance est affichée :
+  // toutes les 15 min (le TTL du cache), et au retour sur l'onglet — sans ça,
+  // un onglet laissé ouvert gardait les cours de l'ouverture de la page.
+  if (_timerCours) { clearInterval(_timerCours); _timerCours = null; }
+  if (_surVisibilite) { document.removeEventListener('visibilitychange', _surVisibilite); _surVisibilite = null; }
+  const pageActive = () => !!document.getElementById('pl-zone');
+  _timerCours = setInterval(() => {
+    if (!pageActive()) { clearInterval(_timerCours); _timerCours = null; return; }
+    if (document.visibilityState === 'visible') rafraichir(store, { force: false });
+  }, TTL_COURS);
+  _surVisibilite = () => {
+    if (!pageActive()) { document.removeEventListener('visibilitychange', _surVisibilite); _surVisibilite = null; return; }
+    if (document.visibilityState === 'visible') rafraichir(store, { force: false });
+  };
+  document.addEventListener('visibilitychange', _surVisibilite);
 }
