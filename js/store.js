@@ -1,5 +1,6 @@
 import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast } from './utils.js?v=20261222d';
+import { showToast } from './utils.js?v=20261222e';
+import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261222e';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -245,6 +246,8 @@ function loadState(profileId) {
 function saveState(profileId, state) {
   try {
     localStorage.setItem(getStorageKey(profileId), JSON.stringify(state));
+    // Sauvegarde versionnée locale (IndexedDB, 30 versions, best-effort)
+    enregistrerVersion(profileId, state, 'saisie', { throttle: true });
     _lastLocalSaveAt = new Date().toISOString();
     // Horodatage persistant de la derniere saisie — affiche sur Projection
     try { localStorage.setItem('patrimoine-slv-data-maj', _lastLocalSaveAt); } catch (e) { /* plein */ }
@@ -602,6 +605,20 @@ const Store = {
     if (this._profileId === id) {
       this.switchProfile(profiles[0].id);
     }
+    return true;
+  },
+
+  // Sauvegardes versionnées locales (page Compte)
+  listerVersionsLocales() { return listerVersions(this._profileId); },
+  async restaurerVersion(versionId) {
+    const etat = await lireVersion(versionId);
+    if (!etat) return false;
+    // L'état courant est photographié AVANT d'être remplacé (filet du filet)
+    await enregistrerVersion(this._profileId, this._state, 'avant restauration');
+    localStorage.setItem(getStorageKey(this._profileId), JSON.stringify(etat));
+    this._state = loadState(this._profileId);
+    saveState(this._profileId, this._state);
+    _journalLog('local', 'restauration', `version locale restaurée (${versionId})`);
     return true;
   },
 
@@ -1010,6 +1027,9 @@ const Store = {
       }
 
       try {
+        // Photographie de l'état local AVANT l'écrasement par l'instantané
+        // distant — LE filet de l'incident « le PC a repoussé du vieux »
+        enregistrerVersion(subscribedProfileId, this._state, 'avant instantané distant');
         const remoteState = JSON.parse(docData.data);
         // Journal : noter ce que l'instantané distant change sur les clés de solde
         const avant = {};

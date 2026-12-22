@@ -1,5 +1,5 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261222d';
+import { formatCurrency, confirmModal, showToast } from '../utils.js?v=20261222e';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -407,6 +407,16 @@ export function render(store) {
         </div>
       </div>
 
+      <!-- Sauvegardes versionnées locales (IndexedDB, 30 versions) -->
+      <div class="card-dark rounded-2xl overflow-hidden">
+        <div class="flex items-center gap-2 px-4 sm:px-6 py-3 border-b border-dark-400/20">
+          <span class="text-base">🕰</span>
+          <h2 class="text-base font-semibold text-gray-200">Versions locales</h2>
+          <span class="text-[10px] text-gray-500">30 photographies automatiques de tes données, gardées sur cet appareil — restauration en deux clics</span>
+        </div>
+        <div id="versions-liste" class="p-4 sm:p-6 text-sm text-gray-500">Chargement…</div>
+      </div>
+
       <!-- Saved indicator -->
       <div id="save-indicator" class="text-center text-xs text-gray-600 opacity-0 transition-opacity duration-300">Sauvegardé</div>
 
@@ -425,6 +435,38 @@ export function render(store) {
 
 export function mount(store, navigate) {
   let saveTimeout = null;
+
+  // ── Versions locales : liste + restauration en deux clics ──
+  const MOTIFS = { saisie: 'au fil des saisies', 'avant instantané distant': 'avant une synchro entrante', 'avant restauration': 'avant une restauration' };
+  (async () => {
+    const zone = document.getElementById('versions-liste');
+    if (!zone) return;
+    const versions = await store.listerVersionsLocales();
+    if (!versions.length) {
+      zone.innerHTML = '<p class="text-xs text-gray-600">Aucune version pour l\'instant — elles se créent toutes seules au fil de tes saisies (au plus une toutes les 10 minutes) et avant chaque synchronisation entrante.</p>';
+      return;
+    }
+    zone.innerHTML = `<div class="divide-y divide-dark-400/15">${versions.map(v => `
+      <div class="flex items-center gap-3 py-2">
+        <div class="min-w-0 flex-1">
+          <div class="text-xs text-gray-200 font-medium">${new Date(v.ts).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })} à ${new Date(v.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} <span class="text-[10px] text-gray-500 font-normal">· ${MOTIFS[v.motif] || v.motif}</span></div>
+          <div class="text-[10px] text-gray-500 truncate">${v.resume || ''}</div>
+        </div>
+        <button class="btn-restaurer-version text-[11px] font-semibold px-2.5 py-1 rounded-lg transition hover:opacity-80" style="color:#947A36;background:rgba(185,160,92,.14)" data-version-id="${v.id}">Restaurer</button>
+      </div>`).join('')}</div>
+      <p class="text-[10px] text-gray-600 mt-3">Restaurer remplace les données du profil par cette photographie (l'état actuel est lui-même photographié juste avant, donc le geste est réversible) puis synchronise les autres appareils.</p>`;
+    zone.querySelectorAll('.btn-restaurer-version').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = versions.find(x => String(x.id) === btn.dataset.versionId);
+        const quand = v ? `${new Date(v.ts).toLocaleDateString('fr-FR')} à ${new Date(v.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '';
+        confirmModal('Restaurer cette version ?', `Tes données reviendront à leur état du ${quand}. L'état actuel est photographié juste avant, donc tu pourras revenir en arrière.`, async () => {
+          const ok = await store.restaurerVersion(Number(btn.dataset.versionId));
+          if (ok) { showToast('✓ Version restaurée — les autres appareils vont suivre.', 'success', 4000); navigate('compte'); }
+          else showToast('Restauration impossible (version introuvable).', 'error', 5000);
+        }, { danger: false, okLabel: 'Restaurer' });
+      });
+    });
+  })();
 
   // Sauvegarde explicite : re-enregistre l'etat tel quel (local) et force
   // l'envoi cloud immediat, puis confirme — purement rassurant, l'autosave
