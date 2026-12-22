@@ -1,5 +1,5 @@
 import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast } from './utils.js?v=20261222c';
+import { showToast } from './utils.js?v=20261222d';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -52,6 +52,7 @@ let _metaSyncedThisSession = false;
 let _hasPendingSave = false;
 let _cloudSaveTimer = null;
 let _lastLocalSaveAt = null; // horodatage de la derniere sauvegarde locale (garde anti-ecrasement)
+let _pendingDepuis = null;   // premier envoi cloud encore sans reponse (borne la garde 1)
 let _cloudRetryTimer = null;
 
 // Real-time sync
@@ -269,7 +270,31 @@ function _pushToCloud(userId, profileId, state) {
   if (_cloudRetryTimer) { clearTimeout(_cloudRetryTimer); _cloudRetryTimer = null; }
 
   _cloudSyncPending++;
+  if (!_pendingDepuis) _pendingDepuis = Date.now();
   _notifySyncStatus();
+
+  // Firestore n'echoue PAS hors ligne : il attend indefiniment la confirmation.
+  // Sans delai maximal, un envoi suspendu (PC en veille, onglet gele par le
+  // navigateur) laissait le compteur bloque > 0 et la garde 1 rendait l'onglet
+  // sourd aux instantanés distants jusqu'au rechargement.
+  let regle = false;
+  const terminer = () => {
+    if (regle) return false;
+    regle = true;
+    _cloudSyncPending = Math.max(0, _cloudSyncPending - 1);
+    if (_cloudSyncPending === 0) _pendingDepuis = null;
+    return true;
+  };
+  const chrono = setTimeout(() => {
+    if (!terminer()) return;
+    _cloudSyncFailed = true;
+    _notifySyncStatus();
+    _journalLog('local', 'sync', 'envoi cloud sans réponse (20 s) — nouvel essai programmé');
+    _cloudRetryTimer = setTimeout(() => {
+      const user = getCurrentUser();
+      if (user) _pushToCloud(user.uid, profileId, loadState(profileId));
+    }, 5000);
+  }, 20000);
 
   // Ensure profiles metadata is pushed at least once per session
   const metaPromise = !_metaSyncedThisSession
@@ -282,7 +307,8 @@ function _pushToCloud(userId, profileId, state) {
     saveToCloud(userId, profileId, state, DEVICE_ID),
     metaPromise
   ]).then(([ok]) => {
-    _cloudSyncPending--;
+    clearTimeout(chrono);
+    if (!terminer()) return; // le delai maximal avait deja repris la main
     if (!ok) {
       _cloudSyncFailed = true;
       _notifySyncStatus();
@@ -301,7 +327,8 @@ function _pushToCloud(userId, profileId, state) {
       _notifySyncStatus();
     }
   }).catch(() => {
-    _cloudSyncPending--;
+    clearTimeout(chrono);
+    if (!terminer()) return;
     _cloudSyncFailed = true;
     _notifySyncStatus();
     // Retry in 5 seconds
@@ -962,9 +989,17 @@ const Store = {
       // Garde 1 — des modifications locales attendent d'etre poussees (debounce
       // ou envoi en cours) : ne JAMAIS les ecraser par un instantane distant.
       // Notre push partira et fera foi ; l'autre appareil recevra notre etat.
-      if (_cloudSaveTimer || _cloudSyncPending > 0) {
+      const pendingCoince = _cloudSyncPending > 0 && _pendingDepuis && (Date.now() - _pendingDepuis) > 30000;
+      if ((_cloudSaveTimer || _cloudSyncPending > 0) && !pendingCoince) {
         _journalLog('distant', 'ignoré', 'instantané distant ignoré : sauvegarde locale en attente');
         return;
+      }
+      if (pendingCoince) {
+        // Envoi local sans reponse depuis > 30 s : on ne reste pas sourd —
+        // le compteur est repris en main et l'instantané distant est traité
+        _journalLog('distant', 'sync', 'envoi local sans réponse depuis > 30 s — compteur réinitialisé, instantané distant traité');
+        _cloudSyncPending = 0;
+        _pendingDepuis = null;
       }
 
       // Garde 2 — instantane plus vieux (ou egal) que notre derniere sauvegarde
