@@ -30,21 +30,23 @@ export const legendStrikethroughPlugin = {
 
 // Palette canonique des actifs — UNIQUE source de vérité pour associer
 // un support (PEA ETF, CTO, Crypto…) à sa couleur, partout dans l'app.
+// Teintes vérifiées : distinctes entre voisines, y compris en vision daltonienne.
+// `text` est une version plus dense, lisible en petit corps sur fond crème.
 export const ASSET_COLORS = {
-  'PEA ETF':       { color: '#3b82f6', text: 'text-blue-400',    bg: 'bg-blue-500/15',    bgSoft: 'bg-blue-500/5',    border: 'border-blue-500/30',    borderSoft: 'border-blue-500/20',    dot: 'bg-blue-400' },
-  'PEA Actions':   { color: '#f59e0b', text: 'text-amber-400',   bg: 'bg-amber-500/15',   bgSoft: 'bg-amber-500/5',   border: 'border-amber-500/30',   borderSoft: 'border-amber-500/20',   dot: 'bg-amber-400' },
-  'PEA Autre':     { color: '#eab308', text: 'text-yellow-400',  bg: 'bg-yellow-500/15',  bgSoft: 'bg-yellow-500/5',  border: 'border-yellow-500/30',  borderSoft: 'border-yellow-500/20',  dot: 'bg-yellow-400' },
-  'Assurance Vie': { color: '#06b6d4', text: 'text-cyan-400',    bg: 'bg-cyan-500/15',    bgSoft: 'bg-cyan-500/5',    border: 'border-cyan-500/30',    borderSoft: 'border-cyan-500/20',    dot: 'bg-cyan-400' },
-  'CTO':           { color: '#a855f7', text: 'text-purple-400',  bg: 'bg-purple-500/15',  bgSoft: 'bg-purple-500/5',  border: 'border-purple-500/30',  borderSoft: 'border-purple-500/20',  dot: 'bg-purple-400' },
-  'CTO TR':        { color: '#a855f7', text: 'text-purple-400',  bg: 'bg-purple-500/15',  bgSoft: 'bg-purple-500/5',  border: 'border-purple-500/30',  borderSoft: 'border-purple-500/20',  dot: 'bg-purple-400' },
-  'CTO BB':        { color: '#c084fc', text: 'text-violet-400',  bg: 'bg-violet-500/15',  bgSoft: 'bg-violet-500/5',  border: 'border-violet-500/30',  borderSoft: 'border-violet-500/20',  dot: 'bg-violet-400' },
-  'Crypto':        { color: '#f97316', text: 'text-orange-400',  bg: 'bg-orange-500/15',  bgSoft: 'bg-orange-500/5',  border: 'border-orange-500/30',  borderSoft: 'border-orange-500/20',  dot: 'bg-orange-400' },
-  'PEE':           { color: '#14b8a6', text: 'text-teal-400',    bg: 'bg-teal-500/15',    bgSoft: 'bg-teal-500/5',    border: 'border-teal-500/30',    borderSoft: 'border-teal-500/20',    dot: 'bg-teal-400' },
-  'PER':           { color: '#ec4899', text: 'text-pink-400',    bg: 'bg-pink-500/15',    bgSoft: 'bg-pink-500/5',    border: 'border-pink-500/30',    borderSoft: 'border-pink-500/20',    dot: 'bg-pink-400' },
-  'Or':            { color: '#eab308', text: 'text-yellow-400',  bg: 'bg-yellow-500/15',  bgSoft: 'bg-yellow-500/5',  border: 'border-yellow-500/30',  borderSoft: 'border-yellow-500/20',  dot: 'bg-yellow-400' },
-  'Argent':        { color: '#94a3b8', text: 'text-slate-400',   bg: 'bg-slate-400/15',   bgSoft: 'bg-slate-400/5',   border: 'border-slate-400/30',   borderSoft: 'border-slate-400/20',   dot: 'bg-slate-400' },
-  'Livrets':       { color: '#38bdf8', text: 'text-sky-400',     bg: 'bg-sky-500/15',     bgSoft: 'bg-sky-500/5',     border: 'border-sky-500/30',     borderSoft: 'border-sky-500/20',     dot: 'bg-sky-400' },
-  'Autre':         { color: '#9ca3af', text: 'text-gray-400',    bg: 'bg-gray-500/15',    bgSoft: 'bg-gray-500/5',    border: 'border-gray-500/30',    borderSoft: 'border-gray-500/20',    dot: 'bg-gray-400' },
+  'PEA ETF':        { color: '#1D5FAE', text: 'text-[#1D5FAE]', bg: 'bg-[#1D5FAE]/15', bgSoft: 'bg-[#1D5FAE]/5', border: 'border-[#1D5FAE]/30', borderSoft: 'border-[#1D5FAE]/25', dot: 'bg-[#1D5FAE]' },
+  'PEA Actions':    { color: '#6B5BD6', text: 'text-[#5546B8]', bg: 'bg-[#6B5BD6]/15', bgSoft: 'bg-[#6B5BD6]/5', border: 'border-[#6B5BD6]/30', borderSoft: 'border-[#6B5BD6]/25', dot: 'bg-[#6B5BD6]' },
+  'PEA Autre':      { color: '#7D8CA3', text: 'text-[#566379]', bg: 'bg-[#7D8CA3]/15', bgSoft: 'bg-[#7D8CA3]/5', border: 'border-[#7D8CA3]/30', borderSoft: 'border-[#7D8CA3]/25', dot: 'bg-[#7D8CA3]' },
+  'Assurance Vie':  { color: '#C08F00', text: 'text-[#7D5A05]', bg: 'bg-[#C08F00]/15', bgSoft: 'bg-[#C08F00]/5', border: 'border-[#C08F00]/30', borderSoft: 'border-[#C08F00]/25', dot: 'bg-[#C08F00]' },
+  'CTO':            { color: '#0C8F7E', text: 'text-[#0A6F62]', bg: 'bg-[#0C8F7E]/15', bgSoft: 'bg-[#0C8F7E]/5', border: 'border-[#0C8F7E]/30', borderSoft: 'border-[#0C8F7E]/25', dot: 'bg-[#0C8F7E]' },
+  'CTO TR':         { color: '#0C8F7E', text: 'text-[#0A6F62]', bg: 'bg-[#0C8F7E]/15', bgSoft: 'bg-[#0C8F7E]/5', border: 'border-[#0C8F7E]/30', borderSoft: 'border-[#0C8F7E]/25', dot: 'bg-[#0C8F7E]' },
+  'CTO BB':         { color: '#7AB035', text: 'text-[#4B7520]', bg: 'bg-[#7AB035]/15', bgSoft: 'bg-[#7AB035]/5', border: 'border-[#7AB035]/30', borderSoft: 'border-[#7AB035]/25', dot: 'bg-[#7AB035]' },
+  'Crypto':         { color: '#C0402F', text: 'text-[#A33A2A]', bg: 'bg-[#C0402F]/15', bgSoft: 'bg-[#C0402F]/5', border: 'border-[#C0402F]/30', borderSoft: 'border-[#C0402F]/25', dot: 'bg-[#C0402F]' },
+  'PEE':            { color: '#8450BC', text: 'text-[#6D3FA3]', bg: 'bg-[#8450BC]/15', bgSoft: 'bg-[#8450BC]/5', border: 'border-[#8450BC]/30', borderSoft: 'border-[#8450BC]/25', dot: 'bg-[#8450BC]' },
+  'PER':            { color: '#B0417F', text: 'text-[#96396F]', bg: 'bg-[#B0417F]/15', bgSoft: 'bg-[#B0417F]/5', border: 'border-[#B0417F]/30', borderSoft: 'border-[#B0417F]/25', dot: 'bg-[#B0417F]' },
+  'Or':             { color: '#9A7B2E', text: 'text-[#7A5F1E]', bg: 'bg-[#9A7B2E]/15', bgSoft: 'bg-[#9A7B2E]/5', border: 'border-[#9A7B2E]/30', borderSoft: 'border-[#9A7B2E]/25', dot: 'bg-[#9A7B2E]' },
+  'Argent':         { color: '#94A3B8', text: 'text-[#555E6B]', bg: 'bg-[#94A3B8]/15', bgSoft: 'bg-[#94A3B8]/5', border: 'border-[#94A3B8]/30', borderSoft: 'border-[#94A3B8]/25', dot: 'bg-[#94A3B8]' },
+  'Livrets':        { color: '#4A9AD4', text: 'text-[#24689A]', bg: 'bg-[#4A9AD4]/15', bgSoft: 'bg-[#4A9AD4]/5', border: 'border-[#4A9AD4]/30', borderSoft: 'border-[#4A9AD4]/25', dot: 'bg-[#4A9AD4]' },
+  'Autre':          { color: '#8A93A0', text: 'text-[#555E6B]', bg: 'bg-[#8A93A0]/15', bgSoft: 'bg-[#8A93A0]/5', border: 'border-[#8A93A0]/30', borderSoft: 'border-[#8A93A0]/25', dot: 'bg-[#8A93A0]' },
 };
 
 // Horizon Crème : camaïeu de bleus encre + or, structure beige discrète

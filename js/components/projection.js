@@ -1,7 +1,11 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261222f';
-import { createChart, COLORS, createVerticalGradient, VIVID_PALETTE, ASSET_COLORS } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261222f';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261222f';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261223a';
+import { createChart, COLORS, createVerticalGradient, ASSET_COLORS } from '../charts/chart-config.js';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261223a';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261223a';
+import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261223a';
+import * as PlanReel from './plan-reel.js?v=20261223a';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261223a';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261223a';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -9,6 +13,121 @@ import { calculerFiscaliteDonation } from '../fiscal.js';
 let _paramsOpen = false;
 let _keepScroll = null;
 let _flashRecalc = false;
+// Dernier % modifié à la main : { pid, avant } — sert à montrer son effet
+let _effet = null;
+let _anneeLue = 15; // année pointée sur le graphe (lecture mobile)
+
+const rendementDe = (params, p) => params.rendementPlacements?.[p.id] !== undefined ? params.rendementPlacements[p.id] : (Number(p.rendement) || 0.05);
+
+// Vue du store avec d'autres rendements — lecture seule, rien n'est enregistré
+function avecRendements(store, rendementPlacements) {
+  const etat = store.getAll();
+  const copie = { ...etat, parametres: { ...etat.parametres, rendementPlacements } };
+  return { getAll: () => copie, get: (k) => k.split('.').reduce((o, c) => o?.[c], copie) };
+}
+
+// La projection affichée + les autres scénarios mémorisés, pour l'éventail.
+// Si les % actuels sont exactement ceux d'un scénario, la courbe porte son nom.
+function scenariosCompares(store) {
+  const params = store.get('parametres') || {};
+  const placements = store.getAll().actifs?.placements || [];
+  const jeux = params.scenariosRendements || {};
+  const actuels = Object.fromEntries(placements.map(p => [p.id, rendementDe(params, p)]));
+  const egaux = [], autres = [];
+  for (const id of ['pessimiste', 'neutre', 'optimiste']) {
+    if (!jeux[id]) continue;
+    const rend = { ...actuels };
+    for (const [pid, pct] of Object.entries(jeux[id])) if (pid !== '__enfants' && pid in actuels) rend[pid] = (isNaN(parseFloat(pct)) ? 5 : parseFloat(pct)) / 100;
+    if (placements.every(p => Math.abs(rend[p.id] - actuels[p.id]) < 0.0006)) egaux.push(id);
+    else autres.push({ id, nom: NOMS_SCN[id], snaps: computeProjection(avecRendements(store, rend)) });
+  }
+  const nomId = egaux.includes(params.scenarioActif) ? params.scenarioActif : egaux[0];
+  return { nom: nomId ? NOMS_SCN[nomId] : (Object.keys(jeux).length ? 'Réglages actuels' : 'Projection'), autres };
+}
+
+// Effet du dernier % modifié : la même projection, avec l'ancien taux
+const pct1 = (v) => (v * 100).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '\u00a0%';
+function effetCalcul(store) {
+  if (!_effet) return null;
+  const params = store.get('parametres') || {};
+  const p = (store.getAll().actifs?.placements || []).find(x => x.id === _effet.pid);
+  if (!p) return null;
+  const apres = rendementDe(params, p);
+  if (Math.abs(apres - _effet.avant) < 0.0006) return null;
+  return { p, apres, avant: _effet.avant, snaps: computeProjection(avecRendements(store, { ...(params.rendementPlacements || {}), [p.id]: _effet.avant })) };
+}
+function effetHtml(store, snapshots) {
+  const e = effetCalcul(store);
+  if (!e) return '';
+  const n = snapshots.length - 1;
+  const jalons = [...new Set([5, 15, n].filter(i => i > 0 && i <= n))];
+  const perte = snapshots[n].patrimoineNet < e.snaps[n].patrimoineNet;
+  return `
+                    <div class="col-span-full rounded-xl p-3 sm:p-4" id="proj-effet" style="background:#FCFBF9;border:1px solid rgba(31,58,95,.28)">
+                      <div class="grid lg:grid-cols-[1.1fr_1fr] gap-x-6 gap-y-3 items-center">
+                        <div>
+                          <div class="flex items-start justify-between gap-3">
+                            <p class="text-[13.5px] text-gray-200"><b>${e.p.nom}</b> passe de <b>${pct1(e.avant)}</b> à <b>${pct1(e.apres)}</b>. Ton patrimoine change de :</p>
+                            <button id="proj-effet-fermer" class="text-[13px] text-gray-500 hover:text-gray-300 px-1" title="Fermer" aria-label="Fermer">✕</button>
+                          </div>
+                          <div class="flex flex-wrap gap-x-6 gap-y-2 mt-2.5">${jalons.map(i => { const d = snapshots[i].patrimoineNet - e.snaps[i].patrimoineNet; return `
+                            <div><span class="block text-[12.5px] text-gray-400">Fin ${snapshots[i].calendarYear}</span><b class="text-[16px] tabular-nums whitespace-nowrap" style="color:${d >= 0 ? '#2F6B4F' : '#8F3A44'}">${d >= 0 ? '▲ +' : '▼ −'}${fmtPlein(Math.abs(d))}</b></div>`; }).join('')}
+                          </div>
+                          <button id="proj-effet-annuler" class="text-[13px] font-semibold underline underline-offset-4 mt-3 hover:opacity-70 transition" style="color:#1F3A5F">Revenir à ${pct1(e.avant)}</button>
+                        </div>
+                        <div class="relative" style="height:170px" title="${perte ? 'L’écart se creuse avec le temps' : 'L’écart grandit avec le temps'}"><canvas id="proj-effet-chart"></canvas></div>
+                      </div>
+                    </div>`;
+}
+
+// Étapes du plan posées sur la courbe : lues dans la vraie projection
+const NOMS_CIBLES = { cto: 'CTO', cto_tr: 'CTO TR', cto_bb: 'CTO BB', av: 'ass. vie', bitcoin: 'Bitcoin', epargne: 'épargne', donation: 'donation' };
+function etapesDuPlan(store, snapshots, fireIdx) {
+  const params = store.get('parametres') || {};
+  const placements = store.getAll().actifs?.placements || [];
+  const env = (p) => (p.enveloppe || p.type || '').toUpperCase();
+  const pea = placements.filter(p => env(p).startsWith('PEA')), av = placements.filter(p => env(p) === 'AV');
+  const suite = (cibles) => { const n = (cibles || []).filter(t => Number(t.pct) > 0).map(t => NOMS_CIBLES[t.category] || t.category); return n.length ? `suite en ${n.join(' + ')}` : ''; };
+  const out = [];
+  const ajoute = (index, titre, detail) => { if (index >= 0 && index < snapshots.length) out.push({ index, annee: snapshots[index].calendarYear, titre, detail: detail || '' }); };
+  const parAn = {};
+  for (const h of (store.get('heritage') || [])) {
+    const an = Number(String(h.dateInjection || '').slice(0, 4)), m = Number(h.montant) || 0;
+    if (an && m) parAn[an] = (parAn[an] || 0) + m;
+  }
+  for (const [an, m] of Object.entries(parAn)) ajoute(snapshots.findIndex(s => s.calendarYear === Number(an)), 'Héritage', fmtPlein(m));
+  const plein = (liste, champ, seuil) => {
+    const i = snapshots.findIndex(s => liste.reduce((t, p) => t + (s[champ]?.[p.id] || 0), 0) >= seuil);
+    return i > 0 ? i : -1; // déjà plein aujourd'hui : ce n'est plus une étape
+  };
+  if (pea.length) ajoute(plein(pea, 'apportById', 149999), 'PEA plein', suite(params.peaOverflowTargets));
+  if (av.length) ajoute(plein(av, 'placementById', 299999), 'Ass. vie pleine', suite(params.avOverflowTargets));
+  const iR = snapshots.findIndex(s => s.isRetraite);
+  if (iR > 0) ajoute(iR, 'Retraite', `${snapshots[iR].age} ans`);
+  if (fireIdx > 0) ajoute(fireIdx, 'FIRE', 'rente ≥ dépenses');
+  const iC = params.cashOutYear ? snapshots.findIndex(s => s.calendarYear === Number(params.cashOutYear)) : -1;
+  if (iC > 0) ajoute(iC, 'Cash out', '');
+  return out.sort((a, b) => a.index - b.index);
+}
+
+// Notes d'une année, sous sa ligne — identiques dans les deux tableaux
+function ligneNotes(store, annee, colonnes) {
+  const visibles = lireNotesAnnee((store.get('notesAnnees') || {})[String(annee)]);
+  if (!visibles.length) return '';
+  return `
+              <tr class="note-annee-ligne" data-year="${annee}">
+                <td colspan="${colonnes}" class="px-3 py-0.5 text-[11px]" style="text-align:left;background:rgba(85,94,107,.07);border-left:2px solid #8A93A3">
+                  <span class="inline-flex items-center gap-1.5 flex-wrap" style="color:#555E6B">
+                    <span>💬 <b>${annee}</b></span>
+                    ${visibles.map((n, i) => `${i > 0 ? '<span style="color:#C2C7CE">·</span>' : ''}<span class="inline-flex items-center gap-1">
+                      <span class="note-edit cursor-pointer hover:underline underline-offset-2" data-year="${annee}" data-note-id="${n.id}" title="Modifier cette note">${String(n.texte).replace(/</g, '&lt;')}</span>
+                      <button class="note-suppr px-0.5 hover:opacity-60 transition" style="color:#8F3A44" data-year="${annee}" data-note-id="${n.id}" title="Supprimer cette note">✕</button>
+                    </span>`).join('')}
+                  </span>
+                </td>
+              </tr>`;
+}
+
 
 // Échéance « plein » des cartes Scénarios : parle en années (et année
 // calendaire), pas en mois — « ~24 ans · 2050 » ; sous un an, reste en mois ;
@@ -99,7 +218,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261222f';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261223a';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -262,6 +381,12 @@ export function render(store) {
     if (isFire && fireFirstIdx === -1) fireFirstIdx = idx;
     return { rente, salaire, pension, autre, depenses, couverture, couvertureFire, isFire };
   });
+  const scn = scenariosCompares(store);
+  const etapes = etapesDuPlan(store, snapshots, fireFirstIdx);
+  const etapesParAn = {};
+  etapes.forEach(e => { (etapesParAn[e.annee] = etapesParAn[e.annee] || []).push(e.titre); });
+  const vueGraphe = lirePref('proj-graphe', 'net'), vueTable = lirePref('proj-tableau', 'essentiel');
+  const fourchette = (i) => { const v = [snapshots[i], ...scn.autres.map(a => a.snaps[i])].map(s => s?.patrimoineNet || 0); return { min: Math.min(...v), max: Math.max(...v) }; };
   const first = snapshots[0];
   const evolution = (last?.patrimoineNet || 0) - (first?.patrimoineNet || 0);
   const evolutionPct = first?.patrimoineNet ? evolution / Math.abs(first.patrimoineNet) : 0;
@@ -384,7 +509,7 @@ export function render(store) {
                     <span class="text-[11px] text-gray-100 whitespace-nowrap font-medium proj-edit-plac flex-1 min-w-0 truncate" data-id="${p.id}" title="${p.nom}">${p.nom}</span>
                     ${dcaLabel}
                     <input type="number" class="param-input plac-rend input-field w-14 text-center font-medium"
-                      value="${(currentRend * 100).toFixed(1)}" min="-20" max="50" step="any" onclick="event.stopPropagation()">
+                      value="${(currentRend * 100).toFixed(1)}" min="-20" max="50" step="any" onclick="event.stopPropagation()"${_effet?.pid === p.id ? ' style="border:2px solid #1F3A5F"' : ''}>
                     <span class="text-[10px] text-gray-500">%</span>
                     <button class="proj-del-plac btn-delete" data-id="${p.id}" onclick="event.stopPropagation()" title="Supprimer">✕</button>
                   </div>`;
@@ -414,13 +539,13 @@ export function render(store) {
                 // Add Épargne as last card in the placement grid
                 const epargne = store.get('actifs.epargne') || [];
                 const totalEpargne = epargne.reduce((s, e) => s + (Number(e.solde) || 0), 0);
-                const epargneCard = epargne.length > 0 ? `<div class="rounded-lg border border-purple-500/20 bg-purple-500/5 overflow-hidden">
-                  <div class="flex items-center justify-between px-2 py-1 border-b border-purple-500/15">
+                const epargneCard = epargne.length > 0 ? `<div class="rounded-lg border ${ASSET_COLORS.Livrets.borderSoft} ${ASSET_COLORS.Livrets.bgSoft} overflow-hidden">
+                  <div class="flex items-center justify-between px-2 py-1 border-b ${ASSET_COLORS.Livrets.borderSoft}">
                     <div class="flex items-center gap-1.5">
-                      <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
-                      <span class="text-[11px] font-semibold text-purple-400 uppercase tracking-wide">Épargne</span>
+                      <span class="w-1.5 h-1.5 rounded-full ${ASSET_COLORS.Livrets.dot}"></span>
+                      <span class="text-[11px] font-semibold ${ASSET_COLORS.Livrets.text} uppercase tracking-wide">Épargne</span>
                     </div>
-                    <span class="text-[11px] font-bold text-purple-400">${formatCurrency(totalEpargne)}</span>
+                    <span class="text-[11px] font-bold ${ASSET_COLORS.Livrets.text}">${formatCurrency(totalEpargne)}</span>
                   </div>
                   <div class="divide-y divide-dark-400/10">
                     ${epargne.map(e => `<div class="flex items-center gap-1.5 px-2 py-0.5">
@@ -431,7 +556,7 @@ export function render(store) {
                   </div>
                 </div>` : '';
 
-                return `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+                return `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2" style="grid-auto-flow:row dense">
                   ${sortedOrder.map(gk => {
                     const gc = groupColors[gk] || defaultGroupColor;
                     const items = groups[gk];
@@ -448,7 +573,7 @@ export function render(store) {
                       <div class="divide-y divide-dark-400/10">
                         ${items.map(p => renderCard(p)).join('')}
                       </div>
-                    </div>`;
+                    </div>${items.some(p => p.id === _effet?.pid) ? effetHtml(store, snapshots) : ''}`;
                   }).join('')}
                   ${epargneCard}
                 </div>`;
@@ -688,88 +813,52 @@ export function render(store) {
         </div>
       </details>
 
-      <!-- Summary -->
-      ${(() => {
-        // Jalons éditables ET supprimables (défaut : 5, 10, 15, 20, 30 ans) +
-        // la carte « Fin année courante » ; la grille s'adapte au nombre de
-        // cartes. L'ancien réglage kpiYears reste intact en stockage.
-        const targetYears = Array.isArray(params.kpiYears2)
-          ? params.kpiYears2.slice(0, 5) : [5, 10, 15, 20, 30];
-        const nbCartes = 1 + targetYears.length + (targetYears.length < 5 ? 1 : 0);
-        const grilles = {
-          1: 'grid-cols-1', 2: 'grid-cols-1 sm:grid-cols-2',
-          3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-          4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
-          5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5',
-          6: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6',
-        };
-        const firstNet = first?.patrimoineNet || 0;
-        const firstImmo = first?.immobilier || 0;
-        const firstFin = first?.totalLiquiditesNettes || 0;
-        return `
+      <!-- Scénario actif -->
       <div class="flex items-center justify-end gap-1.5 flex-wrap -mt-1">
         <span class="text-[10px] uppercase tracking-wider font-semibold text-gray-500">Scénario</span>
         ${pillulesScenario(store, true)}
       </div>
-      <div class="grid ${grilles[nbCartes] || grilles[6]} gap-3 sm:gap-4">
-        <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card">
-          <p class="text-sm text-gray-400 mb-2">${first?.label || 'Fin ' + new Date().getFullYear()}</p>
-          <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstNet).replace(/[\u202f\u00a0]/g, ' ')}</p>
-          <div class="flex gap-3 mt-2 text-xs">
-            <span style="color:#A85A2E">Immo ${formatCurrency(firstImmo)}</span>
-            <span class="text-gray-600">·</span>
-            <span style="color:#3A567A">Liq. ${formatCurrency(firstFin)}</span>
-          </div>
-        </div>
-        ${targetYears.map((targetYr, i) => {
-          const targetCalYear = currentCalendarYear + targetYr;
-          const snap = snapshots.find(s => s.calendarYear === targetCalYear) || snapshots[snapshots.length - 1];
-          const net = snap?.patrimoineNet || 0;
-          const immo = snap?.immobilier || 0;
-          const liq = snap?.totalLiquiditesNettes || 0;
-          const evol = net - firstNet;
-          const evolPct = firstNet ? evol / Math.abs(firstNet) : 0;
-          const glows = ['glow-blue', 'glow-green', 'glow-blue'];
-          return `
-        <div class="card-dark rounded-xl p-4 sm:p-5 kpi-card ${glows[i % 3]} relative group/kpi">
-          <button class="kpi-del absolute top-2 right-2 text-[11px] opacity-0 group-hover/kpi:opacity-100 transition hover:opacity-70" style="color:#8F3A44" data-kpi-del="${i}" title="Supprimer ce jalon">✕</button>
-          <p class="text-sm text-gray-400 mb-2">Fin ${targetCalYear} <span class="text-gray-600">(+<input type="number" class="kpi-year-input bg-transparent border-b border-dashed border-gray-600 w-8 text-center text-gray-400 focus:border-accent-cyan focus:text-gray-200 outline-none" value="${targetYr}" min="1" max="50" data-kpi-idx="${i}"> ans)</span></p>
-          <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#947A36">${formatCurrency(net).replace(/[\u202f\u00a0]/g, ' ')}</p>
-          <div class="flex gap-3 mt-2 text-xs">
-            <span style="color:#A85A2E">Immo ${formatCurrency(immo)}</span>
-            <span class="text-gray-600">·</span>
-            <span style="color:#3A567A">Liq. ${formatCurrency(liq)}</span>
-          </div>
-          <div class="flex items-center gap-2 mt-2">
-            <span class="text-sm ${evol >= 0 ? 'text-accent-green' : 'text-accent-red'}">${evol >= 0 ? '+' : ''}${formatCurrency(evol)}</span>
-            <span class="text-xs px-1.5 py-0.5 rounded-full ${evol >= 0 ? 'bg-accent-green/10 text-accent-green' : 'bg-accent-red/10 text-accent-red'}">
-              ${evol >= 0 ? '+' : ''}${(evolPct * 100).toFixed(0)}%
-            </span>
-          </div>
-        </div>`;
-        }).join('')}
-        ${targetYears.length < 5 ? `
-        <button id="kpi-add" class="rounded-xl border-2 border-dashed flex items-center justify-center text-[12px] font-semibold transition hover:bg-dark-700/30" style="border-color:rgba(173,170,161,.45);color:#9AA0AA;min-height:96px" title="Ajouter un jalon">+ jalon</button>` : ''}
-      </div>`;
-      })()}
 
-      ${(() => {
-        const lastFrais = last?.fraisCumules || 0;
-        if (lastFrais <= 0) return '';
-        return `
-      <div class="card-dark rounded-xl p-4 flex items-center gap-3 border border-amber-400/15">
-        <svg class="w-5 h-5 text-amber-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        <div>
-          <p class="text-sm text-amber-400 font-medium">Frais cumulés estimés : ${formatCurrency(lastFrais)}</p>
-          <p class="text-xs text-gray-500">Impact total des frais annuels sur ${snapshots.length > 1 ? snapshots.length - 1 : snapshots.length} ans de projection</p>
-        </div>
-      </div>`;
-      })()}
-
-      <!-- Charts -->
+      <!-- Graphe : trois scénarios (vue par défaut) ou détail par enveloppe -->
       <div class="card-dark rounded-xl p-3 sm:p-6">
-        <div class="flex items-center gap-1.5 mb-4 flex-wrap gap-y-1.5">
-          <h2 class="text-[11px] font-semibold text-gray-200 shrink-0">Répartition des actifs</h2>
+        <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+          <div class="${vueGraphe === 'net' ? 'hidden sm:block' : ''}" id="proj-graphe-titre">
+            <h2 class="text-base font-semibold text-gray-200">${vueGraphe === 'net' ? `Patrimoine net jusqu’en ${last?.calendarYear}` : 'Répartition des actifs'}</h2>
+            <p class="text-[13px] text-gray-400 mt-0.5">${vueGraphe !== 'net' ? 'Chaque enveloppe séparément. Clique un nom de la légende pour le masquer.' : legendeEventail(scn.nom, scn.autres.length)}</p>
+          </div>
+          ${bascule('data-proj-graphe', vueGraphe, [['net', 'Patrimoine net', 'La projection et l’écart entre tes scénarios'], ['enveloppe', 'Par enveloppe', 'Une courbe par enveloppe, comme avant']])}
+        </div>
+        <div class="${vueGraphe === 'net' ? '' : 'hidden'}">
+          ${zoneEventail('proj')}
+        </div>
+        <div class="${vueGraphe === 'net' ? 'hidden' : ''}">
+        <div class="flex justify-end gap-1 mb-1">
+          <button id="chart-legend-all" class="px-2 py-0.5 text-[10px] font-medium rounded bg-dark-600 text-gray-400 hover:text-gray-200 hover:bg-dark-500 transition" title="Tout cocher">Tout</button>
+          <button id="chart-legend-none" class="px-2 py-0.5 text-[10px] font-medium rounded bg-dark-600 text-gray-400 hover:text-gray-200 hover:bg-dark-500 transition" title="Tout décocher">Aucun</button>
+        </div>
+        <div class="relative">
+          <div id="chart-slide-0" class="h-64 sm:h-80">
+            <canvas id="chart-repartition-temps"></canvas>
+          </div>
+          <div id="chart-slide-1" class="h-64 sm:h-80 hidden">
+            <canvas id="chart-repartition-stacked"></canvas>
+          </div>
+          <!-- Navigation arrows -->
+          <button id="chart-prev" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-dark-700/80 border border-dark-400/30 text-gray-400 hover:text-gray-200 hover:bg-dark-600 transition flex items-center justify-center hidden">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <button id="chart-next" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-dark-700/80 border border-dark-400/30 text-gray-400 hover:text-gray-200 hover:bg-dark-600 transition flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <!-- Dots indicator -->
+          <div class="flex justify-center gap-2 mt-2">
+            <div id="chart-dot-0" class="w-2 h-2 rounded-full bg-accent-amber transition"></div>
+            <div id="chart-dot-1" class="w-2 h-2 rounded-full bg-dark-400 transition"></div>
+          </div>
+        </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap mt-4 pt-3 border-t border-dark-400/20">
+          <span class="text-[11px] font-semibold text-gray-500 shrink-0">Réglages</span>
           <div class="flex items-center gap-1 flex-1 min-w-0 flex-wrap gap-y-1">
             <div class="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-500/8 border border-red-500/25 shrink-0">
               <svg class="w-2.5 h-2.5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
@@ -799,47 +888,123 @@ export function render(store) {
             </div>
           </div>
         </div>
-        <div class="flex justify-end gap-1 mb-1">
-          <button id="chart-legend-all" class="px-2 py-0.5 text-[10px] font-medium rounded bg-dark-600 text-gray-400 hover:text-gray-200 hover:bg-dark-500 transition" title="Tout cocher">Tout</button>
-          <button id="chart-legend-none" class="px-2 py-0.5 text-[10px] font-medium rounded bg-dark-600 text-gray-400 hover:text-gray-200 hover:bg-dark-500 transition" title="Tout décocher">Aucun</button>
-        </div>
-        <div class="relative">
-          <div id="chart-slide-0" class="h-64 sm:h-80">
-            <canvas id="chart-repartition-temps"></canvas>
-          </div>
-          <div id="chart-slide-1" class="h-64 sm:h-80 hidden">
-            <canvas id="chart-repartition-stacked"></canvas>
-          </div>
-          <!-- Navigation arrows -->
-          <button id="chart-prev" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-dark-700/80 border border-dark-400/30 text-gray-400 hover:text-gray-200 hover:bg-dark-600 transition flex items-center justify-center hidden">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-          </button>
-          <button id="chart-next" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-dark-700/80 border border-dark-400/30 text-gray-400 hover:text-gray-200 hover:bg-dark-600 transition flex items-center justify-center">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-          </button>
-          <!-- Dots indicator -->
-          <div class="flex justify-center gap-2 mt-2">
-            <div id="chart-dot-0" class="w-2 h-2 rounded-full bg-accent-amber transition"></div>
-            <div id="chart-dot-1" class="w-2 h-2 rounded-full bg-dark-400 transition"></div>
-          </div>
-        </div>
       </div>
+
+      <!-- Summary -->
+      ${(() => {
+        // Jalons éditables ET supprimables (défaut : 5, 10, 15, 20, 30 ans) +
+        // la carte « Fin année courante » ; la grille s'adapte au nombre de
+        // cartes. L'ancien réglage kpiYears reste intact en stockage.
+        const targetYears = Array.isArray(params.kpiYears2)
+          ? params.kpiYears2.slice(0, 5) : [5, 10, 15, 20, 30];
+        const firstNet = first?.patrimoineNet || 0;
+        const firstImmo = first?.immobilier || 0;
+        const firstFin = first?.totalLiquiditesNettes || 0;
+        const immoLiq = (im, li) => `<p class="text-[12px] mt-2 leading-snug"><span class="whitespace-nowrap" style="color:#8F4A22">Immo ${formatCurrency(im)}</span><br><span class="whitespace-nowrap" style="color:#3A567A">Liquidités ${formatCurrency(li)}</span></p>`;
+        return `
+      <div class="hz-jalons">
+        <div class="card-dark rounded-xl px-4 py-3.5 kpi-card">
+          <p class="text-[13px] text-gray-400 mb-1 whitespace-nowrap">${first?.label || 'Fin ' + new Date().getFullYear()}</p>
+          <p class="font-bold whitespace-nowrap" style="font-size:22px;line-height:1.3;font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstNet).replace(/[\u202f\u00a0]/g, ' ')}</p>
+          ${immoLiq(firstImmo, firstFin)}
+        </div>
+        ${targetYears.map((targetYr, i) => {
+          const targetCalYear = currentCalendarYear + targetYr;
+          const snap = snapshots.find(s => s.calendarYear === targetCalYear) || snapshots[snapshots.length - 1];
+          const net = snap?.patrimoineNet || 0;
+          const immo = snap?.immobilier || 0;
+          const liq = snap?.totalLiquiditesNettes || 0;
+          const evol = net - firstNet;
+          const evolPct = firstNet ? evol / Math.abs(firstNet) : 0;
+          const glows = ['glow-blue', 'glow-green', 'glow-blue'];
+          return `
+        <div class="card-dark rounded-xl px-4 py-3.5 kpi-card ${glows[i % 3]} relative group/kpi">
+          <button class="kpi-del absolute top-2 right-2 text-[11px] opacity-0 group-hover/kpi:opacity-100 transition hover:opacity-70" style="color:#8F3A44" data-kpi-del="${i}" title="Supprimer ce jalon">✕</button>
+          <p class="text-[13px] text-gray-400 mb-1 whitespace-nowrap">Fin ${targetCalYear} <span class="text-gray-600">(+<input type="number" class="kpi-year-input bg-transparent border-b border-dashed border-gray-600 w-8 text-center text-gray-400 focus:border-accent-cyan focus:text-gray-200 outline-none" value="${targetYr}" min="1" max="50" data-kpi-idx="${i}"> ans)</span></p>
+          <p class="font-bold whitespace-nowrap" style="font-size:22px;line-height:1.3;font-family:'Fraunces',Georgia,serif;color:#8A702E">${formatCurrency(net).replace(/[\u202f\u00a0]/g, ' ')}</p>
+          <p class="text-[13px] mt-1 whitespace-nowrap font-semibold ${evol >= 0 ? 'text-accent-green' : 'text-accent-red'}">${evol >= 0 ? '+' : ''}${formatCurrency(evol)} <span class="text-[11px] font-medium px-1.5 py-0.5 rounded-full ${evol >= 0 ? 'bg-accent-green/10' : 'bg-accent-red/10'}">${evol >= 0 ? '+' : ''}${(evolPct * 100).toFixed(0)}%</span></p>
+          ${(() => {
+            const f = fourchette(snapshots.indexOf(snap));
+            if (f.max - f.min < 1) return immoLiq(immo, liq);
+            return barreFourchette({ ...f, valeur: net, nom: scn.nom, lignes: [['Immobilier', immo], ['Liquidités', liq]], fmtCourt, fmtPlein });
+          })()}
+        </div>`;
+        }).join('')}
+        ${targetYears.length < 5 ? `
+        <button id="kpi-add" class="rounded-xl border-2 border-dashed flex items-center justify-center text-[12px] font-semibold transition hover:bg-dark-700/30" style="border-color:rgba(173,170,161,.45);color:#9AA0AA;min-height:84px" title="Ajouter un jalon">+ jalon</button>` : ''}
+      </div>`;
+      })()}
+
+      ${(() => {
+        const lastFrais = last?.fraisCumules || 0;
+        if (lastFrais <= 0) return '';
+        return `
+      <div class="card-dark rounded-xl p-4 flex items-center gap-3 border border-amber-400/15">
+        <svg class="w-5 h-5 text-amber-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <div>
+          <p class="text-sm text-amber-400 font-medium">Frais cumulés estimés : ${formatCurrency(lastFrais)}</p>
+          <p class="text-xs text-gray-500">Impact total des frais annuels sur ${snapshots.length > 1 ? snapshots.length - 1 : snapshots.length} ans de projection</p>
+        </div>
+      </div>`;
+      })()}
+
+      ${etapes.length ? `
+      <div class="sm:hidden card-dark rounded-xl px-4 pt-3.5 pb-1.5">
+        <h2 class="text-[15px] font-semibold text-gray-200 mb-2">Les étapes de ton plan</h2>
+        ${etapes.map(e => `<div class="flex items-center gap-3 py-2 text-[13.5px] border-t border-dark-400/15"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:#8A702E"></span><b class="text-gray-100 tabular-nums">${e.annee}</b><span class="text-gray-200">${e.titre}</span><span class="ml-auto text-gray-400 text-right">${e.detail}</span></div>`).join('')}
+      </div>` : ''}
+
+      ${PlanReel.render(store)}
 
       <!-- Detailed Table -->
       <div class="card-dark rounded-xl overflow-hidden">
         <div class="p-3 sm:p-5 border-b border-dark-400/30">
-          <h2 class="text-base sm:text-lg font-semibold text-gray-200">Détail année par année</h2>
-          <p class="text-[10px] sm:text-xs text-gray-600 mt-1">Valeurs brutes. Survolez pour voir apports / gains / impôts. PEA &lt;5a: ${(PFU_RATE*100).toFixed(1)}% · PEA &gt;5a: ${(PS_RATE*100).toFixed(1)}% · AV (transmission): ${(PS_RATE*100).toFixed(1)}% · CTO: ${(PFU_RATE*100).toFixed(1)}% · PEE: ${(PS_RATE*100).toFixed(1)}%</p>
+          <div class="flex items-center justify-between gap-3 flex-wrap">
+            <h2 class="text-base sm:text-lg font-semibold text-gray-200">Détail année par année</h2>
+            ${bascule('data-proj-tableau', vueTable, [['essentiel', 'Essentiel', 'Les colonnes qui comptent, en grand'], ['complet', 'Complet', 'Toutes les colonnes, avec salaires et pensions modifiables']])}
+          </div>
+          <p class="text-[10px] sm:text-xs text-gray-600 mt-1 ${vueTable === 'complet' ? '' : 'hidden'}">Valeurs brutes. Survolez pour voir apports / gains / impôts. PEA &lt;5a: ${(PFU_RATE*100).toFixed(1)}% · PEA &gt;5a: ${(PS_RATE*100).toFixed(1)}% · AV (transmission): ${(AV_PS_RATE*100).toFixed(1)}% · CTO: ${(PFU_RATE*100).toFixed(1)}% · PEE: ${(PS_RATE*100).toFixed(1)}%</p>
           ${microInvestToggleHtml(store)}
         </div>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto ${vueTable === 'essentiel' ? '' : 'hidden'}">
+          <table class="hz-essentiel w-full tabular-nums">
+            <thead><tr>
+              ${thT('', 'Année', 'Fin d\'année projetée. Les étiquettes signalent les grandes étapes de ton plan.')}
+              ${thT('hz-large', 'Âge', 'Ton âge en fin d\'année.')}
+              ${thT('', '<span class="hidden sm:inline">Placements nets</span><span class="sm:hidden">Placements</span>', 'Tous tes placements, impôts latents déjà déduits : ce qu\'il te resterait en vendant tout cette année-là.')}
+              ${thT('hz-large', 'Épargne et comptes', 'Livrets, comptes courants et héritage pas encore replacé.')}
+              ${thT('hz-large', 'Immobilier', 'Valeur projetée de l\'immobilier.')}
+              ${thT('', '<span class="hidden sm:inline">Patrimoine net</span><span class="sm:hidden">Patrimoine</span>', 'Placements nets + épargne et comptes + immobilier.')}
+              ${thT('hz-large', 'Rente possible /an', `Ce que tu pourrais retirer chaque année sans entamer le capital : ${(params.swr || 4).toLocaleString('fr-FR')} % de tes placements et de ton épargne.`)}
+              ${thT('', '<span class="hidden sm:inline">Dépenses couvertes</span><span class="sm:hidden">FIRE</span>', 'Part de tes dépenses annuelles payée par cette rente. À 100 %, tu es financièrement indépendant (FIRE).')}
+            </tr></thead>
+            <tbody>
+              ${snapshots.map((s, i) => {
+                const f = fireData[i], tags = etapesParAn[s.calendarYear] || [];
+                return `
+              <tr class="group/row" ${tags.length ? 'style="background:#F7F3E7"' : ''}>
+                <td><div class="hz-annee"><b>${s.calendarYear}</b>${s.isActualise ? '<span style="color:#2F8F5B;font-weight:700" title="Année actualisée avec tes valeurs réelles">✓</span>' : ''}${tags.map(t => `<span class="hz-etape">${t}</span>`).join('')}<span class="hz-large-in">
+                  <button class="btn-actualiser text-[11px] text-gray-500 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-1" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">✎</button>
+                  <button class="btn-note-annee text-[11px] transition opacity-0 group-hover/row:opacity-100" data-year="${s.calendarYear}" title="Ajouter une note sur cette année">💬</button></span></div></td>
+                <td class="hz-large">${s.age} ans</td>
+                <td>${fmtPlein(s.cashApresImpot)}</td>
+                <td class="hz-large">${fmtPlein(s.totalLiquiditesNettes - s.cashApresImpot)}</td>
+                <td class="hz-large">${fmtPlein(s.immobilier)}</td>
+                <td><b>${fmtPlein(s.patrimoineNet)}</b></td>
+                <td class="hz-large">${fmtPlein(f.rente)}</td>
+                <td><b>${Math.round(f.couvertureFire * 100)}\u00a0%</b></td>
+              </tr>${ligneNotes(store, s.calendarYear, 8)}`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="overflow-x-auto ${vueTable === 'complet' ? '' : 'hidden'}">
           <table class="w-full text-sm table-fixed min-w-[1000px]">
             <thead class="bg-dark-800/50 text-gray-500 text-[10px] leading-tight">
               <tr>
               ${(() => {
                 // En-têtes avec infobulle maison (visible dès le survol, tap sur
                 // mobile) — le title natif était trop discret pour être trouvé
-                const thT = (cls, label, tip) => `<th class="${cls} proj-tip-wrap proj-tip-below cursor-help">${label}<div class="proj-tip" style="white-space:normal;min-width:200px;max-width:260px;text-align:left;font-weight:400;text-transform:none;letter-spacing:normal;line-height:1.5">${tip}</div></th>`;
                 const shortName = { 'Assurance Vie': 'Ass. Vie' };
                 // Micro-investissements inclus (case 💫 cochée) : le dire dans
                 // l'infobulle de la colonne cible, sinon ça ressemble à un DCA fantôme
@@ -981,22 +1146,7 @@ export function render(store) {
                 <td class="px-1 py-1 text-center text-[9px] text-gray-500 ${bt}">${fmtM(fire.depenses)}</td>
                 <td class="px-1 py-1 text-center text-[9px] font-bold ${bt} ${fire.couvertureFire >= 1 ? 'text-orange-400' : fire.couvertureFire >= 0.8 ? 'text-yellow-400/80' : 'text-gray-500'}">${Math.round(fire.couvertureFire * 100)}%${isFireFirst ? ' 🔥' : ''}</td>
               </tr>
-              ${(() => {
-                // Toutes les notes de l'année, quel que soit le scénario actif
-                const visibles = lireNotesAnnee((store.get('notesAnnees') || {})[String(s.calendarYear)]);
-                if (!visibles.length) return '';
-                return `
-              <tr class="note-annee-ligne" data-year="${s.calendarYear}">
-                <td colspan="${18 + groupKeys.length}" class="text-left px-3 py-0.5 text-[10px]" style="background:rgba(85,94,107,.07);border-left:2px solid #8A93A3">
-                  <span class="inline-flex items-center gap-1.5 flex-wrap" style="color:#555E6B">
-                    <span>💬 <b>${s.calendarYear}</b></span>
-                    ${visibles.map((n, i) => `${i > 0 ? '<span style="color:#C2C7CE">·</span>' : ''}<span class="inline-flex items-center gap-1">
-                      <span class="note-edit cursor-pointer hover:underline underline-offset-2" data-year="${s.calendarYear}" data-note-id="${n.id}" title="Modifier cette note">${String(n.texte).replace(/</g, '&lt;')}</span>
-                      <button class="note-suppr px-0.5 hover:opacity-60 transition" style="color:#8F3A44" data-year="${s.calendarYear}" data-note-id="${n.id}" title="Supprimer cette note">✕</button>
-                    </span>`).join('')}
-                  </span>
-                </td>
-              </tr>`; })()}`;
+              ${ligneNotes(store, s.calendarYear, 18 + groupKeys.length)}`;
               }).join('')}
             </tbody>
           </table>
@@ -1030,7 +1180,7 @@ export function render(store) {
           if (gkLow.includes('pea')) {
             regime = rate <= PS + 0.01 ? `PS seul (${psLabel})` : `PFU (${pfuLabel})`;
           } else if (gkLow.includes('assurance') || gkLow === 'av') {
-            regime = `PS seuls (${psLabel}) — transmission au décès`;
+            regime = `PS seuls (${(AV_PS_RATE * 100).toFixed(1).replace('.', ',')}%) — transmission au décès`;
           } else if (gkLow.includes('pee')) {
             regime = `PS seul (${psLabel})`;
           } else if (gkLow.includes('livret') || gkLow.includes('épargne')) {
@@ -1557,7 +1707,7 @@ export function render(store) {
 
             <div class="p-3 rounded-lg bg-dark-800/30 border border-dark-400/15">
               <h3 class="text-teal-400 font-semibold mb-1">Assurance Vie</h3>
-              <p>Transmission au décès : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × ${(PS_RATE*100).toFixed(1)}% (PS seuls)</code></p>
+              <p>Transmission au décès : <code class="text-gray-300 bg-dark-900/60 px-1 rounded">gains × ${(AV_PS_RATE*100).toFixed(1)}% (PS seuls)</code></p>
               <p class="mt-1 text-xs text-gray-500">Hypothèse : le contrat n'est jamais racheté et est transmis aux enfants au décès. Les gains sont exonérés d'IR ; seuls les prélèvements sociaux sont dus au dénouement. Abattement transmission : 152 500 € par bénéficiaire (versements avant 70 ans), puis 20%.</p>
             </div>
 
@@ -2110,6 +2260,9 @@ export function mount(store, navigate) {
     });
   });
 
+  document.querySelectorAll('[data-proj-graphe]').forEach(b => b.addEventListener('click', () => { ecrirePref('proj-graphe', b.dataset.projGraphe); _keepScroll = window.scrollY; navigate('projection'); }));
+  document.querySelectorAll('[data-proj-tableau]').forEach(b => b.addEventListener('click', () => { ecrirePref('proj-tableau', b.dataset.projTableau); _keepScroll = window.scrollY; navigate('projection'); }));
+
   // ── Unified tab clicks
   document.querySelectorAll('.proj-tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2182,7 +2335,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261222f');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261223a');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2197,17 +2350,65 @@ export function mount(store, navigate) {
   const groupKeys = snapshots.groupKeys || [];
   const labels = snapshots.map(s => s.label);
 
+
+  // Graphe à trois scénarios
+  if (lirePref('proj-graphe', 'net') === 'net') {
+    const params = store.get('parametres') || {};
+    const scn = scenariosCompares(store);
+    const swr = (params.swr || 4) / 100, dep = (params.fireDepensesMensuelles || 1750) * 12, infl = params.inflationRate || 0.02;
+    const fire = snapshots.findIndex(s => dep > 0 && s.totalLiquiditesNettes * swr >= dep * Math.pow(1 + infl, s.annee));
+    dessinerEventail({
+      canvasId: 'proj-eventail', zoneEtapes: 'proj-etapes',
+      courbe: { nom: scn.nom, valeurs: snapshots.map(s => s.patrimoineNet) },
+      scenarios: scn.autres.map(a => ({ nom: a.nom, valeurs: a.snaps.map(s => s.patrimoineNet) })),
+      annees: snapshots.map(s => s.calendarYear), ages: snapshots.map(s => s.age),
+      etapes: etapesDuPlan(store, snapshots, fire),
+      lecture: elementsLecture('proj'),
+      indexInitial: _anneeLue, onIndex: (i) => { _anneeLue = i; },
+    });
+  }
+  PlanReel.mount(store, navigate);
+
+  // Effet du dernier % modifié
+  document.getElementById('proj-effet-fermer')?.addEventListener('click', () => { _effet = null; document.getElementById('proj-effet')?.remove(); });
+  document.getElementById('proj-effet-annuler')?.addEventListener('click', () => {
+    if (!_effet) return;
+    store.set('parametres.rendementPlacements', { ...(store.get('parametres')?.rendementPlacements || {}), [_effet.pid]: _effet.avant });
+    _effet = null; _keepScroll = window.scrollY;
+    navigate('projection');
+  });
+  const eff = document.getElementById('proj-effet-chart') && effetCalcul(store);
+  if (eff) {
+    const n = snapshots.length - 1, avant = eff.snaps.map(s => s.patrimoineNet), apres = snapshots.map(s => s.patrimoineNet), perte = apres[n] < avant[n];
+    createChart('proj-effet-chart', {
+      type: 'line',
+      plugins: [etiquettesFin([
+        { nom: `à ${pct1(eff.avant)}`, valeur: avant[n], texte: fmtCourt(avant[n]), index: n, couleur: '#8A93A0' },
+        { nom: `à ${pct1(eff.apres)}`, valeur: apres[n], texte: fmtCourt(apres[n]), index: n, fort: true }])],
+      data: { labels: snapshots.map(s => s.calendarYear), datasets: [
+        { label: `À ${pct1(eff.avant)}`, data: avant, borderColor: '#8A93A0', borderWidth: 2, pointRadius: 0, tension: 0.25, fill: { target: 1, above: 'rgba(143,58,68,.10)', below: 'rgba(47,107,79,.12)' } },
+        { label: `À ${pct1(eff.apres)}`, data: apres, borderColor: '#1F3A5F', borderWidth: 2.5, pointRadius: 0, tension: 0.25, fill: false } ] },
+      options: {
+        animation: false,
+        layout: { padding: { top: 8, right: 84 } }, interaction: { intersect: false, mode: 'index' },
+        plugins: { legend: { display: false }, tooltip: { ...INFOBULLE, callbacks: { title: (t) => t.length ? `Fin ${t[0].label}` : '', label: (t) => `${t.dataset.label} : ${fmtPlein(t.parsed.y)}` } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#555E6B', maxRotation: 0, autoSkip: false, font: { size: 11 }, callback: (v, i) => i % 10 === 0 ? snapshots[i].calendarYear : null } },
+          y: { beginAtZero: true, grid: { color: COLORS.grid }, ticks: { color: '#555E6B', maxTicksLimit: 4, font: { size: 11 }, callback: fmtAxeEuro } },
+        },
+      },
+    });
+  }
+
   // Asset breakdown chart with optional patrimoine net toggle
   if (document.getElementById('chart-repartition-temps')) {
     const canvas = document.getElementById('chart-repartition-temps');
     const ctx2d = canvas.getContext('2d');
 
-    let colorIdx = 0;
-    const nextColor = () => VIVID_PALETTE[colorIdx++ % VIVID_PALETTE.length];
     const datasets = [];
 
     // Immobilier
-    const immColor = nextColor();
+    const immColor = couleurEnveloppe('Immobilier');
     datasets.push({
       label: 'Immobilier',
       data: snapshots.map(s => s.immobilier),
@@ -2222,7 +2423,7 @@ export function mount(store, navigate) {
 
     // Each placement group
     groupKeys.forEach((k) => {
-      const color = nextColor();
+      const color = couleurEnveloppe(k);
       datasets.push({
         label: k,
         data: snapshots.map(s => s.placementDetail[k] || 0),
@@ -2236,7 +2437,7 @@ export function mount(store, navigate) {
     });
 
     // Épargne
-    const epColor = nextColor();
+    const epColor = couleurEnveloppe('Épargne');
     datasets.push({
       label: 'Épargne',
       data: snapshots.map(s => s.epargne),
@@ -2251,7 +2452,7 @@ export function mount(store, navigate) {
     // Héritage (show if any heritage items are configured)
     const heritageItems = store.get('heritage') || [];
     if (heritageItems.length > 0) {
-      const herColor = nextColor();
+      const herColor = couleurEnveloppe('Héritage');
       datasets.push({
         label: 'Héritage',
         data: snapshots.map(s => s.heritage),
@@ -2362,14 +2563,14 @@ export function mount(store, navigate) {
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: COLORS.gridText }
+            ticks: { color: COLORS.gridText, maxRotation: 0, autoSkip: false, callback: (v, i) => i % (window.innerWidth < 640 ? 10 : 5) === 0 ? String(labels[i]).replace('Fin ', '') : null }
           },
           y: {
             stacked: false,
             grid: { color: COLORS.grid },
             ticks: {
               color: COLORS.gridText,
-              callback: v => new Intl.NumberFormat('fr-FR', { notation: 'compact', style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v)
+              callback: fmtAxeEuro
             }
           }
         }
@@ -2381,12 +2582,10 @@ export function mount(store, navigate) {
       const canvasStacked = document.getElementById('chart-repartition-stacked');
       const ctxStacked = canvasStacked.getContext('2d');
 
-      let sColorIdx = 0;
-      const sNextColor = () => VIVID_PALETTE[sColorIdx++ % VIVID_PALETTE.length];
       const stackedDatasets = [];
 
       // Immobilier
-      const sImmColor = sNextColor();
+      const sImmColor = couleurEnveloppe('Immobilier');
       stackedDatasets.push({
         label: 'Immobilier',
         data: snapshots.map(s => s.immobilier),
@@ -2400,7 +2599,7 @@ export function mount(store, navigate) {
 
       // Each placement group
       groupKeys.forEach((k) => {
-        const color = sNextColor();
+        const color = couleurEnveloppe(k);
         stackedDatasets.push({
           label: k,
           data: snapshots.map(s => s.placementDetail[k] || 0),
@@ -2414,7 +2613,7 @@ export function mount(store, navigate) {
       });
 
       // Épargne
-      const sEpColor = sNextColor();
+      const sEpColor = couleurEnveloppe('Épargne');
       stackedDatasets.push({
         label: 'Épargne',
         data: snapshots.map(s => s.epargne),
@@ -2429,7 +2628,7 @@ export function mount(store, navigate) {
       // Héritage
       const sHeritageItems = store.get('heritage') || [];
       if (sHeritageItems.length > 0) {
-        const sHerColor = sNextColor();
+        const sHerColor = couleurEnveloppe('Héritage');
         stackedDatasets.push({
           label: 'Héritage',
           data: snapshots.map(s => s.heritage),
@@ -2462,14 +2661,14 @@ export function mount(store, navigate) {
             x: {
               stacked: true,
               grid: { display: false },
-              ticks: { color: COLORS.gridText }
+              ticks: { color: COLORS.gridText, maxRotation: 0, autoSkip: false, callback: (v, i) => i % (window.innerWidth < 640 ? 10 : 5) === 0 ? String(labels[i]).replace('Fin ', '') : null }
             },
             y: {
               stacked: true,
               grid: { color: COLORS.grid },
               ticks: {
                 color: COLORS.gridText,
-                callback: v => new Intl.NumberFormat('fr-FR', { notation: 'compact', style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v)
+                callback: fmtAxeEuro
               }
             }
           }
@@ -2571,6 +2770,15 @@ export function mount(store, navigate) {
         rendementPlacements[pid] = (isNaN(v) ? 5 : v) / 100;
       }
     });
+    // Un seul % changé à la main : on montrera son effet. Plusieurs (chargement
+    // d'un scénario) : rien à isoler.
+    {
+      const avantP = store.get('parametres') || {};
+      const changes = (store.get('actifs.placements') || []).filter(p => rendementPlacements[p.id] !== undefined
+        && Math.round(rendementPlacements[p.id] * 1000) !== Math.round(rendementDe(avantP, p) * 1000));
+      if (changes.length > 1) _effet = null;
+      else if (changes.length === 1 && _effet?.pid !== changes[0].id) _effet = { pid: changes[0].id, avant: rendementDe(avantP, changes[0]) };
+    }
     store.set('parametres.rendementPlacements', rendementPlacements);
 
     // Salaire

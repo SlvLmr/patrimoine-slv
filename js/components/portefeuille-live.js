@@ -1,3 +1,4 @@
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261223a';
 function fmt(v) {
   return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
 }
@@ -435,15 +436,15 @@ export function render(store, prefs) {
               ${bankCards.map((b, i) => `
               <div id="ptf-card-bank-${i}" class="card-dark rounded-xl p-1.5 overflow-hidden">
                 <p class="text-[9px] text-gray-500 uppercase tracking-wider mb-0.5 font-semibold truncate">${b.label}</p>
-                <p class="text-xs font-bold text-accent-blue text-center whitespace-nowrap">${fmt(b.solde)}</p>
+                <p class="ptf-montant text-xs font-bold text-accent-blue text-center whitespace-nowrap">${fmt(b.solde)}</p>
               </div>`).join('')}
             </div>
             <!-- Sous Épargne -->
             <div class="grid grid-cols-${epargne.length > 2 ? '3' : epargne.length || 1} gap-1.5">
               ${epargne.length > 0 ? epargne.map((e, idx) => `
-              <div id="ptf-card-ep-${idx}" class="card-dark rounded-xl p-2.5">
+              <div id="ptf-card-ep-${idx}" class="card-dark rounded-xl p-1.5 min-w-0">
                 <p class="text-[9px] text-gray-500 uppercase tracking-wider mb-0.5 font-semibold truncate">${e.nom}</p>
-                <p class="text-sm font-bold text-accent-blue text-center">${fmt(Number(e.solde) || 0)}</p>
+                <p class="ptf-montant text-xs font-bold text-accent-blue text-center whitespace-nowrap">${fmt(Number(e.solde) || 0)}</p>
               </div>`).join('') : '<div class="card-dark rounded-xl p-2.5"><p class="text-[9px] text-gray-600">Aucun</p></div>'}
             </div>
           </div>
@@ -460,24 +461,30 @@ export function render(store, prefs) {
             </svg>
           </div>
           <!-- Ligne 2 investissements: enveloppes -->
-          <div id="ptf-L3C" class="grid grid-cols-${Math.min(l2Envelopes.length, 2) || 1} sm:grid-cols-${Math.min(l2Envelopes.length, 3) || 1} lg:grid-cols-${l2Envelopes.length || 1} gap-1">
+          <div id="ptf-L3C" class="grid gap-1" style="grid-template-columns:repeat(${l2Envelopes.length || 1},minmax(min-content,1fr))">
             ${l2Envelopes.map(env => {
+              const teinte = couleurEnveloppe(env.id === 'otherplac' ? 'Autre' : env.id);
+              const anPEE = env.id === 'pee' && !(env.total > 0) ? peePlac.flatMap(p => p.peeContributions || []).filter(c => Number(c.montant) > 0).map(c => Number(c.year)).sort((x, y) => x - y)[0] : null;
+              const part = env.id === 'enfants' ? (inclEnfants ? '' : 'hors total') : anPEE ? `dès ${anPEE}` : (totalPlac > 0 && env.total > 0 ? `${(env.total / totalPlac * 100).toLocaleString('fr-FR', { maximumFractionDigits: env.total / totalPlac < 0.1 ? 1 : 0 })}\u00a0%` : '');
+              const partHtml = `<p class="text-[10px] text-gray-500 text-center whitespace-nowrap" style="min-height:15px"${env.id === 'enfants' ? '' : ' title="Part de tes investissements"'}>${part}</p>`;
               const envPlacMap = { cto: ctoPlac, crypto: cryptoPlac, av: avPlac, pee: peePlac, otherplac: otherPlac };
               if (env.id === 'enfants') return `
-            <div id="ptf-card-enfants" class="card-dark rounded-xl p-2"${!inclEnfants ? ' data-hors-total="1" style="opacity:.72"' : ''}>
+            <div id="ptf-card-enfants" class="card-dark rounded-xl p-2" style="border-top:3px solid ${teinte};${!inclEnfants ? 'opacity:.8' : ''}"${!inclEnfants ? ' data-hors-total="1"' : ''}>
               <div class="flex items-center justify-between mb-0.5">
-                <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold whitespace-nowrap">${env.label}${!inclEnfants ? ' ' + tagHorsTotal : ''}</p>
+                <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold whitespace-nowrap">${env.label}</p>
               </div>
-              <p class="text-sm font-bold text-center whitespace-nowrap" style="color:#947A36">${fmt(env.total)}</p>
+              <p class="ptf-montant text-sm font-bold text-center whitespace-nowrap text-gray-100">${fmt(env.total)}</p>
+              ${partHtml}
             </div>`;
               return `
-            <details id="ptf-card-${env.id}" class="card-dark rounded-xl p-2 group/env" ${env.id === 'pea' ? 'open' : ''}>
+            <details id="ptf-card-${env.id}" class="card-dark rounded-xl p-2 group/env" style="border-top:3px solid ${teinte}" ${env.id === 'pea' ? 'open' : ''}>
               <summary class="cursor-pointer select-none" style="list-style:none">
                 <div class="flex items-center justify-between mb-0.5">
                   <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold whitespace-nowrap">${env.label}</p>
                   <svg class="w-2.5 h-2.5 text-gray-600 transition-transform group-open/env:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                 </div>
-                <p class="text-sm font-bold text-accent-amber text-center whitespace-nowrap">${fmt(env.total)}</p>
+                <p class="ptf-montant text-sm font-bold text-center whitespace-nowrap text-gray-100">${fmt(env.total)}</p>
+                ${partHtml}
               </summary>
               ${env.id !== 'pea' && envPlacMap[env.id] ? `<div class="space-y-1 mt-1">${placList(envPlacMap[env.id], 'bg-accent-amber/50')}</div>` : ''}
             </details>`;
@@ -501,7 +508,7 @@ export function render(store, prefs) {
                       <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold">${sub.label}</p>
                       <svg class="w-2.5 h-2.5 text-gray-600 transition-transform group-open/sub:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     </div>
-                    <p class="text-sm font-bold text-accent-amber text-center">${fmt(sub.total)}</p>
+                    <p class="ptf-montant text-sm font-bold text-center whitespace-nowrap text-gray-100">${fmt(sub.total)}</p>
                   </summary>
                   <div class="space-y-1 mt-1">${placList(sub.items, 'bg-accent-amber/50')}</div>
                 </details>`).join('')}
@@ -517,9 +524,9 @@ export function render(store, prefs) {
               <div class="grid grid-cols-${enfantsParEnfant.length} gap-1">
                 ${enfantsParEnfant.map((e, i) => `
                 <div id="ptf-card-enf-${i}" class="card-dark rounded-xl p-2">
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="flex items-center justify-between flex-wrap gap-x-2 mb-1">
                     <p class="text-[9px] text-gray-500 uppercase tracking-wider font-semibold">${e.prenom}</p>
-                    <p class="text-sm font-bold whitespace-nowrap" style="color:#947A36">${fmt(e.total)}</p>
+                    <p class="text-sm font-bold whitespace-nowrap ml-auto text-gray-100">${fmt(e.total)}</p>
                   </div>
                   <div class="space-y-1 border-t border-dark-400/20 pt-1">
                     ${e.lignes.map(d => `
@@ -764,8 +771,33 @@ function drawStraightConnector(svgId, wrapId, cardId, color, filterId) {
 
 }
 
+// Un montant ne dépasse jamais de sa carte : on le réduit d'abord un peu,
+// puis on retire les centimes si ça ne suffit pas (ils restent au survol).
+function ajusterMontants() {
+  // Enveloppes : chaque carte prend la place de son montant ; si l'ensemble ne
+  // tient plus sur la ligne, retour à des largeurs égales
+  const rangee = document.getElementById('ptf-L3C');
+  if (rangee) {
+    const n = rangee.children.length || 1;
+    rangee.style.gridTemplateColumns = `repeat(${n},minmax(min-content,1fr))`;
+    if (rangee.scrollWidth > rangee.clientWidth + 1) rangee.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`;
+  }
+  document.querySelectorAll('.ptf-montant').forEach(el => {
+    if (!el.clientWidth) return;
+    if (el.dataset.plein) el.textContent = el.dataset.plein;
+    el.style.fontSize = '';
+    let t = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth && t > 11) { t -= 0.5; el.style.fontSize = t + 'px'; }
+    if (el.scrollWidth > el.clientWidth) {
+      el.dataset.plein = el.textContent; el.title = el.textContent;
+      el.textContent = el.textContent.replace(/,\d{2}/, '');
+    }
+  });
+}
+
 export function mount() {
   function drawAll() {
+    ajusterMontants();
     // Level 1 → 2: Patrimoine → Liquidités + Investissements + Immobilier
     drawConnectors('ptf-svg-L1-svg', 'ptf-svg-L1',
       ['ptf-card-liq', 'ptf-card-inv', 'ptf-card-immo'],

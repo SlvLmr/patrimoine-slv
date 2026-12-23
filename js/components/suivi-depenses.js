@@ -1,5 +1,6 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261222f';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261222f';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261223a';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261223a';
+import { figerSiBesoin } from '../plan.js?v=20261223a';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -1259,15 +1260,17 @@ export function render(store) {
       <div class="grid grid-cols-1 ${extraBanks.length > 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-3">
         <!-- Primary bank -->
         <div class="card-dark rounded-xl overflow-hidden" style="order:${ordreDe('cic')}">
-          <div class="px-4 py-2.5 flex items-center gap-3 border-b border-dark-400/30">
+          <div class="px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-dark-400/30">
             <button data-bank-color="cic" class="flex-shrink-0 hover:scale-110 transition" title="Couleur du picto">${bankIconSvg(bankIconCouleur(store, 'cic'))}</button>
-            <div class="flex items-center gap-1.5 min-w-0">
-              <p class="text-sm text-gray-400 whitespace-nowrap">${bankNames.primary}</p>
+            <div class="flex items-center gap-1.5 flex-shrink-0" style="max-width:calc(100% - 40px)">
+              <p class="text-sm text-gray-400 truncate">${bankNames.primary}</p>
               <button data-rename-bank="primary" class="text-gray-600 hover:text-accent-blue transition p-0.5 rounded hover:bg-dark-600/50 flex-shrink-0" title="Renommer">${PENCIL_ICON}</button>
               ${flechesBanque('cic')}
             </div>
-            <p class="text-lg font-bold text-gray-100 ml-auto whitespace-nowrap cursor-pointer hover:text-accent-blue transition" data-audit-solde="cic" title="Voir le détail du calcul du solde">${formatCurrencyCents(soldeCIC)}</p>
-            <button data-edit-solde="cc-cic" class="text-xs text-gray-500 hover:text-accent-blue transition px-2 py-1 rounded hover:bg-dark-600/50 flex-shrink-0">Modifier</button>
+            <div class="flex items-center gap-3 ml-auto">
+              <p class="text-lg font-bold text-gray-100 whitespace-nowrap cursor-pointer hover:text-accent-blue transition" data-audit-solde="cic" title="Voir le détail du calcul du solde">${formatCurrencyCents(soldeCIC)}</p>
+              <button data-edit-solde="cc-cic" class="text-xs text-gray-500 hover:text-accent-blue transition px-2 py-1 rounded hover:bg-dark-600/50 flex-shrink-0">Modifier</button>
+            </div>
           </div>
           <div class="flex items-center justify-between px-3 py-0.5 bg-dark-700/40 border-b border-dark-400/20 cursor-pointer hover:bg-dark-600/30 transition" data-edit-prev="cic">
             <span class="text-[10px] text-gray-500">${lblSoldeDebutCIC}</span>
@@ -1372,15 +1375,17 @@ export function render(store) {
 
         <!-- Secondary bank -->
         <div class="card-dark rounded-xl overflow-hidden" style="order:${ordreDe('tr')}">
-          <div class="px-4 py-2.5 flex items-center gap-3 border-b border-dark-400/30">
+          <div class="px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-dark-400/30">
             <button data-bank-color="tr" class="flex-shrink-0 hover:scale-110 transition" title="Couleur du picto">${bankIconSvg(bankIconCouleur(store, 'tr'))}</button>
-            <div class="flex items-center gap-1.5 min-w-0">
-              <p class="text-sm text-gray-400 whitespace-nowrap">${bankNames.secondary}</p>
+            <div class="flex items-center gap-1.5 flex-shrink-0" style="max-width:calc(100% - 40px)">
+              <p class="text-sm text-gray-400 truncate">${bankNames.secondary}</p>
               <button data-rename-bank="secondary" class="text-gray-600 hover:text-accent-blue transition p-0.5 rounded hover:bg-dark-600/50 flex-shrink-0" title="Renommer">${PENCIL_ICON}</button>
               ${flechesBanque('tr')}
             </div>
-            <p class="text-lg font-bold text-gray-100 ml-auto whitespace-nowrap cursor-pointer hover:text-accent-blue transition" data-audit-solde="tr" title="Voir le détail du calcul du solde">${formatCurrencyCents(soldeTR)}</p>
-            <button data-edit-solde="cc-trade" class="text-xs text-gray-500 hover:text-accent-blue transition px-2 py-1 rounded hover:bg-dark-600/50 flex-shrink-0">Modifier</button>
+            <div class="flex items-center gap-3 ml-auto">
+              <p class="text-lg font-bold text-gray-100 whitespace-nowrap cursor-pointer hover:text-accent-blue transition" data-audit-solde="tr" title="Voir le détail du calcul du solde">${formatCurrencyCents(soldeTR)}</p>
+              <button data-edit-solde="cc-trade" class="text-xs text-gray-500 hover:text-accent-blue transition px-2 py-1 rounded hover:bg-dark-600/50 flex-shrink-0">Modifier</button>
+            </div>
           </div>
           <div class="flex items-center justify-between px-3 py-0.5 bg-dark-700/40 border-b border-dark-400/20 cursor-pointer hover:bg-dark-600/30 transition" data-edit-prev="tr">
             <span class="text-[10px] text-gray-500">${lblSoldeDebutTR}</span>
@@ -1535,17 +1540,19 @@ export function render(store) {
         ${extraBankData.map(bank => `
         <!-- Extra bank: ${bank.name} -->
         <div class="card-dark rounded-xl overflow-hidden" style="order:${ordreDe(bank.id)}">
-          <div class="px-4 py-2.5 flex items-center gap-3 border-b border-dark-400/30">
+          <div class="px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-dark-400/30">
             <button data-bank-color="${bank.id}" class="flex-shrink-0 hover:scale-110 transition" title="Couleur du picto">${bankIconSvg(bankIconCouleur(store, bank.id))}</button>
-            <div class="flex items-center gap-1.5 min-w-0">
-              <p class="text-sm text-gray-400 whitespace-nowrap">${bank.name}</p>
+            <div class="flex items-center gap-1.5 flex-shrink-0" style="max-width:calc(100% - 40px)">
+              <p class="text-sm text-gray-400 truncate">${bank.name}</p>
               <button data-rename-bank="extra-${bank.id}" class="text-gray-600 hover:text-cyan-400 transition p-0.5 rounded hover:bg-dark-600/50 flex-shrink-0" title="Renommer">${PENCIL_ICON}</button>
               ${flechesBanque(bank.id)}
             </div>
-            <p class="text-lg font-bold text-gray-100 ml-auto whitespace-nowrap cursor-pointer hover:text-cyan-400 transition" data-audit-solde="${bank.id}" title="Voir le détail du calcul du solde">${formatCurrencyCents(bank.solde)}</p>
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <button data-edit-solde="${bank.ccId}" class="text-xs text-gray-500 hover:text-cyan-400 transition px-2 py-1 rounded hover:bg-dark-600/50">Modifier</button>
-              <button data-remove-bank="${bank.id}" class="text-xs text-gray-500 hover:text-accent-red transition px-2 py-1 rounded hover:bg-dark-600/50" title="Supprimer cette banque">✕</button>
+            <div class="flex items-center gap-3 ml-auto">
+              <p class="text-lg font-bold text-gray-100 whitespace-nowrap cursor-pointer hover:text-cyan-400 transition" data-audit-solde="${bank.id}" title="Voir le détail du calcul du solde">${formatCurrencyCents(bank.solde)}</p>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <button data-edit-solde="${bank.ccId}" class="text-xs text-gray-500 hover:text-cyan-400 transition px-2 py-1 rounded hover:bg-dark-600/50">Modifier</button>
+                <button data-remove-bank="${bank.id}" class="text-xs text-gray-500 hover:text-accent-red transition px-2 py-1 rounded hover:bg-dark-600/50" title="Supprimer cette banque">✕</button>
+              </div>
             </div>
           </div>
           <div class="flex items-center justify-between px-3 py-0.5 bg-dark-700/40 border-b border-dark-400/20 cursor-pointer hover:bg-dark-600/30 transition" data-edit-prev="${bank.id}">
@@ -2017,6 +2024,9 @@ export function mount(store, navigate) {
           net: Math.round((totCC + totEp + totPlac + totImmo - totDette) * 100) / 100, ts: new Date().toISOString() });
         histo.sort((a2, b2) => a2.mois.localeCompare(b2.mois));
         store.set('histoPatrimoine', histo);
+        // Le plan de l'année se fige avec la bonne ligne de départ (Projection)
+        const planNeuf = figerSiBesoin(store, monthKey);
+        if (planNeuf) setTimeout(() => showToast(`📌 Plan ${planNeuf.annee} figé : suis ton avance dans Projection.`, 'success', 6000), 3800);
       } catch (e2) { /* la photo n'empeche jamais la cloture */ }
 
       // Set solde mois précédent — subtract baseSolde to avoid double-counting

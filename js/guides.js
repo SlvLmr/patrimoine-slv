@@ -100,14 +100,15 @@ export const GUIDES = {
     titre: 'Projection',
     accueil: "Où va ton patrimoine dans 5, 10, 30 ans, selon tes versements et tes hypothèses.",
     cartes: [
-      { pic: '🔭', titre: 'Les jalons', texte: "Les cartes du haut : ton patrimoine estimé à 5, 10, 30 ans. Les « + » verts = ce que tu aurais gagné." },
-      { pic: '📈', titre: 'Le grand graphe', texte: "Chaque couleur = une enveloppe. Petits points = le total. Tirets = ce que tu auras versé. L'écart = les gains espérés." },
+      { pic: '🔭', titre: 'Les jalons', texte: "Sous le graphe : ton patrimoine estimé à 5, 10, 30 ans. La barre va du scénario le plus bas au plus haut." },
+      { pic: '📈', titre: 'Le grand graphe', texte: "Trait plein = ta projection. Zone claire = l'écart entre tes scénarios. Points dorés = les étapes de ton plan. « Par enveloppe » montre le détail." },
+      { pic: '📌', titre: 'Ton plan', texte: "On fige ta projection de l'année, puis chaque clôture mensuelle dit si tu es en avance ou en retard." },
       { pic: '🧒', titre: 'Les onglets enfants', texte: "Chaque enfant a sa propre projection, avec ses livrets et ses placements." },
       { pic: '🎯', titre: 'La fin d\'année', texte: "Chaque 31 décembre, tu saisis tes vrais chiffres (valeur + versé) : la projection repart du réel." },
     ],
     etapes: [
       { cible: '.kpi-card', titre: 'Les jalons', texte: "Ton patrimoine estimé dans 5, 10, 30 ans. C'est une simulation, pas une promesse." },
-      { cible: 'canvas', titre: 'Le graphe', texte: "Points = total projeté. Tirets = tes versements cumulés. L'écart entre les deux = les gains espérés." },
+      { cible: 'canvas', titre: 'Le graphe', texte: "Trait plein = ta projection. Zone claire = l'écart entre tes scénarios. Passe dessus pour lire une année." },
       { cible: '.btn-actualiser', titre: 'Le réel', texte: "En fin d'année, clique ici pour saisir tes vrais chiffres. La suite se recalcule depuis la réalité." },
     ],
   },

@@ -5,22 +5,21 @@
 // 4. Détail par placement (l'unique table, éditable)
 // Les anciennes pages (portefeuille-live.js, repartition.js) restent dans le
 // code, non branchées — retour arrière possible (base : commit d6030db).
-import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261222f';
+import { ageFinAnneeDepuis, formatCurrency, formatPercent, computeProjection, getPlacementGroupKey, getDcaForYear, confirmModal } from '../utils.js?v=20261223a';
 import { createChart, ASSET_COLORS, legendStrikethroughPlugin } from '../charts/chart-config.js';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261222f';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261223a';
+import { fmtAxeEuro } from '../charts/eventail.js?v=20261223a';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261223a';
 // L'organigramme hierarchique (cartes + connecteurs) de l'ancien Portefeuille,
 // reutilise tel quel comme inventaire du chapitre « Ce que je possede »
-import * as Organigramme from './portefeuille-live.js?v=20261222f';
+import * as Organigramme from './portefeuille-live.js?v=20261223a';
 
 const DEFAULT_GROUP = { color: '#3A567A', bg: 'bg-blue-500/10', text: 'text-accent-blue' };
 function getGroupStyle(gk) { return ASSET_COLORS[gk] || DEFAULT_GROUP; }
 
 // Couleurs des segments de la barre d'allocation (palette Horizon)
-const SEG_COLORS = {
-  Comptes: '#3A567A', 'Épargne': '#7C94B5', PEA: '#B9A05C', 'Ass. vie': '#2F6B4F',
-  PEE: '#947A36', CTO: '#2B6B7A', Crypto: '#8A93A0', Enfants: '#A87E4C',
-  Autres: '#9AA0AA', Immobilier: '#A85A2E',
-};
+// Même teinte que partout ailleurs dans l'app (charts/enveloppes.js)
+const SEG_COLORS = Object.fromEntries(['Comptes', 'Épargne', 'PEA', 'Ass. vie', 'PEE', 'CTO', 'Crypto', 'Enfants', 'Autres', 'Immobilier'].map(n => [n, couleurEnveloppe(n)]));
 
 const PREFS_KEY = 'patrimoine-slv-prefs-patrimoine';
 function lirePrefs() {
@@ -475,11 +474,11 @@ export function mount(store, navigate) {
       const style = getGroupStyle(gk);
       return {
         label: gk, data: snapshots.map(s => (s.placementDetail || {})[gk] || 0),
-        backgroundColor: style.color + '40', borderColor: style.color, borderWidth: 1.5,
-        fill: true, tension: 0.4, pointRadius: 0, pointHitRadius: 10, order: groupKeys.length - i,
+        backgroundColor: style.color + '59', borderColor: style.color, borderWidth: 1.5,
+        fill: 'stack', tension: 0.4, pointRadius: 0, pointHitRadius: 10, order: groupKeys.length - i,
       };
     });
-    datasets.push({ label: 'Épargne', data: snapshots.map(s => s.epargne || 0), backgroundColor: '#7C94B540', borderColor: '#7C94B5', borderWidth: 1.5, fill: true, tension: 0.4, pointRadius: 0, pointHitRadius: 10, order: 0 });
+    datasets.push({ label: 'Épargne', data: snapshots.map(s => s.epargne || 0), backgroundColor: SEG_COLORS['Épargne'] + '59', borderColor: SEG_COLORS['Épargne'], borderWidth: 1.5, fill: 'stack', tension: 0.4, pointRadius: 0, pointHitRadius: 10, order: 0 });
     createChart('pat-chart-area', {
       type: 'line',
       data: { labels, datasets },
@@ -487,7 +486,7 @@ export function mount(store, navigate) {
       options: {
         scales: {
           x: { grid: { color: 'rgba(56,56,63,0.2)' }, ticks: { color: '#6b6b75', font: { size: 10 }, maxTicksLimit: 10 } },
-          y: { stacked: true, grid: { color: 'rgba(56,56,63,0.2)' }, ticks: { color: '#6b6b75', font: { size: 10 }, callback: v => v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? Math.round(v / 1000) + 'k' : v } },
+          y: { stacked: true, grid: { color: 'rgba(56,56,63,0.2)' }, ticks: { color: '#6b6b75', font: { size: 10 }, callback: fmtAxeEuro } },
         },
         plugins: {
           legend: {

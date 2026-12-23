@@ -1,8 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261222f';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261223a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261223a';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -11,6 +12,8 @@ const CACHE_HISTO = 'patrimoine-slv-histo';
 const CACHE_SERIES = 'patrimoine-slv-series';
 const TTL_COURS = 15 * 60 * 1000;      // 15 minutes
 const TTL_HISTO = 12 * 60 * 60 * 1000; // 12 heures
+// Vue du graphe : « valeur » (valeur et investi) ou « gain » — propre à l'appareil
+let _perfMode = (() => { try { return localStorage.getItem('patrimoine-slv-perf-vue') === 'gain' ? 'gain' : 'valeur'; } catch (e) { return 'valeur'; } })();
 let _timerCours = null;        // minuterie de rafraichissement auto (page visible)
 let _surVisibilite = null;     // relance au retour sur l onglet
 
@@ -993,6 +996,17 @@ function afficherPerf(store) {
   const elChips = document.getElementById('pl-periodes');
   if (elChips) elChips.innerHTML = chips;
 
+  document.querySelectorAll('#pl-perf-mode [data-perf-mode]').forEach(b => {
+    const actif = b.dataset.perfMode === _perfMode;
+    b.style.cssText = actif ? 'background:#1F3A5F;color:#F7F1E8' : 'background:#FCFBF9;color:#555E6B';
+    b.setAttribute('aria-pressed', String(actif));
+    b.onclick = () => {
+      _perfMode = b.dataset.perfMode;
+      try { localStorage.setItem('patrimoine-slv-perf-vue', _perfMode); } catch (e) { /* stockage indisponible */ }
+      afficherPerf(store);
+    };
+  });
+
   // Graphique : position actuelle (investi + gains) vs investi seul.
   // On demarre au premier jour ou la serie existe (pas de plat a zero avant).
   let debut = serie.v.findIndex((x, i2) => x > 0 || serie.i[i2] > 0);
@@ -1067,6 +1081,44 @@ function afficherPerf(store) {
   const n9 = h.jours.length - 1;
   const enPerte = (serie.v[n9] || 0) < (serie.i[n9] || 0);
   const coulCourbe = enPerte ? '#8F3A44' : '#2F6B4F';
+  const euro2 = (v) => Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+
+  // « Gain seul » : valeur moins versements. L'escalier des apports disparaît,
+  // il ne reste que ce que les marchés ont donné (vert) ou repris (rouge).
+  if (_perfMode === 'gain') {
+    const gains = idxs.map(i => Math.round((serie.v[i] - serie.i[i]) * 100) / 100);
+    const dernier = gains.length - 1;
+    const coulDe = (v) => (v < 0 ? '#8F3A44' : '#2F6B4F');
+    createChart('pl-chart-perf', {
+      plugins: [etiquettesFin([{ nom: 'aujourd’hui', valeur: gains[dernier], texte: `${gains[dernier] >= 0 ? '+' : '−'}${Math.round(Math.abs(gains[dernier])).toLocaleString('fr-FR')} €`, index: dernier, couleur: coulDe(gains[dernier]), fort: true }])],
+      type: 'line',
+      data: { labels, datasets: [{
+        label: libelle ? `${libelle} — gain` : 'Gain', data: gains, borderWidth: 2.25, tension: 0, pointRadius: 0, pointHitRadius: 8,
+        borderColor: coulDe(gains[dernier]), segment: { borderColor: (c) => coulDe((c.p0.parsed.y + c.p1.parsed.y) / 2) },
+        fill: { target: 'origin', above: 'rgba(47,107,79,.13)', below: 'rgba(143,58,68,.14)' },
+      }] },
+      options: {
+        layout: { padding: (c) => ({ top: 6, right: c.chart.width >= 560 ? 88 : 8 }) },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#7C828C', font: { size: 11 }, maxTicksLimit: window.innerWidth < 640 ? 5 : 8, maxRotation: 0 } },
+          y: { grace: '8%', grid: { color: (c) => (c.tick?.value === 0 ? 'rgba(85,94,107,.75)' : 'rgba(173,170,161,.25)') },
+            ticks: { color: '#7C828C', font: { size: 11 }, maxTicksLimit: 6, callback: v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtAxeEuro(Math.abs(v)) } },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: { ...INFOBULLE, callbacks: {
+            title: (its) => its.length ? new Date(h.jours[idxs[its[0].dataIndex]]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
+            label: (it) => `Gain : ${it.parsed.y >= 0 ? '+' : '−'}${euro2(it.parsed.y)}`,
+            afterLabel: (it) => { const i = idxs[it.dataIndex]; return `Valeur : ${euro2(serie.v[i])}\nInvesti : ${euro2(serie.i[i])}`; },
+            footer: (its) => { const m = its.length ? marques.find(x => x.pos === its[0].dataIndex) : null; return m ? `Versement : +${euro2(m.montant)}` : ''; },
+          } },
+        },
+        interaction: { mode: 'index', intersect: false },
+      },
+    });
+    return;
+  }
+
   createChart('pl-chart-perf', {
     plugins: [marqueursDca],
     type: 'line',
@@ -1389,7 +1441,13 @@ function contenuHtml(store) {
       </div>
       <div id="pl-perf" class="px-5 py-4 border-b border-dark-400/30 hidden">
         <div class="flex items-center justify-between flex-wrap gap-2 mb-2.5">
-          <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance — valeur vs investi</span>
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="text-[10px] uppercase tracking-widest font-semibold text-gray-500">Ma performance</span>
+            <div class="inline-flex rounded-lg overflow-hidden border shrink-0" style="border-color:#CFCBC0" id="pl-perf-mode">
+              <button data-perf-mode="valeur" class="px-3 py-1.5 text-[12px] font-semibold transition" title="La valeur de tes placements et ce que tu as versé">Valeur et investi</button>
+              <button data-perf-mode="gain" class="px-3 py-1.5 text-[12px] font-semibold transition" title="Seulement ce que tes placements ont gagné ou perdu, sans les versements">Gain seul</button>
+            </div>
+          </div>
           <div id="pl-periodes" class="flex gap-1.5 flex-wrap"></div>
         </div>
         <div class="relative mb-1.5">

@@ -1,5 +1,8 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261222f';
-import { createChart, VIVID_PALETTE, createVerticalGradient, COLORS } from '../charts/chart-config.js';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261223a';
+import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261223a';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261223a';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261223a';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -26,6 +29,33 @@ const DEFAULT_RENDEMENT = 0.07;
 // Le panneau Paramètres garde son état ouvert/fermé entre deux recalculs
 // (même fonctionnement que la projection adulte)
 let _peParamsOuvert = false;
+let _peAnneeLue = 10; // année pointée sur le graphe (lecture mobile)
+
+// Les scénarios mémorisés, appliqués à cet enfant (même règle que l'adulte)
+function scenariosEnfant(store, enf, idx, horizon, snapshots) {
+  const params = store.get('parametres') || {}, jeux = params.scenariosRendements || {};
+  const egaux = [], autres = [];
+  for (const id of ['pessimiste', 'neutre', 'optimiste']) {
+    const rend = jeux[id]?.__enfants?.[enf.id || enf.prenom || idx];
+    if (!rend || !Object.keys(rend).length) continue;
+    const snaps = computeChildProjection({ ...enf, rendementPlacements: rend }, horizon, store);
+    if (snaps.every((s, i) => Math.abs(s.total - snapshots[i].total) < 2)) egaux.push(id);
+    else autres.push({ id, nom: NOMS_SCN[id], snaps });
+  }
+  const nomId = egaux.includes(params.scenarioActif) ? params.scenarioActif : egaux[0];
+  return { nom: nomId ? NOMS_SCN[nomId] : (autres.length ? 'Réglages actuels' : 'Projection'), autres };
+}
+
+// Étapes : majorité et donations
+function etapesEnfant(snapshots) {
+  const out = [];
+  const maj = snapshots.findIndex(s => s.age === 18);
+  if (maj > 0) out.push({ index: maj, annee: snapshots[maj].calendarYear, titre: 'Majorité', detail: '18 ans' });
+  const dons = snapshots.map((s, i) => [s.donation, i]).filter(([d]) => d > 0);
+  if (dons.length && dons.length <= 4) dons.forEach(([d, i]) => out.push({ index: i, annee: snapshots[i].calendarYear, titre: 'Donation', detail: fmtPlein(d) }));
+  else if (dons.length) out.push({ index: dons[0][1], annee: snapshots[dons[0][1]].calendarYear, titre: 'Donations', detail: `chaque année, ${fmtPlein(dons[0][0])}` });
+  return out.sort((a, b) => a.index - b.index);
+}
 const FIXED_GROUP_KEYS = ['ETF (CTO TR)', 'ETF (CTO BB)', 'ETF (CTO)', 'ETF (PEA)', 'Actions (PEA)', 'Bitcoin', 'Assurance Vie'];
 
 // ─── Fiscalité ───────────────────────────────────────────────────────────────
@@ -313,6 +343,9 @@ export function render(store, { embedded = false } = {}) {
   const first = snapshots[0];
   const last = snapshots[snapshots.length - 1];
 
+  const scn = scenariosEnfant(store, enf, idx, horizonYears, snapshots);
+  const vueGraphe = lirePref('proj-graphe', 'net');
+
   const srcLabels = { cash: 'Cash', cto: 'CTO', immo: 'Immo.' };
   const destLabels = { CTO: 'CTO', PEA: 'PEA', AV: 'Assurance Vie', Crypto: 'Crypto', livrets: 'Livrets' };
   const freqLabels = { once: '\u00d71', annual: '/an', monthly: '/mois' };
@@ -450,16 +483,23 @@ export function render(store, { embedded = false } = {}) {
         </div>
       </details>
 
-      <!-- KPI Cards -->
-      ${renderKPICards(snapshots, first, last, horizonYears)}
-
-      <!-- Chart -->
-      <div class="card-dark rounded-xl p-6">
-        <h2 class="text-lg font-semibold text-gray-200 mb-4">Répartition des actifs dans le temps</h2>
-        <div class="h-80">
+      <!-- Graphe : scénarios ou détail par enveloppe, comme chez l'adulte -->
+      <div class="card-dark rounded-xl p-3 sm:p-6">
+        <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+          <div class="${vueGraphe === 'net' ? 'hidden sm:block' : ''}">
+            <h2 class="text-base font-semibold text-gray-200">${vueGraphe === 'net' ? `Patrimoine de ${enf.prenom || 'l’enfant'} jusqu’en ${last?.calendarYear}` : 'Répartition des actifs'}</h2>
+            <p class="text-[13px] text-gray-400 mt-0.5">${vueGraphe === 'net' ? legendeEventail(scn.nom, scn.autres.length) : 'Chaque enveloppe séparément.'}</p>
+          </div>
+          ${bascule('data-proj-graphe', vueGraphe, [['net', 'Patrimoine net', 'La projection et l’écart entre tes scénarios'], ['enveloppe', 'Par enveloppe', 'Une courbe par enveloppe, comme avant']])}
+        </div>
+        <div class="${vueGraphe === 'net' ? '' : 'hidden'}">${zoneEventail('pe')}</div>
+        <div class="h-80 ${vueGraphe === 'net' ? 'hidden' : ''}">
           <canvas id="pe-chart-child"></canvas>
         </div>
       </div>
+
+      <!-- KPI Cards -->
+      ${renderKPICards(snapshots, first, last, horizonYears, scn)}
 
       <!-- Detailed Table -->
       ${renderTable(snapshots, groupKeys.filter(k => k !== 'Livrets'))}
@@ -479,49 +519,71 @@ function renderHeader(enfants) {
     </div>`;
 }
 
-function renderKPICards(snapshots, first, last, horizonYears) {
+function renderKPICards(snapshots, first, last, horizonYears, scn) {
   const currentYear = new Date().getFullYear();
   const firstTotal = first?.total || 0;
   const targetYears = [5, 10, horizonYears].filter((v, i, a) => a.indexOf(v) === i && v > 0);
 
+  const detail = (s) => `<p class="text-[12px] mt-2 leading-snug"><span class="whitespace-nowrap" style="color:#24689A">Livrets ${fmtPlein(s?.livrets)}</span><br><span class="whitespace-nowrap" style="color:#6B561C">Investi ${fmtPlein(s?.placements)}</span></p>`;
+  const montant = (v, coul) => `<p class="font-bold whitespace-nowrap" style="font-size:22px;line-height:1.3;font-family:'Fraunces',Georgia,serif;color:${coul}">${fmtPlein(v)}</p>`;
   return `
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="card-dark rounded-xl p-5">
-        <p class="text-sm text-gray-400 mb-2">${first?.label || currentYear}</p>
-        <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#1F242B">${formatCurrency(firstTotal).replace(/[\u202f\u00a0]/g, ' ')}</p>
-        <div class="flex gap-3 mt-2 text-xs">
-          <span style="color:#3A567A">Livrets ${formatCurrency(first?.livrets || 0)}</span><span class="text-gray-600">·</span><span style="color:#8A702E">Invest. ${formatCurrency(first?.placements || 0)}</span>
-        </div>
+    <div class="hz-jalons">
+      <div class="card-dark rounded-xl px-4 py-3.5 kpi-card">
+        <p class="text-[13px] text-gray-400 mb-1 whitespace-nowrap">Fin ${first?.calendarYear || currentYear}</p>
+        ${montant(firstTotal, '#1F242B')}${detail(first)}
       </div>
-      ${targetYears.map((yr, i) => {
-        const snap = snapshots.find(s => s.annee === yr) || last;
-        const net = snap?.total || 0;
-        const evol = net - firstTotal;
+      ${targetYears.map((yr) => {
+        const i = Math.max(0, snapshots.findIndex(s => s.annee === yr));
+        const snap = i ? snapshots[i] : last, rang = snapshots.indexOf(snap);
+        const net = snap?.total || 0, evol = net - firstTotal;
         const evolPct = firstTotal ? ((evol / Math.abs(firstTotal)) * 100).toFixed(0) : '0';
+        const v = [net, ...scn.autres.map(a => a.snaps[rang]?.total || 0)], min = Math.min(...v), max = Math.max(...v);
         return `
-      <div class="card-dark rounded-xl p-5">
-        <p class="text-sm text-gray-400 mb-2">${snap?.label || ''} <span class="text-gray-600">(+${yr} ans)</span></p>
-        <p class="text-2xl font-bold" style="font-family:'Fraunces',Georgia,serif;color:#947A36">${formatCurrency(net).replace(/[\u202f\u00a0]/g, ' ')}</p>
-        <div class="flex gap-3 mt-2 text-xs">
-          <span style="color:#3A567A">Livrets ${formatCurrency(snap?.livrets || 0)}</span><span class="text-gray-600">·</span><span style="color:#8A702E">Invest. ${formatCurrency(snap?.placements || 0)}</span>
-        </div>
-        <div class="flex items-center gap-2 mt-2">
-          <span class="text-sm ${evol >= 0 ? 'text-accent-green' : 'text-accent-red'}">${evol >= 0 ? '+' : ''}${formatCurrency(evol)}</span>
-          <span class="text-xs px-1.5 py-0.5 rounded-full ${evol >= 0 ? 'bg-accent-green/10 text-accent-green' : 'bg-accent-red/10 text-accent-red'}">${evol >= 0 ? '+' : ''}${evolPct}%</span>
-        </div>
+      <div class="card-dark rounded-xl px-4 py-3.5 kpi-card">
+        <p class="text-[13px] text-gray-400 mb-1 whitespace-nowrap">Fin ${snap?.calendarYear || ''} <span class="text-gray-600">(+${yr} ans)</span></p>
+        ${montant(net, '#8A702E')}
+        <p class="text-[13px] mt-1 whitespace-nowrap font-semibold ${evol >= 0 ? 'text-accent-green' : 'text-accent-red'}">${evol >= 0 ? '+' : ''}${fmtPlein(evol)} <span class="text-[11px] font-medium px-1.5 py-0.5 rounded-full ${evol >= 0 ? 'bg-accent-green/10' : 'bg-accent-red/10'}">${evol >= 0 ? '+' : ''}${evolPct}%</span></p>
+        ${max - min < 1 ? detail(snap) : barreFourchette({ min, max, valeur: net, nom: scn.nom, lignes: [['Livrets', snap.livrets], ['Investissements', snap.placements]], fmtCourt, fmtPlein })}
       </div>`;
       }).join('')}
     </div>`;
 }
 
 function renderTable(snapshots, groupKeys) {
+  const vue = lirePref('proj-tableau', 'essentiel');
+  const etapesParAn = {};
+  etapesEnfant(snapshots).forEach(x => { (etapesParAn[x.annee] = etapesParAn[x.annee] || []).push(x.titre); });
   return `
     <div class="card-dark rounded-xl overflow-hidden">
       <div class="p-5 border-b border-dark-400/30">
-        <h2 class="text-lg font-semibold text-gray-200">Détail année par année</h2>
-        <p class="text-[10px] text-gray-600 mt-1">Valeurs brutes. Survolez pour voir apports / gains / impôts. CTO/Crypto: flat tax 31,4% · PEA &gt;5 ans: 18,6% PS · PEA &lt;5 ans: 31,4% · AV &gt;8 ans: 24,7% · AV &lt;8 ans: 31,4%</p>
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <h2 class="text-base sm:text-lg font-semibold text-gray-200">Détail année par année</h2>
+          ${bascule('data-proj-tableau', vue, [['essentiel', 'Essentiel', 'Les colonnes qui comptent, en grand'], ['complet', 'Complet', 'Toutes les colonnes']])}
+        </div>
+        <p class="text-[10px] text-gray-600 mt-1 ${vue === 'complet' ? '' : 'hidden'}">Valeurs brutes. Survolez pour voir apports / gains / impôts. CTO/Crypto: flat tax 31,4% · PEA &gt;5 ans: 18,6% PS · PEA &lt;5 ans: 31,4% · AV &gt;8 ans: 24,7% · AV &lt;8 ans: 31,4%</p>
       </div>
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto ${vue === 'essentiel' ? '' : 'hidden'}">
+        <table class="hz-essentiel w-full tabular-nums">
+          <thead><tr>
+            ${thT('', 'Année', 'Fin d\'année projetée.')}
+            ${thT('hz-large', 'Âge', 'Âge atteint dans l\'année.')}
+            ${thT('', 'Placements nets', 'Tous ses placements, impôts latents déjà déduits.')}
+            ${thT('', 'Livrets', 'Livrets d\'épargne, intérêts compris.')}
+            ${thT('hz-large', 'Versé', 'Cumul de l\'argent versé dans ses placements.')}
+            ${thT('', 'Total net', 'Placements nets + livrets.')}
+          </tr></thead>
+          <tbody>${snapshots.map(s => { const tags = etapesParAn[s.calendarYear] || []; return `
+            <tr class="group/row" ${tags.length ? 'style="background:#F7F3E7"' : ''}>
+              <td><div class="hz-annee"><b>${s.calendarYear}</b>${s.isActualise ? ' <span style="color:#2F8F5B;font-weight:700" title="Actualisé">✓</span>' : ''}${tags.map(t => `<span class="hz-etape">${t}</span>`).join('')}<span class="hz-large-in"> <button class="btn-actualiser-child text-[11px] text-gray-500 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">✎</button></span></div></td>
+              <td class="hz-large">${s.age !== null ? `${s.age} ans` : '–'}</td>
+              <td>${fmtPlein(s.totalNetImpot)}</td>
+              <td>${fmtPlein(s.livrets)}</td>
+              <td class="hz-large">${fmtPlein(s.totalApports)}</td>
+              <td><b>${fmtPlein(s.totalNet)}</b></td>
+            </tr>`; }).join('')}</tbody>
+        </table>
+      </div>
+      <div class="overflow-x-auto ${vue === 'complet' ? '' : 'hidden'}">
         <table class="w-full text-sm table-fixed min-w-[900px]">
           <thead class="bg-dark-800/50 text-gray-500 text-[10px]">
             <tr>
@@ -637,14 +699,13 @@ function drawChildChart(enfant, horizonYears, store) {
   const ctx = canvas.getContext('2d');
   const datasets = [];
 
-  const livretColor = '#f59e0b';
+  const livretColor = couleurEnveloppe('Livrets');
   datasets.push({ label: 'Livrets', data: snapshots.map(s => s.livrets), borderColor: livretColor, backgroundColor: createVerticalGradient(ctx, livretColor, 0.15, 0.02), fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 });
 
-  const palette = ['#3b82f6', '#a855f7', '#06b6d4', '#ec4899', '#f97316'];
-  (snapshots.groupKeys || []).filter(k => k !== 'Livrets').forEach((k, ki) => {
+  (snapshots.groupKeys || []).filter(k => k !== 'Livrets').forEach((k) => {
     const hasData = snapshots.some(s => (s.placementDetail[k] || 0) > 0);
     if (!hasData) return;
-    const color = palette[ki % palette.length];
+    const color = couleurEnveloppe(k);
     datasets.push({ label: k, data: snapshots.map(s => s.placementDetail[k] || 0), borderColor: color, backgroundColor: createVerticalGradient(ctx, color, 0.15, 0.02), fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 });
   });
 
@@ -657,7 +718,7 @@ function drawChildChart(enfant, horizonYears, store) {
     interaction: { intersect: false, mode: 'index' },
     scales: {
       x: { grid: { display: false }, ticks: { color: COLORS.gridText, maxTicksLimit: 12 } },
-      y: { grid: { color: COLORS.grid }, ticks: { color: COLORS.gridText, callback: v => new Intl.NumberFormat('fr-FR', { notation: 'compact', style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v) } }
+      y: { grid: { color: COLORS.grid }, ticks: { color: COLORS.gridText, callback: fmtAxeEuro } }
     }
   }});
 }
@@ -678,7 +739,7 @@ function drawCompareChart(enfants, store) {
     interaction: { intersect: false, mode: 'index' },
     scales: {
       x: { grid: { display: false }, ticks: { color: COLORS.gridText, maxTicksLimit: 12 } },
-      y: { grid: { color: COLORS.grid }, ticks: { color: COLORS.gridText, callback: v => new Intl.NumberFormat('fr-FR', { notation: 'compact', style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v) } }
+      y: { grid: { color: COLORS.grid }, ticks: { color: COLORS.gridText, callback: fmtAxeEuro } }
     }
   }});
 }
@@ -968,7 +1029,7 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
 
 export function mount(store, navigate, { embedded = false } = {}) {
   // Tooltips du tableau : tap-to-toggle sur écrans tactiles (le survol ne suffit pas)
-  document.querySelectorAll('.proj-tip-wrap').forEach(el => {
+  if (!embedded) document.querySelectorAll('.proj-tip-wrap').forEach(el => {
     el.addEventListener('click', () => {
       if (!window.matchMedia('(hover: none)').matches) return;
       document.querySelectorAll('.proj-tip-wrap.tip-open').forEach(o => { if (o !== el) o.classList.remove('tip-open'); });
@@ -996,7 +1057,18 @@ export function mount(store, navigate, { embedded = false } = {}) {
   if (activeTab === 'compare') {
     drawCompareChart(enfants, store);
   } else if (enf) {
-    drawChildChart(enf, Number(enf.horizonYears) || 20, store);
+    const horizon = Number(enf.horizonYears) || 20;
+    drawChildChart(enf, horizon, store);
+    if (lirePref('proj-graphe', 'net') === 'net') {
+      const snaps = computeChildProjection(enf, horizon, store), scn = scenariosEnfant(store, enf, Math.max(0, idx), horizon, snaps);
+      dessinerEventail({
+        canvasId: 'pe-eventail', zoneEtapes: 'pe-etapes',
+        courbe: { nom: scn.nom, valeurs: snaps.map(s => s.total) },
+        scenarios: scn.autres.map(a => ({ nom: a.nom, valeurs: a.snaps.map(s => s.total) })),
+        annees: snaps.map(s => s.calendarYear), ages: snaps.map(s => s.age), etapes: etapesEnfant(snaps),
+        lecture: elementsLecture('pe'), indexInitial: _peAnneeLue, onIndex: (i) => { _peAnneeLue = i; },
+      });
+    }
   }
 
   // Le panneau Paramètres mémorise son état ouvert/fermé (comme chez l'adulte)
