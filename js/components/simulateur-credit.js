@@ -1,4 +1,4 @@
-import { formatCurrency, formatCurrencyCents, formatPercent, parseNumberInput, promptModal } from '../utils.js?v=20261223a';
+import { formatCurrency, formatCurrencyCents, formatPercent, parseNumberInput, promptModal } from '../utils.js?v=20261223b';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 // ─── Simulateur de Crédit Immobilier ─────────────────────────────────────────
@@ -676,7 +676,7 @@ function renderStackedChart(r) {
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { padding: 16, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: '#e5e7eb', font: { size: 12, family: 'Inter' } }
+          labels: { padding: 16, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: '#555E6B', font: { size: 12, family: 'Inter' } }
         },
         tooltip: {
           backgroundColor: 'rgba(252,248,238,0.97)',
@@ -727,7 +727,7 @@ function renderPieChart(r) {
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { padding: 14, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: '#e5e7eb', font: { size: 12, family: 'Inter' } }
+          labels: { padding: 14, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: '#555E6B', font: { size: 12, family: 'Inter' } }
         },
         tooltip: {
           backgroundColor: 'rgba(252,248,238,0.97)',

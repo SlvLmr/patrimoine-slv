@@ -1,28 +1,28 @@
-import { Store } from './store.js?v=20261223a';
+import { Store } from './store.js?v=20261223b';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as Tuto from './tuto.js?v=20261223a';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261223a';
-import * as Projection from './components/projection.js?v=20261223a';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261223a';
-import * as Patrimoine from './components/patrimoine.js?v=20261223a';
-import * as PerformanceLive from './components/performance-live.js?v=20261223a';
-import * as Sentinelle from './components/sentinelle.js?v=20261223a';
-import * as Contrats from './components/contrats.js?v=20261223a';
-import * as Liberte from './components/liberte.js?v=20261223a';
-import * as Conseiller from './components/conseiller.js?v=20261223a';
-import * as Compte from './components/compte.js?v=20261223a';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261223a';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261223a';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261223a';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261223a';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261223a';
-import * as Hypotheses from './components/hypotheses.js?v=20261223a';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261223a';
-import * as F1 from './components/f1.js?v=20261223a';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261223a';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261223a';
+import * as Tuto from './tuto.js?v=20261223b';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261223b';
+import * as Projection from './components/projection.js?v=20261223b';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261223b';
+import * as Patrimoine from './components/patrimoine.js?v=20261223b';
+import * as PerformanceLive from './components/performance-live.js?v=20261223b';
+import * as Sentinelle from './components/sentinelle.js?v=20261223b';
+import * as Contrats from './components/contrats.js?v=20261223b';
+import * as Liberte from './components/liberte.js?v=20261223b';
+import * as Conseiller from './components/conseiller.js?v=20261223b';
+import * as Compte from './components/compte.js?v=20261223b';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261223b';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261223b';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261223b';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261223b';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261223b';
+import * as Hypotheses from './components/hypotheses.js?v=20261223b';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261223b';
+import * as F1 from './components/f1.js?v=20261223b';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261223b';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261223b';
 import * as Zenith from './zenith/zenith.js?v=z4';
 
 // Auto-configure Google Drive Client ID
@@ -1035,6 +1035,23 @@ function showApp() {
 
   renderPage();
 }
+
+// Changement d'apparence : les graphes se redessinent avec les bonnes couleurs.
+// Jamais de re-rendu là où il ferait perdre une saisie en cours (simulateurs,
+// fenêtre ouverte) ni dans les univers qui ont leur propre charte.
+window.addEventListener('horizon:theme', () => {
+  const page = window.location.hash.slice(1) || 'suivi-depenses';
+  const saisie = SIMULATOR_PAGES.has(page) || document.querySelector('#app-modal, #app-confirm-modal, #app-prompt-modal');
+  if (page === 'f1' || page === 'zenith') return;
+  const connexion = document.getElementById('sidebar')?.style.display === 'none'; // écran de connexion : ne pas en sortir
+  if (!saisie && !connexion && document.getElementById('app-content')?.children.length) {
+    const y = window.scrollY;
+    renderPage();
+    window.scrollTo({ top: y, behavior: 'instant' });
+    return;
+  }
+  for (const c of Object.values(window.Chart?.instances || {})) c.update('none');
+});
 
 // Guard to prevent double sync when login triggers both onSuccess and onAuth
 let _loginSyncInProgress = false;

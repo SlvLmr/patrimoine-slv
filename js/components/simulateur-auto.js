@@ -1,4 +1,4 @@
-import { formatCurrency, formatCurrencyCents, parseNumberInput, promptModal } from '../utils.js?v=20261223a';
+import { formatCurrency, formatCurrencyCents, parseNumberInput, promptModal } from '../utils.js?v=20261223b';
 import { createChart, COLORS } from '../charts/chart-config.js';
 
 // ─── Simulateur Auto : Crédit vs LOA vs LLD ─────────────────────────────────
@@ -563,7 +563,7 @@ function renderChart(r) {
         },
       },
       plugins: {
-        legend: { position: 'bottom', labels: { padding: 16, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: '#e5e7eb', font: { size: 12, family: 'Inter' } } },
+        legend: { position: 'bottom', labels: { padding: 16, usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: '#555E6B', font: { size: 12, family: 'Inter' } } },
         tooltip: {
           backgroundColor: 'rgba(252,248,238,0.97)', titleColor: '#16263C', bodyColor: '#51627A',
           borderColor: 'rgba(56,56,63,0.6)', borderWidth: 1, padding: 12, cornerRadius: 10,

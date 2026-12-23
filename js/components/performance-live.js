@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261223a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261223b';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261223a';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261223b';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -149,7 +149,7 @@ function expositionHtml(store, cache) {
       if (pr > 0) for (const [cc, part] of Object.entries(split)) paysPoids.push([cc, pr * part]);
     }
     const topPays = paysPoids.sort((a, b) => b[1] - a[1]).slice(0, 7).filter(([, p]) => p >= 0.05);
-    const drapeau = (cc) => `<span class="inline-block w-[20px] h-[13px] rounded-[2px] overflow-hidden flex-shrink-0" style="box-shadow:0 0 0 1px rgba(31,36,43,.12);line-height:0"><svg viewBox="0 0 30 20" width="100%" height="100%" preserveAspectRatio="none">${FLAGS[cc] || '<rect width="30" height="20" fill="#ADAAA1"/>'}</svg></span>`;
+    const drapeau = (cc) => `<span data-nuit="non" class="inline-block w-[20px] h-[13px] rounded-[2px] overflow-hidden flex-shrink-0" style="box-shadow:0 0 0 1px rgba(31,36,43,.12);line-height:0"><svg viewBox="0 0 30 20" width="100%" height="100%" preserveAspectRatio="none">${FLAGS[cc] || '<rect width="30" height="20" fill="#ADAAA1"/>'}</svg></span>`;
     const lignesPays = topPays.map(([cc, p]) => `
       <div class="flex items-center gap-1.5">${drapeau(cc)}<span class="text-[9.5px] text-gray-400 flex-1 truncate">${NOMS_PAYS[cc] || cc.toUpperCase()}</span><span class="text-[9.5px] font-bold tabular-nums" style="color:#1F3A5F">${p.toFixed(1).replace('.', ',')} %</span></div>`).join('');
     const colonnePays = topPays.length ? `

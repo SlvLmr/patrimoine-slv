@@ -1,4 +1,4 @@
-import { formatCurrency, formatPercent, parseNumberInput, promptModal } from '../utils.js?v=20261223a';
+import { formatCurrency, formatPercent, parseNumberInput, promptModal } from '../utils.js?v=20261223b';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
 
 // ─── FIRE Simulator ─────────────────────────────────────────────────────────
@@ -672,7 +672,7 @@ function renderChart(r) {
           position: 'bottom',
           labels: {
             padding: 16, usePointStyle: true, pointStyle: 'circle',
-            boxWidth: 8, boxHeight: 8, color: '#e5e7eb',
+            boxWidth: 8, boxHeight: 8, color: '#555E6B',
             font: { size: 12, family: 'Inter' },
           }
         },

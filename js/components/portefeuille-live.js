@@ -1,4 +1,4 @@
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261223a';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261223b';
 function fmt(v) {
   return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
 }
