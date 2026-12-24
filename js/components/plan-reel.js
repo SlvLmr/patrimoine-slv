@@ -1,11 +1,11 @@
 // Projection — « Suis-je en avance sur mon plan ? »
 // Rien ne s'écrit à l'affichage : le plan se fige à la clôture de décembre
 // (voir suivi-depenses.js) ou sur clic du bouton, jamais tout seul.
-import { confirmModal, showToast } from '../utils.js?v=20261223b';
+import { confirmModal, showToast } from '../utils.js?v=20261224a';
 import { createChart } from '../charts/chart-config.js';
-import { fmtAxeEuro, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261223b';
-import { calculerPlan, comparerAuPlan, lirePlans, planActif } from '../plan.js?v=20261223b';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261223b';
+import { fmtAxeEuro, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261224a';
+import { calculerPlan, comparerAuPlan, lirePlans, planActif } from '../plan.js?v=20261224a';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261224a';
 
 const VERT = '#2F6B4F', ROUGE = '#8F3A44';
 const nomMois = (m, long) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('fr-FR', long ? { month: 'long', year: 'numeric' } : { month: 'short' });

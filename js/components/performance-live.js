@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261223b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261224a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261223b';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261224a';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -25,6 +25,25 @@ const REGIMES = [
   { value: 'annuel', label: 'Revalo annuelle — fonds euros' },
   { value: 'manuel', label: 'VL manuelle — FCPE, support sans cours public' },
 ];
+
+// Réparation du 24/12/2026 : un faux cours a pu rester en mémoire sur l'appareil
+// (la source donnait -7 % au S&P 500 un jour où Xetra était fermée). Les cours
+// mémorisés avant la vérification du relais (sans « v ») repartent de la clôture
+// de la veille, en attendant le prochain rafraîchissement. Cache d'affichage
+// uniquement : aucune donnée saisie n'est touchée.
+(() => {
+  try {
+    const cache = JSON.parse(localStorage.getItem(CACHE_COURS)) || {};
+    let touche = false;
+    for (const q of Object.values(cache)) {
+      if (q && !q.v && q.date === '2026-12-24' && Number(q.veille) > 0 && Number(q.varPct) < 0) {
+        Object.assign(q, { prix: q.veille, veille: null, varPct: null, date: '2026-12-23', ts: 0 });
+        touche = true;
+      }
+    }
+    if (touche) localStorage.setItem(CACHE_COURS, JSON.stringify(cache));
+  } catch (e) { /* cache illisible : il sera refait */ }
+})();
 
 let _histoOuverts = new Set();
 let _refreshEnCours = false;
@@ -406,14 +425,14 @@ async function fetchQuote(l) {
     const d = j[id];
     if (!d || d.eur == null) throw new Error('crypto inconnue');
     const pct = Number(d.eur_24h_change) || 0;
-    return { prix: d.eur, veille: d.eur / (1 + pct / 100), varPct: pct, date: new Date().toISOString().slice(0, 10), ts: Date.now() };
+    return { prix: d.eur, veille: d.eur / (1 + pct / 100), varPct: pct, date: new Date().toISOString().slice(0, 10), ts: Date.now(), v: 2 };
   }
   // &t= par tranches de 10 min : déjoue le cache HTTP du navigateur (qui peut
   // resservir un vieux JSON) tout en laissant le cache CDN efficace
   const r = await fetch(`${RELAIS}/api/quote?isin=${encodeURIComponent((l.isin || '').toUpperCase())}&t=${Math.floor(Date.now() / 600000)}`);
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || 'source indisponible');
-  return { prix: j.prix, veille: j.veille, varPct: j.varPct, date: j.date, ts: Date.now() };
+  return { prix: j.prix, veille: j.veille, varPct: j.varPct, date: j.date, ts: Date.now(), v: 2 };
 }
 
 // Cours daté d'avant la dernière séance de bourse attendue (week-ends exclus)
@@ -433,7 +452,7 @@ async function rafraichir(store, { force = false } = {}) {
     const q = cache[cleCours(l)];
     // Un cours en retard est redemandé à chaque cycle, sans attendre le TTL —
     // sinon une vieille réponse en cache bloquait la ligne 15 min de plus
-    return force || !q || coursEnRetard(q) || (Date.now() - (q.ts || 0)) > TTL_COURS;
+    return force || !q || !q.v || coursEnRetard(q) || (Date.now() - (q.ts || 0)) > TTL_COURS;
   });
   if (!aFaire.length) return;
   _refreshEnCours = true;
@@ -455,7 +474,7 @@ async function rafraichir(store, { force = false } = {}) {
 async function chargerHisto(isin) {
   const cache = lireCache(CACHE_HISTO);
   const c = cache[isin];
-  if (c && c.v === 3 && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
+  if (c && c.v === 4 && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c;
   // 21 ans de profondeur : il faut la clôture de l'année N-21 pour la stat
   // sur 20 ans révolus (les barres, elles, couvrent 15 ans + l'année en cours)
   const depuis = `${new Date().getFullYear() - 21}-12-01`;
@@ -481,7 +500,7 @@ async function chargerHisto(isin) {
   const [cumul10, moyenne10] = periode(10);
   const [cumul15, moyenne15] = periode(15);
   const [cumul20, moyenne20] = periode(20);
-  const histo = { v: 3, annees, cumul5, moyenne5, cumul10, moyenne10, cumul15, moyenne15, cumul20, moyenne20, ts: Date.now() };
+  const histo = { v: 4, annees, cumul5, moyenne5, cumul10, moyenne10, cumul15, moyenne15, cumul20, moyenne20, ts: Date.now() };
   cache[isin] = histo;
   ecrireCache(CACHE_HISTO, cache);
   return histo;
@@ -586,7 +605,7 @@ async function chargerSerie(l, fromDate) {
   const cle = cleCours(l);
   const cache = lireCache(CACHE_SERIES);
   const c = cache[cle];
-  if (c && c.from <= fromDate && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c.serie;
+  if (c && c.v === 2 && c.from <= fromDate && (Date.now() - (c.ts || 0)) < TTL_HISTO) return c.serie;
   let serie;
   if (l.regime === 'crypto') {
     const jours = Math.min(Math.ceil((Date.now() - new Date(fromDate).getTime()) / 86400000) + 2, 365);
@@ -602,7 +621,7 @@ async function chargerSerie(l, fromDate) {
     serie = j.serie;
   }
   if (!serie || !serie.length) throw new Error('serie vide');
-  cache[cle] = { from: fromDate, serie, ts: Date.now() };
+  cache[cle] = { v: 2, from: fromDate, serie, ts: Date.now() };
   ecrireCache(CACHE_SERIES, cache);
   return serie;
 }
