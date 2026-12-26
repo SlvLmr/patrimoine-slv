@@ -1,7 +1,7 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261226a';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226a';
-import { figerSiBesoin } from '../plan.js?v=20261226a';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261226a';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261226b';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226b';
+import { figerSiBesoin } from '../plan.js?v=20261226b';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261226b';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -675,6 +675,13 @@ function appliquerPocketsOp(store, bankNames, compte, liste, signe = 1) {
   for (const p of liste) deductFromPocket(store, bankNames, compte, p.id, signe * (Number(p.montant) || 0));
 }
 
+// Date d'une operation : sur telephone l'annee est masquee (liste du mois en
+// cours), la place sert au pocket et au prenom.
+function dateCourteMobile(date) {
+  const t = String(formatDate(date) || '');
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(t) ? `${t.slice(0, 5)}<span class="hidden sm:inline">${t.slice(5)}</span>` : t;
+}
+
 // Etiquette affichee a cote d'une operation : nom(s) du/des pockets deduits,
 // sinon la categorie.
 function etiquetteOp(store, bankNames, op) {
@@ -1207,9 +1214,9 @@ export function render(store) {
             <circle cx="9" cy="18" r="2"/><circle cx="15" cy="18" r="2"/>
           </svg>
           ${icon}
-          <span class="text-[11px] text-gray-500 w-[4.4rem] flex-shrink-0">${formatDate(op.date)}</span>
+          <span class="text-[11px] text-gray-500 w-[2.1rem] sm:w-[4.4rem] flex-shrink-0 whitespace-nowrap">${dateCourteMobile(op.date)}</span>
           <span class="text-[11px] text-gray-200 truncate">${op.description || '—'}</span>
-          ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] font-light text-gray-500 flex-shrink-0 ${op.pour ? 'hidden sm:inline' : ''}">${et}</span>` : ''; })()}
+          ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] font-light text-gray-500 ${op.pour ? 'truncate max-w-[4.2rem] sm:max-w-none' : 'flex-shrink-0'}" ${op.pour ? 'style="min-width:0;flex-shrink:.3"' : ''} title="${String(et).replace(/"/g, '&quot;')}">${et}</span>` : ''; })()}
           ${isRevenu ? '' : pastillePourQui(store, op)}
         </div>
         <div class="flex items-center gap-2 flex-shrink-0 ml-2">
