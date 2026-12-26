@@ -39,19 +39,78 @@ export function ciblesPourQui(store) {
 const couleurDe = (store, id) => TEINTES[ciblesPourQui(store).find(c => c.id === id)?.teinte] || TEINTES.or;
 const voile = (hex) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},.15)`;
 
-// ── Page Compte : une ligne de pastilles par personne ──
-export function couleursPrenomsHtml(store) {
-  return ciblesPourQui(store).map(c => `
-    <div class="row-item flex flex-wrap items-center gap-x-3 gap-y-2" role="radiogroup" aria-label="Couleur de ${esc(c.nom)}">
-      <span class="w-28 flex-shrink-0">${pastille(c.nom, TEINTES[c.teinte], 'text-[11px] px-2 py-0.5')}</span>
-      <span class="flex flex-wrap gap-1.5">
-        ${Object.entries(TEINTES).map(([t, hex]) => `
-          <button type="button" role="radio" aria-checked="${t === c.teinte}" aria-label="${t}" title="${t}" data-teinte="${t}" data-qui="${esc(c.id)}"
-            class="w-8 h-8 rounded-full flex items-center justify-center transition hover:opacity-80">
-            <span class="w-[22px] h-[22px] rounded-full flex items-center justify-center" style="background:${hex};${t === c.teinte ? `box-shadow:0 0 0 2px #FCFBF9,0 0 0 4px ${hex}` : ''}">${t === c.teinte ? '<svg viewBox="0 0 24 24" class="w-3 h-3" fill="none" stroke="#FCFBF9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>' : ''}</span>
-          </button>`).join('')}
-      </span>
-    </div>`).join('');
+// ── Page Compte : un point de couleur à côté du prénom, mini-palette au toucher ──
+// « qui » : 'moi' ou le rang de l'enfant dans la fiche (son prénom peut changer).
+function cibleDe(store, qui) {
+  const e = qui === 'moi' ? null : (store.get('donationConfig')?.enfants || [])[Number(qui)];
+  const id = qui === 'moi' ? 'moi' : e && idEnfant(e);
+  return ciblesPourQui(store).find(c => c.id === id) || null; // rien tant qu'aucun enfant n'est nommé
+}
+
+export function pointCouleurHtml(store, qui) {
+  const c = cibleDe(store, qui);
+  return `
+    <span class="relative flex-shrink-0 ${c ? '' : 'hidden'}" data-couleur-qui="${qui}">
+      <button type="button" class="w-8 h-8 -my-2 -ml-1 flex items-center justify-center rounded-full" aria-haspopup="true" aria-expanded="false" aria-label="Couleur de ${esc(c?.nom)}" title="Sa couleur dans Vie quotidienne">
+        <span class="w-2.5 h-2.5 rounded-full" style="background:${TEINTES[c?.teinte] || TEINTES.or}"></span>
+      </button>
+    </span>`;
+}
+
+let fermerPalette = null;
+export function brancherCouleurs(store, apres) {
+  fermerPalette?.();
+  document.querySelectorAll('[data-couleur-qui]').forEach(zone => {
+    const bouton = zone.querySelector('button');
+    bouton.addEventListener('click', () => {
+      const dejaOuverte = bouton.getAttribute('aria-expanded') === 'true';
+      fermerPalette?.();
+      const c = cibleDe(store, zone.dataset.couleurQui);
+      if (dejaOuverte || !c) return;
+      const pal = document.createElement('div');
+      pal.className = 'absolute top-7 left-0 z-30 w-max grid grid-cols-4 gap-0.5 p-1.5 rounded-xl bg-dark-800 border border-dark-400/40 shadow-lg';
+      pal.setAttribute('role', 'radiogroup');
+      pal.setAttribute('aria-label', `Couleur de ${c.nom}`);
+      pal.innerHTML = Object.entries(TEINTES).map(([t, hex]) => `
+        <button type="button" role="radio" aria-checked="${t === c.teinte}" aria-label="${t}" title="${t}" data-teinte="${t}" class="w-8 h-8 flex items-center justify-center rounded-full">
+          <span class="w-4 h-4 rounded-full" style="background:${hex};${t === c.teinte ? `outline:1.5px solid ${hex};outline-offset:2px` : ''}"></span>
+        </button>`).join('');
+      zone.append(pal);
+      const r = pal.getBoundingClientRect(), trop = r.right - (document.documentElement.clientWidth - 12);
+      if (trop > 0) pal.style.left = `${-trop}px`;
+      bouton.setAttribute('aria-expanded', 'true');
+      const dehors = (e) => { if (!zone.contains(e.target)) fermerPalette?.(); };
+      const touche = (e) => { if (e.key === 'Escape') { fermerPalette?.(); bouton.focus({ preventScroll: true }); } };
+      document.addEventListener('pointerdown', dehors);
+      document.addEventListener('keydown', touche);
+      fermerPalette = () => {
+        pal.remove();
+        bouton.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', dehors);
+        document.removeEventListener('keydown', touche);
+        fermerPalette = null;
+      };
+      pal.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-teinte]');
+        if (!b) return;
+        choisirTeinte(store, c.id, b.dataset.teinte);
+        fermerPalette?.();
+        majPoints(store);
+        apres?.();
+      });
+    });
+  });
+}
+
+// Prénom modifié ou couleur choisie : les points suivent, sans recharger la page
+export function majPoints(store) {
+  document.querySelectorAll('[data-couleur-qui]').forEach(zone => {
+    const c = cibleDe(store, zone.dataset.couleurQui);
+    zone.classList.toggle('hidden', !c);
+    if (!c) return;
+    zone.querySelector('button > span').style.background = TEINTES[c.teinte];
+    zone.querySelector('button').setAttribute('aria-label', `Couleur de ${c.nom}`);
+  });
 }
 
 export function choisirTeinte(store, id, teinte) {
@@ -116,8 +175,8 @@ export function nomPourQui(store, op) {
   return ciblesPourQui(store).find(c => c.id === op.pour)?.nom || op.pourNom || '';
 }
 
-function pastille(nom, hex, taille = 'text-[9px] px-1.5 py-px') {
-  return `<span class="${taille} inline-block font-semibold flex-shrink-0 rounded-full whitespace-nowrap" style="background:${voile(hex)};color:${hex}">${esc(nom)}</span>`;
+function pastille(nom, hex) {
+  return `<span class="text-[9px] px-1.5 py-px inline-block font-semibold flex-shrink-0 rounded-full whitespace-nowrap" style="background:${voile(hex)};color:${hex}">${esc(nom)}</span>`;
 }
 
 export function pastillePourQui(store, op) {
