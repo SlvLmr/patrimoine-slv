@@ -1,6 +1,6 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261226d';
-import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261226d';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261226e';
+import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261226e';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -414,6 +414,17 @@ export function render(store) {
         </div>
       </div>
 
+      <!-- Bouton de sauvegarde explicite : tout s'enregistre deja tout seul a
+           chaque frappe, mais un geste de validation rassure — il force aussi
+           l'envoi cloud immediat et confirme clairement. -->
+      <div class="flex flex-col items-center justify-center gap-1.5">
+        <button id="btn-sauvegarder" class="btn-or px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+          Sauvegarder
+        </button>
+        <div id="save-indicator" class="text-center text-xs text-gray-600 opacity-0 transition-opacity duration-300">Sauvegardé</div>
+      </div>
+
       <!-- Synchronisation : qui a enregistré quoi, et quand -->
       ${(() => {
         const fmt = (iso) => iso ? `${new Date(iso).toLocaleDateString('fr-FR')} à ${new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '—';
@@ -444,19 +455,6 @@ export function render(store) {
           <span class="text-[10px] text-gray-500">30 photographies automatiques de tes données, gardées sur cet appareil — restauration en deux clics</span>
         </div>
         <div id="versions-liste" class="p-4 sm:p-6 text-sm text-gray-500">Chargement…</div>
-      </div>
-
-      <!-- Saved indicator -->
-      <div id="save-indicator" class="text-center text-xs text-gray-600 opacity-0 transition-opacity duration-300">Sauvegardé</div>
-
-      <!-- Bouton de sauvegarde explicite : tout s'enregistre deja tout seul a
-           chaque frappe, mais un geste de validation rassure — il force aussi
-           l'envoi cloud immediat et confirme clairement. -->
-      <div class="flex items-center justify-center pt-1 pb-3">
-        <button id="btn-sauvegarder" class="btn-or px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
-          Sauvegarder
-        </button>
       </div>
     </div>
   `;

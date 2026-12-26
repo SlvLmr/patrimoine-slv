@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261226d';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261226e';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261226d';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261226e';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
