@@ -1,7 +1,7 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261226b';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226b';
-import { figerSiBesoin } from '../plan.js?v=20261226b';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261226b';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261226c';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226c';
+import { figerSiBesoin } from '../plan.js?v=20261226c';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261226c';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',

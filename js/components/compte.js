@@ -1,5 +1,6 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261226b';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261226c';
+import { couleursPrenomsHtml, choisirTeinte } from '../pour-qui.js?v=20261226c';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -204,6 +205,19 @@ export function render(store) {
             </div>
           </div>
         </div>
+
+        <!-- Couleurs des prénoms (Vie quotidienne, « Pour qui ? ») -->
+        ${couleursPrenomsHtml(store) ? `
+        <div class="p-4 sm:p-6 space-y-4 border-b border-dark-400/15" id="bloc-couleurs">
+          <div>
+            <h3 class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-2">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3a9 9 0 100 18c1.1 0 1.8-.9 1.8-1.9 0-1.3-1-1.6-1-2.6 0-.9.7-1.5 1.7-1.5H17a4 4 0 004-4c0-4.4-4-8-9-8zM7.5 12h.01M9.5 8h.01M14.5 8h.01"/></svg>
+              Couleurs des prénoms
+            </h3>
+            <p class="text-xs text-gray-500 mt-1">Pour repérer d'un coup d'œil à qui va une dépense, dans Vie quotidienne.</p>
+          </div>
+          <div class="space-y-2" id="couleurs-prenoms">${couleursPrenomsHtml(store)}</div>
+        </div>` : ''}
 
         <!-- Situation fiscale -->
         <div class="p-4 sm:p-6 space-y-4 border-b border-dark-400/15">
@@ -541,8 +555,21 @@ export function mount(store, navigate) {
     showSaved();
   }
 
+  // Couleurs des prénoms : mise à jour sur place, sans recharger la page
+  const zoneCouleurs = document.getElementById('couleurs-prenoms');
+  const majCouleurs = () => { if (zoneCouleurs) zoneCouleurs.innerHTML = couleursPrenomsHtml(store); };
+  zoneCouleurs?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-teinte]');
+    if (!b) return;
+    const { qui, teinte } = b.dataset;
+    choisirTeinte(store, qui, teinte);
+    majCouleurs();
+    [...zoneCouleurs.querySelectorAll('[data-teinte]')].find(x => x.dataset.qui === qui && x.dataset.teinte === teinte)?.focus({ preventScroll: true });
+    showSaved();
+  });
+
   // Personal info
-  document.getElementById('info-prenom')?.addEventListener('input', (e) => saveUserInfo('prenom', e.target.value));
+  document.getElementById('info-prenom')?.addEventListener('input', (e) => { saveUserInfo('prenom', e.target.value); majCouleurs(); });
   document.getElementById('info-nom')?.addEventListener('input', (e) => saveUserInfo('nom', e.target.value));
   document.getElementById('info-dob')?.addEventListener('change', (e) => {
     saveUserInfo('dateNaissance', e.target.value);
@@ -706,6 +733,7 @@ export function mount(store, navigate) {
       if (enfants[idx]) {
         enfants[idx].prenom = e.target.value;
         saveEnfants(store, enfants);
+        majCouleurs();
         showSaved();
       }
     });
