@@ -1,6 +1,7 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261224a';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261224a';
-import { figerSiBesoin } from '../plan.js?v=20261224a';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261226a';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226a';
+import { figerSiBesoin } from '../plan.js?v=20261226a';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261226a';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -1208,9 +1209,10 @@ export function render(store) {
           ${icon}
           <span class="text-[11px] text-gray-500 w-[4.4rem] flex-shrink-0">${formatDate(op.date)}</span>
           <span class="text-[11px] text-gray-200 truncate">${op.description || '—'}</span>
-          ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] font-light text-gray-500 flex-shrink-0">${et}</span>` : ''; })()}
+          ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] font-light text-gray-500 flex-shrink-0 ${op.pour ? 'hidden sm:inline' : ''}">${et}</span>` : ''; })()}
+          ${isRevenu ? '' : pastillePourQui(store, op)}
         </div>
-        <div class="flex items-center gap-2 flex-shrink-0">
+        <div class="flex items-center gap-2 flex-shrink-0 ml-2">
           <span class="text-[11px] font-medium text-gray-100">${sign}${formatCurrencyCents(op.montant)}</span>
           <button ${delAttr} class="btn-delete text-xs" onclick="event.stopPropagation()">✕</button>
         </div>
@@ -2743,6 +2745,7 @@ export function mount(store, navigate) {
       ${paiementFieldHtml('cb')}
       ${pocketSelectHtml(defaultPockets)}
       ${pocketSplitZoneHtml()}
+      ${champPourQui(store)}
     `;
     openModal('Ajouter une dépense', body, () => {
       const data = getFormData(document.getElementById('modal-body'));
@@ -2754,6 +2757,7 @@ export function mount(store, navigate) {
       if (split && !split.length) { showModalError('Ajoute au moins un pocket avec un montant (ou « revenir à un seul pocket »).'); return false; }
       const items = store.get('suiviDepenses') || [];
       const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+      appliquerPourQui(op);
       if (split && split.length) op.pockets = split;
       else if (pocketId !== 'aucun') op.pocket = pocketId;
       // Saveback (offert, hors solde) + Round-up (débité du solde) sur les dépenses CB Trade Republic
@@ -2813,6 +2817,7 @@ export function mount(store, navigate) {
         ${paiementFieldHtml(item.paiement || 'cb')}
         ${pocketSelectHtml(editPockets, item.pocket || 'aucun')}
         ${pocketSplitZoneHtml()}
+        ${champPourQui(store, item)}
       `;
       openModal('Modifier l\'opération', body, () => {
         const data = getFormData(document.getElementById('modal-body'));
@@ -2850,7 +2855,9 @@ export function mount(store, navigate) {
           annulerRoundup(store, item.ru);
           delete item.sb;
           delete item.ru;
+          delete data.pour; // lu par appliquerPourQui (getFormData ne sait pas lire un choix unique)
           Object.assign(item, data);
+          appliquerPourQui(item, { actif: affectationPourQui(newAff) });
           if (savebackEligible(item.paiement, item.compte, bankNames.secondary)) {
             const sb = crediterSaveback(store, item.montant);
             if (sb > 0) item.sb = sb;
@@ -2873,6 +2880,7 @@ export function mount(store, navigate) {
       setupPocketBankSync(store, bankNames);
       wireSplitPockets(store, bankNames, (item.pockets && item.pockets.length) ? pocketsDeOp(item) : []);
       wireCategoryManager(document.getElementById('app-modal'), store, 'depenses');
+      brancherPourQui();
     });
   });
 
@@ -4033,6 +4041,7 @@ export function mount(store, navigate) {
             <span class="text-[10px] text-gray-600 w-12 flex-shrink-0">${(op.date || '').slice(5)}</span>
             <span class="text-[12px] text-gray-200 truncate">${op.description || '—'}</span>
             ${(() => { const et = etiquetteOp(store, bankNames, op); return et ? `<span class="text-[9px] text-gray-600 flex-shrink-0">${et}</span>` : ''; })()}
+            ${isRev ? '' : pastillePourQui(store, op)}
           </div>
           <span class="text-[12px] font-medium ${color} ml-2 whitespace-nowrap">${sign}${formatCurrencyCents(Number(op.montant) || 0)}</span>
         </div>`;
