@@ -1,9 +1,11 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227c';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227c';
-import { figerSiBesoin } from '../plan.js?v=20261227c';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261227c';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227c';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227c';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227d';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227d';
+import { figerSiBesoin } from '../plan.js?v=20261227d';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261227d';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227d';
+import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261227d';
+import { ouvrirFeuille } from './temps-gagne.js?v=20261227d';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227d';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -1871,6 +1873,11 @@ export function mount(store, navigate) {
     });
     if (totalCochees > 0) categories['Mensuelles fixes'] = totalCochees;
 
+    // Temps gagné : ce qui a été investi ce mois-ci, proposé et corrigeable
+    const effort = moisComptable(store, monthKey);
+    const investiPropose = effort ? investiVu(store.getAll(), monthKey, bilanBucketsArchive({ operations: items, revenus, depMensuelles, cochees: cocheesThisMonth, dcaTR: dcaList, prelevTR: prelevList, trRecurringConfirmed: trConfMonth,
+      meta: { mensuellesExtra: mensuellesExtraSnap, extraMensCochees: extraCochSnap } }, reglesClassement(store)).investi) : 0;
+
     const body = `
       <div class="space-y-3 text-sm">
         <p class="text-gray-300">Archiver <span class="font-semibold text-gray-100 capitalize">${label}</span> et repartir sur un nouveau mois ?</p>
@@ -1882,6 +1889,11 @@ export function mount(store, navigate) {
           <div class="flex justify-between items-center gap-2"><span class="text-gray-400">Solde final ${bankNames.secondary}</span><input id="recal-tr" type="number" step="0.01" value="${finalSoldeTR.toFixed(2)}" class="input-field w-28 text-right"></div>
           ${extraBanks.map(bank => `<div class="flex justify-between items-center gap-2"><span class="text-gray-400">Solde final ${bank.name}</span><input id="recal-x-${bank.id}" type="number" step="0.01" value="${extraFinals[bank.id].toFixed(2)}" class="input-field w-28 text-right"></div>`).join('')}
         </div>
+        ${effort ? `
+        <div class="bg-dark-700/50 rounded-lg p-3">
+          <div class="flex justify-between items-center gap-2"><label for="investi-mois" class="text-gray-300">Investi ce mois-ci</label><input id="investi-mois" type="number" step="0.01" min="0" inputmode="decimal" value="${investiPropose.toFixed(2)}" class="input-field w-28 text-right"></div>
+          <p class="text-[11px] text-gray-500 mt-1">Ton plan prévoit ${formatCurrencyCents(effort.prevu)}. Corrige si besoin : c'est ce qui compte pour tes jours de liberté.</p>
+        </div>` : ''}
         <p class="text-[11px] text-gray-500">Recalage au relevé : si un solde calculé diffère de ton vrai compte, corrige-le ici — le mois suivant repartira exactement du réel.</p>
         <p class="text-[11px] text-gray-500">Les soldes finaux deviendront les "soldes mois précédent" du mois suivant. ${retroactive ? `Seules les opérations datées jusqu'à fin ${label} seront archivées — celles du mois en cours sont conservées.` : 'Les opérations et coches seront remises à zéro.'}</p>
       </div>
@@ -1894,6 +1906,7 @@ export function mount(store, navigate) {
         return Number.isFinite(v) ? Math.round(v * 100) / 100 : calc;
       };
       const finalCICr = lireRecal('recal-cic', finalSoldeCIC);
+      const investiSaisi = effort ? Math.max(0, lireRecal('investi-mois', investiPropose)) : 0; // lu avant que la fenêtre se ferme
       const finalTRr = lireRecal('recal-tr', finalSoldeTR);
       const extraFinalsR = {};
       for (const bank of extraBanks) extraFinalsR[bank.id] = lireRecal('recal-x-' + bank.id, extraFinals[bank.id]);
@@ -2041,6 +2054,7 @@ export function mount(store, navigate) {
       store.set('apportsExtra', apExProg);
 
       showToast(`Mois de ${label} clôturé ✓`, 'success', 3500);
+      if (effort) { try { enregistrerMois(store, monthKey, investiSaisi); } catch (e3) { /* le temps gagné n'empêche jamais la clôture */ } }
       _bilanApresCloture = monthKey;
       navigate('suivi-depenses');
     });
@@ -4130,6 +4144,7 @@ export function mount(store, navigate) {
     const an = Number(mk.slice(0, 4));
     // Décembre clos : le récit de l'année, qui mène au bilan du mois
     if (mk.endsWith('-12') && anneesAvecBilan(store.get('archiveDepenses')).includes(an)) ouvrirBilanAnnee(store, an, { voirMois: () => showArchiveDetail(mk) });
+    else if ((store.get('tempsGagne') || {})[mk]) ouvrirFeuille(store, mk, { voirMois: () => showArchiveDetail(mk) });
     else showArchiveDetail(mk);
   }
   document.querySelectorAll('[data-bilan-annee]').forEach(b => b.addEventListener('click', (e) => {
@@ -4198,6 +4213,7 @@ export function mount(store, navigate) {
           store.set('extraApportsCoches', allApX);
           // 6. L'archive disparaît → ce mois redevient le mois de travail effectif
           store.set('archiveDepenses', archives.filter(x => x.mois !== mois));
+          if ((store.get('tempsGagne') || {})[mois]) oublierMois(store, mois); // recompté à la prochaine clôture
           showToast(`${label} déclôturé ✓ — le mois est de nouveau en cours`, 'success', 3500);
           navigate('suivi-depenses');
         });

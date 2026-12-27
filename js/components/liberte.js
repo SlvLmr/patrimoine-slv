@@ -1,5 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, computeProjection, showToast, conseilCardHtml } from '../utils.js?v=20261227c';
+import { formatCurrencyEuro as formatCurrency, showToast, conseilCardHtml } from '../utils.js?v=20261227d';
 import { createChart } from '../charts/chart-config.js';
+import { depensesReelles, computeFire } from '../temps-gagne.js?v=20261227d';
+import * as TempsGagne from './temps-gagne.js?v=20261227d';
 
 // ============================================================
 // LIBERTÉ FINANCIÈRE — quand puis-je vivre de mon capital,
@@ -12,39 +14,6 @@ let expSwr = null;      // en %
 let expDep = null;      // €/mois
 
 function getParams(store) { return store.get('parametres') || {}; }
-
-function depensesReelles(store) {
-  // Dépenses récurrentes des Flux mensuels + mensualités de crédit
-  const dep = (store.get('depenses') || []).reduce((s, i) => {
-    const m = Number(i.montantMensuel) || 0;
-    return s + (i.frequence === 'Annuel' ? m / 12 : m);
-  }, 0);
-  return Math.round(dep);
-}
-
-function computeFire(store, swrPct, depMensuel) {
-  const params = getParams(store);
-  const snapshots = computeProjection(store);
-  const swr = swrPct / 100;
-  const depBase = depMensuel * 12;
-  const inflation = params.inflationRate || 0.02;
-  const salaires = store.get('salairesParAnnee') || {};
-  const pensions = store.get('pensionsParAnnee') || {};
-  const autres = store.get('autresRevenusParAnnee') || {};
-  let firstIdx = -1;
-  let firstIdxAvecRevenus = -1;
-  const data = snapshots.map((s, idx) => {
-    const depenses = depBase * Math.pow(1 + inflation, s.annee);
-    const rente = s.totalLiquiditesNettes * swr;
-    const complements = (Number(salaires[s.calendarYear]) || 0) + (Number(pensions[s.calendarYear]) || 0) + (Number(autres[s.calendarYear]) || 0);
-    const couvertureFire = depenses > 0 ? rente / depenses : 0;
-    const couverture = depenses > 0 ? (rente + complements) / depenses : 0;
-    if (couvertureFire >= 1 && firstIdx === -1) firstIdx = idx;
-    if (couverture >= 1 && firstIdxAvecRevenus === -1) firstIdxAvecRevenus = idx;
-    return { depenses, rente, complements, couvertureFire, couverture, necessaire: depenses / swr };
-  });
-  return { snapshots, data, firstIdx, firstIdxAvecRevenus, swr, depBase, inflation };
-}
 
 // Simulation d'une année type de retraits à l'année 🔥 (ou en fin de projection)
 function simulerAnneeType(fire, store) {
@@ -261,6 +230,8 @@ export function render(store) {
         </div>
       </div>
 
+      ${TempsGagne.carte(store)}
+
       <!-- ═ CROISEMENT ═ -->
       <div class="card-dark rounded-xl p-5">
         <div class="flex items-center gap-2 mb-3">
@@ -392,6 +363,8 @@ export function mount(store, navigate) {
   const depReel = depensesReelles(store);
   const depMens = expDep ?? (params.fireDepensesMensuelles || depReel || 1750);
   const currentYear = new Date().getFullYear();
+
+  TempsGagne.brancher(store, navigate);
 
   const fire = computeFire(store, swrPct, depMens);
 

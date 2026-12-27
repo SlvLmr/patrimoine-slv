@@ -3,12 +3,13 @@
 // Les montants viennent des bilans mensuels (js/bilan.js) et de Performance ; ce
 // qui manque est dit, jamais estimé. Seule écriture possible : le classement
 // d'une ligne (bilanClasses), quand on le corrige à la main dans le détail.
-import { bilanAnnee, placementsAnnee, pourQuiAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261227c';
-import { lirePlans } from '../plan.js?v=20261227c';
-import { planPropose } from './plan-reel.js?v=20261227c';
-import { historiquePlacements } from './performance-live.js?v=20261227c';
-import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227c';
-import { showToast } from '../utils.js?v=20261227c';
+import { bilanAnnee, placementsAnnee, pourQuiAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261227d';
+import { lirePlans } from '../plan.js?v=20261227d';
+import { planPropose } from './plan-reel.js?v=20261227d';
+import { historiquePlacements } from './performance-live.js?v=20261227d';
+import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227d';
+import { showToast } from '../utils.js?v=20261227d';
+import { resumeAnnee } from '../temps-gagne.js?v=20261227d';
 
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const E = (v) => `${Math.abs(Math.round(v)).toLocaleString('fr-FR')}\u00a0€`;
@@ -244,6 +245,12 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   if ((store.get('perfLive')?.lignes || []).length) { ecranP = ecrans.length; ecrans.push(() => placements(etatP)); }
   const qui = pourQuiAnnee(store.getAll(), annee, reglesClassement(store));
   if (qui) ecrans.push(() => pourQui(store, qui));
+  const temps = resumeAnnee(store.getAll(), annee);
+  if (temps && temps.jours > 0) ecrans.push(() => `
+    <h3>Tu as gagné</h3>
+    <h2>${temps.jours} jour${temps.jours > 1 ? 's' : ''}</h2>
+    <p>de liberté, en investissant plus que prévu.</p>
+    <div class="ba-carte"><b>${new Date(temps.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</b>C’est ta nouvelle date estimée. En janvier, c’était le ${new Date(temps.depart + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}.</div>`);
   const objectif = objectifDe(store, annee + 1);
   ecrans.push(() => cap(b, objectif, voirMois));
   const n = ecrans.length;

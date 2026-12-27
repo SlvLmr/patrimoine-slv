@@ -2,7 +2,8 @@
 // Le plan est une projection FIGÉE : il ne bouge plus quand les réglages
 // changent. Le réel vient des photos prises à chaque clôture mensuelle
 // (histoPatrimoine). Les deux sont comparés hors immobilier, en valeur brute.
-import { computeProjection } from './utils.js?v=20261227c';
+import { computeProjection } from './utils.js?v=20261227d';
+import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20261227d';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const cleMois = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
@@ -39,7 +40,8 @@ export function calculerPlan(store, { annee, moisDepart, depart, maintenant = ne
     const her = somme(heritages.filter(h => Number(String(h.dateInjection).slice(5, 7)) <= m), h => Number(h.montant) || 0);
     points.push({ mois: cleMois(annee, m), v: r2(depart + progression * (m - rangDepart) / nb + her) });
   }
-  return { annee, moisDepart, figeLe: maintenant.toISOString(), scenario: etat.parametres?.scenarioActif || null, points };
+  return { annee, moisDepart, figeLe: maintenant.toISOString(), scenario: etat.parametres?.scenarioActif || null, points,
+    versementMensuel: versementPrevu(etat, annee), liberte: dateLiberte(store) }; // repères du temps gagné
 }
 
 export const lirePlans = (store) => store.get('plansFiges') || {};
