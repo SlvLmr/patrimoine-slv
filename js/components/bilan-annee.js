@@ -1,13 +1,14 @@
-// Horizon — « Ton 2026 » : le bilan de l'année, raconté en quelques écrans.
+// Horizon — « Ton wrap 2026 » : le bilan de l'année, raconté en quelques écrans.
 // La nuit au premier écran, le soleil se lève à mesure qu'on avance.
-// Lecture seule : rien n'est écrit dans les données. Les montants sont la somme
-// des bilans mensuels (js/bilan.js) ; ce qui manque est dit, jamais estimé.
-import { bilanAnnee, placementsAnnee, enfantsAnnee } from '../bilan.js?v=20261227a';
-import { lirePlans } from '../plan.js?v=20261227a';
-import { planPropose } from './plan-reel.js?v=20261227a';
-import { historiquePlacements } from './performance-live.js?v=20261227a';
-import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227a';
-import { showToast } from '../utils.js?v=20261227a';
+// Les montants viennent des bilans mensuels (js/bilan.js) et de Performance ; ce
+// qui manque est dit, jamais estimé. Seule écriture possible : le classement
+// d'une ligne (bilanClasses), quand on le corrige à la main dans le détail.
+import { bilanAnnee, placementsAnnee, enfantsAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261227b';
+import { lirePlans } from '../plan.js?v=20261227b';
+import { planPropose } from './plan-reel.js?v=20261227b';
+import { historiquePlacements } from './performance-live.js?v=20261227b';
+import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227b';
+import { showToast } from '../utils.js?v=20261227b';
 
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const E = (v) => `${Math.abs(Math.round(v)).toLocaleString('fr-FR')}\u00a0€`;
@@ -34,30 +35,27 @@ function ouverture(b) {
   const de = nomMois(b.premier), a = nomMois(b.dernier);
   const trous = b.manquants.map(m => nomMois(m)), sans = b.sansDetail.filter(m => !b.manquants.includes(m)).map(m => nomMois(m));
   return `
-    <h2 class="geant">Ton<br>${b.annee}</h2>
+    <h2 class="geant">Ton wrap<br>${b.annee}</h2>
     <p>${b.nb} mois clôturés, ${elision(de)} à ${a}.<br>Voilà ce que ça donne.</p>
     ${!b.complet ? `<p class="menu">${b.dernier.endsWith('-11') ? 'Décembre s’ajoutera à la clôture.' : 'Les mois suivants s’ajouteront à chaque clôture.'}</p>` : ''}
     ${trous.length ? `<p class="menu">Il manque ${enListe(trous)}, sans détail dans tes archives : ${trous.length > 1 ? 'je ne les ai pas comptés' : 'je ne l’ai pas compté'}.</p>` : ''}
     ${sans.length ? `<p class="menu">${enListe(sans).replace(/^./, c => c.toUpperCase())} : archivé${sans.length > 1 ? 's' : ''} sans détail, donc non compté${sans.length > 1 ? 's' : ''}.</p>` : ''}`;
 }
 
-function misDeCote(b) {
-  if (!(b.revenus > 0)) return null; // sans revenus saisis, parler d'épargne n'aurait pas de sens
-  const vals = b.mois.map(m => m.reste).filter(v => v != null);
-  // Une seule échelle au-dessus et au-dessous de zéro : un mois dans le rouge garde sa vraie taille
-  const max = Math.max(...vals, 0), min = Math.min(...vals, 0), H = 136, px = (v) => Math.abs(v) / (max - min || 1) * H;
-  const barres = b.mois.map(m => `
-    <div class="${b.meilleur && m.mois === b.meilleur.mois ? 'top' : ''}" title="${esc(nomMois(m.mois))} : ${m.reste == null ? 'pas de détail' : (m.reste < 0 ? '−' : '') + E(m.reste)}">
-      <div class="haut" style="height:${px(max).toFixed(0)}px">${m.reste > 0 ? `<b style="height:${Math.max(3, px(m.reste)).toFixed(0)}px"></b>` : ''}</div>
-      <div class="bas" style="height:${px(min).toFixed(0)}px">${m.reste < 0 ? `<b style="height:${Math.max(3, px(m.reste)).toFixed(0)}px"></b>` : ''}</div>
-      <span>${esc(nomMois(m.mois).charAt(0).toUpperCase())}</span>
+function misDeCote(m) {
+  if (!m) return null;
+  const max = Math.max(...m.mois.map(x => x.v), 1), H = 128;
+  const barres = m.mois.map(x => `
+    <div class="${x.mois === m.fort.mois ? 'top' : ''}" title="${esc(nomMois(x.mois))} : ${E(x.v)}">
+      <div class="haut" style="height:${H}px">${x.v > 0 ? `<b style="height:${Math.max(3, x.v / max * H).toFixed(0)}px"></b>` : ''}</div>
+      <span>${esc(nomMois(x.mois).charAt(0).toUpperCase())}</span>
     </div>`).join('');
   return `
-    <h3>${b.reste >= 0 ? 'Tu as mis de côté' : 'Tu as puisé dans tes réserves'}</h3>
-    <h2>${E(b.reste)}</h2>
-    <p>${b.reste >= 0 ? `${Math.round(b.taux)}\u00a0% de tes revenus.` : 'Tes dépenses ont dépassé tes revenus.'}</p>
+    <h3>Tu as mis de côté</h3>
+    <h2>${E(m.total)}</h2>
+    <p>${m.source === 'versements' ? 'Tout ce que tu as versé sur tes placements.' : 'Ce que tu as investi, d’après tes clôtures.'}</p>
     <div class="ba-mois">${barres}</div>
-    ${b.meilleur ? `<p class="note">Ton meilleur mois : ${esc(nomMois(b.meilleur.mois))}, avec ${E(b.meilleur.reste)}.</p>` : ''}`;
+    ${m.mois.length > 1 ? `<p class="note">Ton plus gros mois : ${esc(nomMois(m.fort.mois))}, avec ${E(m.fort.v)}.</p>` : ''}`;
 }
 
 function depense(b) {
@@ -68,7 +66,31 @@ function depense(b) {
     <h2>${E(b.depenses)}</h2>
     <div class="ba-cats">${b.categories.map(([c, v]) => `
       <div><p><span>${esc(c)}</span><b>${E(v)}</b></p><span class="ba-jauge"><i style="width:${Math.max(2, v / max * 100).toFixed(0)}%"></i></span></div>`).join('')}</div>
-    <p class="note">Soit ${E(b.depenses / b.nb)} par mois en moyenne.</p>`;
+    <p class="note">Soit ${E(b.depenses / b.nb)} par mois en moyenne, sans tes investissements.</p>
+    <button type="button" class="ba-discret" data-ba="detail">Vérifier ce qui est compté</button>`;
+}
+
+// ── Le détail : chaque ligne, son classement, et de quoi le corriger ──
+const CLASSES = [
+  ['depense', 'Compté comme dépense'],
+  ['placement', 'Investi, pas compté'],
+  ['virement', 'Virement entre tes comptes, pas compté'],
+  ['ndf', 'Note de frais, pas comptée'],
+];
+const COURT = { depense: 'Dépense', placement: 'Investi', virement: 'Virement', ndf: 'Note de frais' };
+function detail(b) {
+  return `
+    <div class="ba-feuille" role="dialog" aria-label="Ce qui est compté">
+      <div class="ba-fh"><h3>Ce qui est compté</h3><button type="button" class="ba-lien court" data-ba="detail-fermer">Terminé</button></div>
+      <p class="menu">Une ligne est mal rangée ? Change-la ici, le total se refait tout de suite. Ton choix sert aussi aux bilans de chaque mois.</p>
+      ${CLASSES.map(([c, titre]) => {
+        const l = b.lignes.filter(x => x.classe === c);
+        if (!l.length) return '';
+        return `<section><p class="ba-ft"><span>${titre}</span><b>${E(l.reduce((t, x) => t + x.montant, 0))}</b></p>
+          ${l.map(x => `<label class="ba-fl"><span><b>${esc(x.nom)}</b><i>${esc(x.poste)}, ${x.fois} fois</i></span><em>${E(x.montant)}</em>
+            <select data-classe="${esc(x.cle)}" aria-label="Classement de ${esc(x.nom)}">${CLASSES.map(([k]) => `<option value="${k}" ${k === c ? 'selected' : ''}>${COURT[k]}</option>`).join('')}</select></label>`).join('')}</section>`;
+      }).join('')}
+    </div>`;
 }
 
 function courbe(points) {
@@ -85,12 +107,12 @@ function placements(etat) {
   if (!p) return `<h3>Tes placements</h3><p style="margin-top:14px">Les cours ne répondent pas pour le moment. Tu retrouveras le détail dans Performance.</p>`;
   const part = p.verse > 0 && p.marches >= 0;
   return `
-    <h3>${p.evolution >= 0 ? 'Tes placements ont pris' : 'Tes placements ont reculé de'}</h3>
-    <h2>${p.evolution >= 0 ? S(p.evolution) : E(p.evolution)}</h2>
-    <p>${p.debut > 0 ? `De ${E(p.debut)} à ${E(p.fin)}.` : `Partis de zéro, ils valent ${E(p.fin)}.`}</p>
+    <h3>${p.marches >= 0 ? 'Les marchés t’ont rapporté' : 'Les marchés t’ont repris'}</h3>
+    <h2>${p.marches >= 0 ? S(p.marches) : E(p.marches)}</h2>
+    <p>Tes placements valent ${E(p.fin)}.</p>
     ${courbe(p.points)}
-    ${part ? `<div class="ba-part"><i style="flex:${Math.max(p.verse, 1)};background:#1F3A5F"></i><i style="flex:${Math.max(p.marches, 0)};background:#B9A05C"></i></div>` : '<div style="height:14px"></div>'}
-    <div class="ba-parts"><span><b>${E(p.verse)}</b> viennent de toi</span><span><b>${p.marches < 0 ? '−' : ''}${E(p.marches)}</b> des marchés</span></div>`;
+    ${part ? `<div class="ba-part"><i style="flex:${Math.max(p.verse + p.debut, 1)};background:#1F3A5F"></i><i style="flex:${Math.max(p.marches, 0)};background:#B9A05C"></i></div>` : '<div style="height:14px"></div>'}
+    <div class="ba-parts"><span><b>${E(p.verse)}</b> versés${p.debut > 0 ? ' cette année' : ''}</span><span><b>${p.marches < 0 ? '−' : ''}${E(p.marches)}</b> ${p.marches < 0 ? 'de baisse' : 'gagnés'}</span></div>`;
 }
 
 function enfants(store, e) {
@@ -127,7 +149,7 @@ function objectifDe(store, annee) {
 }
 
 // ── Image à garder : 1080 × 1920, dessinée sur l'appareil, jamais envoyée ──
-async function imageBilan(b, p) {
+async function imageBilan(b, m, p) {
   await Promise.allSettled(['600 40px Fraunces', 'italic 600 40px Fraunces', '500 40px Inter', '600 40px Inter'].map(f => document.fonts.load(f)));
   const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
   const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 1920);
@@ -140,12 +162,12 @@ async function imageBilan(b, p) {
   const ecrire = (t, y, police, coul = '#1F242B', px = 96) => { x.font = police; x.fillStyle = coul; x.fillText(t, px, y); return px + x.measureText(t).width; };
   const F = "Fraunces, Georgia, serif", I = 'Inter, sans-serif';
   let fx = ecrire('Hor', 150, `600 58px ${F}`); fx = ecrire('i', 150, `italic 600 58px ${F}`, '#947A36', fx); ecrire('zon', 150, `600 58px ${F}`, '#1F242B', fx);
-  ecrire(`Ton ${b.annee}`, 372, `600 168px ${F}`);
+  ecrire(`Ton wrap ${b.annee}`, 360, `600 132px ${F}`);
   ecrire(`${b.nb} mois, ${elision(nomMois(b.premier))} à ${nomMois(b.dernier)}`, 446, `500 40px ${I}`, '#39414C');
   let y = 610;
   const bloc = (titre, val, sous) => { ecrire(titre, y, `500 40px ${I}`, '#39414C'); ecrire(val, y + 110, `600 112px ${F}`); if (sous) ecrire(sous, y + 168, `500 36px ${I}`, '#39414C'); y += 290; };
-  if (b.revenus > 0) bloc(b.reste >= 0 ? 'Mis de côté' : 'Puisé dans mes réserves', E(b.reste), b.reste >= 0 ? `${Math.round(b.taux)}\u00a0% de mes revenus` : '');
-  if (p) bloc('Mes placements', `${p.evolution < 0 ? '−' : '+'}${E(p.evolution)}`, `dont ${E(p.verse)} versés`);
+  if (m) bloc('Mis de côté', E(m.total), 'versés sur mes placements');
+  if (p) bloc('Gagné sur les marchés', `${p.marches < 0 ? '−' : '+'}${E(p.marches)}`, `${E(p.fin)} de placements`);
   if (y < 1200) bloc('Dépensé', E(b.depenses), `${E(b.depenses / b.nb)} par mois`);
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
@@ -153,11 +175,12 @@ async function imageBilan(b, p) {
 // ── Le récit ──
 export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   const archives = store.get('archiveDepenses') || [];
-  const b = bilanAnnee(archives, annee);
+  let b = bilanAnnee(archives, annee, reglesClassement(store));
   if (!b || document.querySelector('.ba')) return;
+  const m = misDeCoteAnnee(store.getAll(), annee, b);
   const etatP = { enCours: true, p: null };
   const ecrans = [() => ouverture(b)];
-  if (misDeCote(b)) ecrans.push(() => misDeCote(b));
+  if (m) ecrans.push(() => misDeCote(m));
   if (depense(b)) ecrans.push(() => depense(b));
   let ecranP = -1;
   if ((store.get('perfLive')?.lignes || []).length) { ecranP = ecrans.length; ecrans.push(() => placements(etatP)); }
@@ -173,7 +196,7 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   const chevron = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   el.innerHTML = `
     <button type="button" class="ba-fleche" data-ba="prec" aria-label="Écran précédent">${chevron('M15 5l-7 7 7 7')}</button>
-    <div class="ba-cadre" role="dialog" aria-modal="true" aria-label="Ton ${annee}" tabindex="-1">
+    <div class="ba-cadre" role="dialog" aria-modal="true" aria-label="Ton wrap ${annee}" tabindex="-1">
       ${CIELS.map(c => `<div class="ba-ciel" style="background:linear-gradient(180deg,${c.ciel})"></div>`).join('')}
       <svg class="ba-sol" viewBox="0 0 390 230" preserveAspectRatio="none" aria-hidden="true">
         <defs><radialGradient id="ba-halo"><stop offset="0" stop-color="#FFE9BE" stop-opacity=".95"/><stop offset="1" stop-color="#FFD591" stop-opacity="0"/></radialGradient></defs>
@@ -225,8 +248,10 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
     avantFocus?.focus?.({ preventScroll: true });
   };
   const retour = () => fermer(true); // bouton « retour » du téléphone
+  const fermerDetail = () => { const f = el.querySelector('.ba-feuille'); if (!f) return false; f.remove(); montrer(k); return true; };
   const touches = (e) => {
-    if (e.key === 'Escape') fermer();
+    if (e.key === 'Escape') { if (!fermerDetail()) fermer(); }
+    else if (el.querySelector('.ba-feuille')) return;
     else if (e.key === 'ArrowRight') montrer(k + 1);
     else if (e.key === 'ArrowLeft') montrer(k - 1);
     else if (e.key === 'Tab') { // le focus reste dans le récit
@@ -242,7 +267,7 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   document.addEventListener('keydown', touches, true);
 
   let x0 = null, glisse = false;
-  cadre.addEventListener('pointerdown', (e) => { x0 = e.clientX; glisse = false; });
+  cadre.addEventListener('pointerdown', (e) => { x0 = e.target.closest('.ba-feuille') ? null : e.clientX; glisse = false; });
   cadre.addEventListener('pointerup', (e) => {
     const d = x0 == null ? 0 : e.clientX - x0; x0 = null;
     if (Math.abs(d) > 45) { glisse = true; montrer(k + (d < 0 ? 1 : -1)); }
@@ -250,18 +275,31 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   el.addEventListener('click', async (e) => {
     if (glisse) { glisse = false; return; }
     const quoi = e.target.closest('[data-ba]')?.dataset.ba;
-    if (quoi === 'suiv') montrer(k + 1);
+    if (quoi === 'detail') cadre.insertAdjacentHTML('beforeend', detail(b));
+    else if (quoi === 'detail-fermer') fermerDetail();
+    else if (quoi === 'suiv') montrer(k + 1);
     else if (quoi === 'prec') montrer(k - 1);
     else if (quoi === 'fermer' || e.target === el) fermer();
     else if (quoi === 'mois') { fermer(); voirMois(); }
     else if (quoi === 'image') {
-      const blob = await imageBilan(b, etatP.p).catch(() => null);
+      const blob = await imageBilan(b, m, etatP.p).catch(() => null);
       if (!blob) { showToast('L’image n’a pas pu être créée.', 'error'); return; }
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = `Horizon-${annee}.png`; a.click();
+      a.href = URL.createObjectURL(blob); a.download = `Horizon-wrap-${annee}.png`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       showToast('Image enregistrée sur ton appareil ✓', 'success', 3000);
     }
+  });
+
+  // Classement corrigé à la main : retenu par nom, recalculé aussitôt
+  el.addEventListener('change', (e) => {
+    const s = e.target.closest('[data-classe]');
+    if (!s) return;
+    store.set('bilanClasses', { ...(store.get('bilanClasses') || {}), [s.dataset.classe]: s.value });
+    b = bilanAnnee(archives, annee, reglesClassement(store));
+    const f = el.querySelector('.ba-feuille'), y = f.scrollTop;
+    f.outerHTML = detail(b);
+    el.querySelector('.ba-feuille').scrollTop = y;
   });
 
   montrer(0);
@@ -270,7 +308,7 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   // Les cours se lisent pendant l'ouverture ; l'écran se complète tout seul
   if (ecranP >= 0) {
     Promise.race([historiquePlacements(store), new Promise(r => setTimeout(r, 15000, null))])
-      .then(h => { etatP.p = h ? placementsAnnee(h, annee, { actuel: h.actuel }) : null; })
+      .then(h => { etatP.p = h ? placementsAnnee(h, annee, { gains: gainsReinvestis(store.getAll(), annee) }) : null; })
       .catch(() => { etatP.p = null; })
       .finally(() => { etatP.enCours = false; if (!ferme && k === ecranP) montrer(k); });
   }

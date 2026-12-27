@@ -1,6 +1,6 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261227a';
-import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261227a';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261227b';
+import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261227b';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };

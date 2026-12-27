@@ -27,7 +27,7 @@
 @keyframes ba-entre { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .ba-ecran h3 { font-size: 18px; font-weight: 500; margin: 0; }
 .ba-ecran h2 { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: clamp(38px, 12.6vw, 50px); line-height: 1.12; letter-spacing: 0; margin: 6px 0 8px; white-space: nowrap; font-variant-numeric: normal; }
-.ba-ecran h2.geant { font-size: clamp(76px, 23vw, 92px); line-height: .98; margin: clamp(24px, 9vh, 76px) 0 24px; }
+.ba-ecran h2.geant { font-size: clamp(58px, 18.4vw, 78px); line-height: .98; margin: clamp(24px, 9vh, 76px) 0 24px; }
 .ba-ecran p { font-size: 17.5px; line-height: 1.5; margin: 0; }
 .ba-ecran .note { font-size: 16px; line-height: 1.45; margin-top: clamp(14px, 2.6vh, 24px); }
 .ba-ecran .menu { font-size: 14px; line-height: 1.5; margin-top: 14px; opacity: .86; }
@@ -35,7 +35,6 @@
 .ba-mois > div { flex: 1; text-align: center; min-width: 0; }
 .ba-mois .haut { display: flex; align-items: flex-end; border-bottom: 1.5px solid rgba(251, 244, 232, .38); }
 .ba-mois b { display: block; width: 100%; background: #FBF4E8; opacity: .62; border-radius: 4px 4px 0 0; }
-.ba-mois .bas b { background: #C3A9A6; opacity: .8; border-radius: 0 0 4px 4px; }
 .ba-mois .top b { background: #F6C27A; opacity: 1; }
 .ba-mois span { display: block; font-size: 12.5px; margin-top: 7px; }
 .ba-jauge { display: block; height: 8px; border-radius: 5px; background: rgba(31, 58, 95, .14); overflow: hidden; }
@@ -68,6 +67,20 @@
 .ba-fleche:hover { background: rgba(252, 251, 249, .26); }
 .ba-fleche svg { width: 22px; height: 22px; }
 .ba-fleche[disabled] { opacity: .3; pointer-events: none; }
+.ba-discret { display: block; margin: 10px 0 0 -6px; padding: 8px 6px; font-size: 15px; color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ba-feuille { position: absolute; inset: 0; z-index: 6; background: #FCFBF9; color: #1F242B; overflow-y: auto; overscroll-behavior: contain; padding: max(14px, env(safe-area-inset-top)) 20px 32px; animation: ba-entre .25s ease both; }
+.ba-fh { display: flex; align-items: center; justify-content: space-between; position: sticky; top: -14px; background: #FCFBF9; padding: 10px 0; z-index: 1; }
+.ba-fh h3 { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 23px; margin: 0; }
+.ba-lien.court { width: auto; font-weight: 600; color: #7C6527; padding: 10px 4px; }
+.ba-feuille .menu { font-size: 14.5px; line-height: 1.5; color: #4B535E; margin: 2px 0 6px; }
+.ba-feuille section { margin-top: 18px; }
+.ba-ft { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; font-weight: 600; margin: 0; padding-bottom: 7px; border-bottom: 1.5px solid #C9C4B8; }
+.ba-fl { display: grid; grid-template-columns: minmax(0, 1fr) auto 104px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #ECE9E2; font-size: 14.5px; }
+.ba-fl > span { min-width: 0; }
+.ba-fl b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ba-fl i { display: block; font-style: normal; font-size: 12.5px; color: #6B727C; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ba-fl em { font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ba-fl select { width: 100%; font-size: 13px; padding: 8px 4px; border: 1px solid #CFCABE; border-radius: 9px; background: #fff; color: #1F242B; }
 @media (min-width: 640px) {
   .ba-cadre { width: 410px; height: min(800px, 92vh); border-radius: 34px; box-shadow: 0 30px 80px rgba(0, 0, 0, .45); }
   .ba-fleche { display: flex; }

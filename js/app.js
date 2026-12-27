@@ -1,28 +1,28 @@
-import { Store } from './store.js?v=20261227a';
+import { Store } from './store.js?v=20261227b';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as Tuto from './tuto.js?v=20261227a';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261227a';
-import * as Projection from './components/projection.js?v=20261227a';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261227a';
-import * as Patrimoine from './components/patrimoine.js?v=20261227a';
-import * as PerformanceLive from './components/performance-live.js?v=20261227a';
-import * as Sentinelle from './components/sentinelle.js?v=20261227a';
-import * as Contrats from './components/contrats.js?v=20261227a';
-import * as Liberte from './components/liberte.js?v=20261227a';
-import * as Conseiller from './components/conseiller.js?v=20261227a';
-import * as Compte from './components/compte.js?v=20261227a';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261227a';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261227a';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261227a';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261227a';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261227a';
-import * as Hypotheses from './components/hypotheses.js?v=20261227a';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261227a';
-import * as F1 from './components/f1.js?v=20261227a';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261227a';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261227a';
+import * as Tuto from './tuto.js?v=20261227b';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261227b';
+import * as Projection from './components/projection.js?v=20261227b';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261227b';
+import * as Patrimoine from './components/patrimoine.js?v=20261227b';
+import * as PerformanceLive from './components/performance-live.js?v=20261227b';
+import * as Sentinelle from './components/sentinelle.js?v=20261227b';
+import * as Contrats from './components/contrats.js?v=20261227b';
+import * as Liberte from './components/liberte.js?v=20261227b';
+import * as Conseiller from './components/conseiller.js?v=20261227b';
+import * as Compte from './components/compte.js?v=20261227b';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261227b';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261227b';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261227b';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261227b';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261227b';
+import * as Hypotheses from './components/hypotheses.js?v=20261227b';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261227b';
+import * as F1 from './components/f1.js?v=20261227b';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261227b';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261227b';
 import * as Zenith from './zenith/zenith.js?v=z4';
 
 // Auto-configure Google Drive Client ID
@@ -1053,6 +1053,20 @@ window.addEventListener('horizon:theme', () => {
   for (const c of Object.values(window.Chart?.instances || {})) c.update('none');
 });
 
+// Cours de bourse : rafraîchis à l'ouverture et au retour sur l'app, même sans
+// passer par Performance (Patrimoine, Projection et la clôture lisent ce cache).
+async function coursAJour() {
+  let change = false;
+  try { change = await PerformanceLive.actualiserCours(store); } catch (e) { return; }
+  const page = window.location.hash.slice(1);
+  if (!change || !['patrimoine', 'projection'].includes(page) || document.querySelector('#app-modal, #app-confirm-modal, #app-prompt-modal')) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return; // saisie en cours
+  const y = window.scrollY;
+  renderPage();
+  window.scrollTo({ top: y, behavior: 'instant' });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') coursAJour(); });
+
 // Guard to prevent double sync when login triggers both onSuccess and onAuth
 let _loginSyncInProgress = false;
 
@@ -1080,6 +1094,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Always show the app immediately with local data (never leave user on blank page)
   showApp();
+  setTimeout(coursAJour, 1500);
 
   if (isConfigured()) {
     // Load Firebase SDK in background, then handle auth

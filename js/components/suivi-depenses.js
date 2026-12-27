@@ -1,9 +1,9 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227a';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227a';
-import { figerSiBesoin } from '../plan.js?v=20261227a';
-import { bilanBucketsArchive, anneesAvecBilan } from '../bilan.js?v=20261227a';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227a';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227a';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227b';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227b';
+import { figerSiBesoin } from '../plan.js?v=20261227b';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261227b';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227b';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227b';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -350,9 +350,10 @@ function getPreviousMonthKey() {
 }
 
 function bilanHeaderHtml(a, prev) {
-  const b = bilanBucketsArchive(a);
+  const regles = reglesClassement(_activeStore);
+  const b = bilanBucketsArchive(a, regles);
   if (!b) return '';
-  const bp = bilanBucketsArchive(prev);
+  const bp = bilanBucketsArchive(prev, regles);
   const prevLabel = prev ? new Date(prev.mois + '-01').toLocaleDateString('fr-FR', { month: 'long' }) : '';
   const fmt = formatCurrencyCents;
   const fleche = (d, bon) => `<span class="${bon ? 'text-emerald-400' : 'text-red-400'}">${d > 0 ? '▲' : '▼'}</span>`;
@@ -1202,7 +1203,7 @@ export function render(store) {
             return an && anneesAvecBilan(archives).includes(an) ? `
           <button data-bilan-annee="${an}" class="btn-ghost">
             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0110 0M12 6V4M5.5 9.5L4 8M18.5 9.5L20 8"/></svg>
-            Ton ${an}
+            Ton wrap ${an}
           </button>` : '';
           })()}
         </div>
@@ -1651,7 +1652,7 @@ export function render(store) {
               <svg class="w-3 h-3 text-gray-600 transition-transform group-open/arch:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
               <span class="text-sm font-semibold text-gray-300">${y}</span>
               <span class="text-[10px] text-gray-600">${byYear[y].length} mois</span>
-              ${anneesAvecBilan(archives).includes(Number(y)) ? `<button data-bilan-annee="${y}" class="ml-auto text-xs font-semibold text-accent-amber hover:opacity-75 transition px-2 py-1">Voir ton ${y}</button>` : ''}
+              ${anneesAvecBilan(archives).includes(Number(y)) ? `<button data-bilan-annee="${y}" class="ml-auto text-xs font-semibold text-accent-amber hover:opacity-75 transition px-2 py-1">✨ Ton wrap ${y}</button>` : ''}
             </summary>
             <div class="flex flex-wrap gap-1.5 pl-5 pt-1.5 pb-1">
               ${byYear[y].map(a => `
@@ -1980,6 +1981,7 @@ export function mount(store, navigate) {
         const histo = [...(store.get('histoPatrimoine') || [])].filter(h2 => h2.mois !== monthKey);
         histo.push({ mois: monthKey, cc: Math.round(totCC * 100) / 100, epargne: Math.round(totEp * 100) / 100,
           placements: Math.round(totPlac * 100) / 100, immo: totImmo, dettes: totDette,
+          gainsRealises: Number(store.get('perfLive')?.gainsRealises) || 0, // repère pour le bilan de l'année suivante
           net: Math.round((totCC + totEp + totPlac + totImmo - totDette) * 100) / 100, ts: new Date().toISOString() });
         histo.sort((a2, b2) => a2.mois.localeCompare(b2.mois));
         store.set('histoPatrimoine', histo);

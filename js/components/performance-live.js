@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261227a';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261227b';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261227a';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261227b';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -712,24 +712,41 @@ async function reconstituerHistorique(store) {
   return { jours, totV, totI, totVF, totIF, parLigne, note };
 }
 
-// Pour le bilan de l'année : mes placements jour par jour (hors enfants) et leur
-// valeur du moment. Lecture seule ; les cours manquants sont demandés d'abord.
+// Rafraîchit les cours mémorisés, sans toucher à l'affichage : Patrimoine,
+// Projection, la clôture et le bilan lisent ce cache même si Performance n'a pas
+// été ouverte. Renvoie vrai si un cours a changé.
+export async function actualiserCours(store) {
+  if (_refreshEnCours) return false;
+  const cache = lireCache(CACHE_COURS);
+  const aFaire = (store.get('perfLive')?.lignes || []).filter(l => (l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId))
+    .filter(l => { const q = cache[cleCours(l)]; return !q || !q.v || coursEnRetard(q) || (Date.now() - (q.ts || 0)) > TTL_COURS; });
+  const uniques = [...new Map(aFaire.map(l => [cleCours(l), l])).values()];
+  if (!uniques.length) return false;
+  const lus = await Promise.allSettled(uniques.map(l => fetchQuote(l)));
+  const frais = lireCache(CACHE_COURS);
+  let change = false;
+  lus.forEach((r, k) => {
+    if (r.status !== 'fulfilled') return;
+    const c = cleCours(uniques[k]);
+    if (Number(frais[c]?.prix) !== Number(r.value.prix)) change = true;
+    frais[c] = r.value;
+  });
+  ecrireCache(CACHE_COURS, frais);
+  return change;
+}
+
+// Pour le bilan de l'année : mes placements jour par jour (hors enfants), leur
+// valeur et l'investi, exactement comme les tuiles de Performance.
 export async function historiquePlacements(store) {
   const lignes = store.get('perfLive')?.lignes || [];
   if (!lignes.length) return null;
-  const cache = lireCache(CACHE_COURS);
-  const manque = lignes.filter(l => ((l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId)) && !(Number(cache[cleCours(l)]?.prix) > 0));
-  if (manque.length) {
-    const lus = await Promise.allSettled(manque.map(l => fetchQuote(l)));
-    const frais = lireCache(CACHE_COURS);
-    lus.forEach((r, k) => { if (r.status === 'fulfilled') frais[cleCours(manque[k])] = r.value; });
-    ecrireCache(CACHE_COURS, frais);
-  }
+  await actualiserCours(store);
   const h = await reconstituerHistorique(store);
   if (!h) return null;
-  const aJour = lireCache(CACHE_COURS);
-  const actuel = lignes.filter(l => !titulaireDe(l)).map(l => valoriser(l, aJour)).reduce((t, r) => t + (r.ok ? r.valeur : 0), 0);
-  return { jours: h.jours, v: h.totV, i: h.totI, actuel };
+  const cache = lireCache(CACHE_COURS);
+  let actuel = 0, investi = 0;
+  for (const l of lignes.filter(x => !titulaireDe(x))) { const r = valoriser(l, cache); if (r.ok) { actuel += r.valeur; investi += r.investi; } }
+  return { jours: h.jours, v: h.totV, i: h.totI, actuel, investi };
 }
 
 // Gain sur une periode (Infinity = depuis le debut) pour une paire de series v/i
