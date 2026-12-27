@@ -3,12 +3,12 @@
 // Les montants viennent des bilans mensuels (js/bilan.js) et de Performance ; ce
 // qui manque est dit, jamais estimé. Seule écriture possible : le classement
 // d'une ligne (bilanClasses), quand on le corrige à la main dans le détail.
-import { bilanAnnee, placementsAnnee, enfantsAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261227b';
-import { lirePlans } from '../plan.js?v=20261227b';
-import { planPropose } from './plan-reel.js?v=20261227b';
-import { historiquePlacements } from './performance-live.js?v=20261227b';
-import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227b';
-import { showToast } from '../utils.js?v=20261227b';
+import { bilanAnnee, placementsAnnee, pourQuiAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261227c';
+import { lirePlans } from '../plan.js?v=20261227c';
+import { planPropose } from './plan-reel.js?v=20261227c';
+import { historiquePlacements } from './performance-live.js?v=20261227c';
+import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227c';
+import { showToast } from '../utils.js?v=20261227c';
 
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const E = (v) => `${Math.abs(Math.round(v)).toLocaleString('fr-FR')}\u00a0€`;
@@ -30,6 +30,60 @@ const LOIN = 'M0 176 C70 150 118 166 176 158 S300 122 390 146 V230 H0Z';
 const PRES = 'M0 204 C84 184 150 208 224 196 S338 178 390 188 V230 H0Z';
 const cielDe = (k, n) => (k < 2 ? k : Math.round(2 + (k - 2) * 3 / Math.max(1, n - 3)));
 
+// ── Jauges et pictos ──
+const PLUS = '<svg class="ba-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const jauge = (part, i = 0, coul = '#1F3A5F') => `<span class="ba-jauge"><i style="width:${Math.max(2, part * 100).toFixed(1)}%;background:${coul};animation-delay:${120 + i * 70}ms"></i></span>`;
+const PICTOS = [
+  [/loyer|pret|credit|emprunt|maison|logement|appart|immo|copro|habitation|hypothe/, 'M4 11l8-7 8 7M6 10v9h12v-9M10 19v-5h4v5'],
+  [/electri|edf|enedis|\belec/, 'M13 3L5 14h6l-1 7 8-11h-6l1-7z'],
+  [/\bgaz\b|chauffage|fioul|engie/, 'M12 3c1 4 5 5.5 5 10a5 5 0 01-10 0c0-2 1-3.5 2.2-4.5C9.500 10.500 11 10 12 3z'],
+  [/\beau\b|veolia|suez|saur/, 'M12 3.500s6 6.300 6 10.500a6 6 0 01-12 0c0-4.200 6-10.500 6-10.500z'],
+  [/internet|fibre|\bbox\b|\bfree\b|orange|sfr|bouygues|sosh|mobile|telephon|forfait/, 'M4 9.500a12 12 0 0116 0M7 13a7.500 7.500 0 0110 0M10 16.500a3 3 0 014 0M12 19.500h.01'],
+  [/voiture|auto|essence|carburant|garage|parking|peage|total|transport|train|sncf|navigo|metro/, 'M4 16v-3l2-5h12l2 5v3zM4 16v2M20 16v2M7.500 13h.01M16.500 13h.01'],
+  [/assurance|mutuelle|maif|macif|\baxa\b|garantie|prevoyance/, 'M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z'],
+  [/taxe|impot|tresor|amende|fonciere/, 'M4 9l8-5 8 5M5 9h14M6 9v8M10 9v8M14 9v8M18 9v8M4 20h16'],
+  [/enfant|argent de poche|cantine|ecole|creche|garderie|jouet|poney|foot|sport|judo|danse|piscine/, 'M12 4a3 3 0 110 6 3 3 0 010-6zM5 20c0-4 3-7 7-7s7 3 7 7'],
+  [/pharmacie|docteur|medecin|sante|dentiste|hopital|kine|opti/, 'M12 5v14M5 12h14'],
+  [/netflix|spotify|disney|prime|canal|abonnement|icloud|apple|google|youtube|deezer/, 'M4 6h16v11H4zM9 20h6M10.500 9.500l4 2-4 2z'],
+  [/resto|restaurant|mcdo|burger|pizza|sushi|kebab|brasserie|\bbar\b|cafe/, 'M7 4v7M5 4v4a2 2 0 004 0V4M7 11v9M16 4c-2 2-2.500 5-1 8h2v8M17 4v16'],
+  [/vacance|hotel|voyage|airbnb|booking|avion|vol\b|camping|angleterre/, 'M3 13l18-7-5 14-4-6zM12 14l4-4'],
+  [/cadeau|noel|anniversaire/, 'M4 10h16v10H4zM12 10v10M3 7h18v3H3zM12 7c-3 0-5-1-4-3s4 0 4 3c0-3 3-5 4-3s-1 3-4 3'],
+  [/courses|leclerc|carrefour|lidl|auchan|intermarche|monoprix|alimentation|boulangerie|marche|super|casino|aldi|picard/, 'M4 5h2l2.500 10h9L20 8H7M10 19h.01M17 19h.01'],
+  [/vetement|zara|h&m|chaussure|kiabi|vinted|decathlon|manteau/, 'M8 4l4 2 4-2 4 4-3 2v10H7V10L4 8z'],
+];
+const sansAccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const picto = (nom, coul = '#1F3A5F') => `<span class="ba-picto" style="color:${coul}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${(PICTOS.find(([r]) => r.test(sansAccent(nom))) || [0, 'M4 12V5h7l9 9-7 7zM8 9h.01'])[1]}"/></svg></span>`;
+
+/** Zoom sur un poste ou une personne : chaque ligne, sa jauge, ce que ça fait à chaque fois. */
+function zoom({ titre, total, sous, rangs, coul, retour }) {
+  const max = Math.max(...rangs.map(r => r.montant), 1);
+  return `
+    <div class="ba-zoom" role="dialog" aria-label="${esc(titre)}">
+      <button type="button" class="ba-retour" data-ba="zoom-retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>${esc(retour)}</button>
+      <h3>${esc(titre)}</h3>
+      <h2 data-compte="${Math.round(total)}">${E(total)}</h2>
+      <p class="sous">${esc(sous)}</p>
+      <div class="ba-rangs">${rangs.map((r, i) => {
+        const corps = `${picto(r.nom, coul)}<span class="corps"><span class="tete"><b>${esc(r.nom)}</b><em>${E(r.montant)}${r.poste ? PLUS : ''}</em></span>${jauge(r.montant / max, Math.min(i, 12), coul)}<i>${esc(r.note || (r.fois > 1 ? `${r.fois} fois, ${E(r.montant / r.fois)} en moyenne` : 'une fois'))}</i></span>`;
+        return r.poste ? `<button type="button" class="ba-rang" data-poste="${esc(r.poste)}">${corps}</button>` : `<div class="ba-rang">${corps}</div>`;
+      }).join('')}</div>
+    </div>`;
+}
+
+// Les montants montent en une demi-seconde (sauf si l'appareil demande moins d'animations)
+function compter(racine) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  racine.querySelectorAll('[data-compte]').forEach(el => {
+    const fin = Number(el.dataset.compte), t0 = performance.now(), prefixe = el.dataset.prefixe || '';
+    const pas = (t) => {
+      const k = Math.min(1, (t - t0) / 650), v = fin * (1 - (1 - k) ** 3);
+      el.textContent = prefixe + E(v);
+      if (k < 1 && el.isConnected) requestAnimationFrame(pas);
+    };
+    requestAnimationFrame(pas);
+  });
+}
+
 // ── Écrans ──
 function ouverture(b) {
   const de = nomMois(b.premier), a = nomMois(b.dernier);
@@ -45,14 +99,14 @@ function ouverture(b) {
 function misDeCote(m) {
   if (!m) return null;
   const max = Math.max(...m.mois.map(x => x.v), 1), H = 128;
-  const barres = m.mois.map(x => `
+  const barres = m.mois.map((x, i) => `
     <div class="${x.mois === m.fort.mois ? 'top' : ''}" title="${esc(nomMois(x.mois))} : ${E(x.v)}">
-      <div class="haut" style="height:${H}px">${x.v > 0 ? `<b style="height:${Math.max(3, x.v / max * H).toFixed(0)}px"></b>` : ''}</div>
+      <div class="haut" style="height:${H}px">${x.v > 0 ? `<b style="height:${Math.max(3, x.v / max * H).toFixed(0)}px;animation-delay:${i * 45}ms"></b>` : ''}</div>
       <span>${esc(nomMois(x.mois).charAt(0).toUpperCase())}</span>
     </div>`).join('');
   return `
     <h3>Tu as mis de côté</h3>
-    <h2>${E(m.total)}</h2>
+    <h2 data-compte="${Math.round(m.total)}">${E(m.total)}</h2>
     <p>${m.source === 'versements' ? 'Tout ce que tu as versé sur tes placements.' : 'Ce que tu as investi, d’après tes clôtures.'}</p>
     <div class="ba-mois">${barres}</div>
     ${m.mois.length > 1 ? `<p class="note">Ton plus gros mois : ${esc(nomMois(m.fort.mois))}, avec ${E(m.fort.v)}.</p>` : ''}`;
@@ -63,9 +117,9 @@ function depense(b) {
   const max = Math.max(...b.categories.map(([, v]) => v), 1);
   return `
     <h3>Tu as dépensé</h3>
-    <h2>${E(b.depenses)}</h2>
-    <div class="ba-cats">${b.categories.map(([c, v]) => `
-      <div><p><span>${esc(c)}</span><b>${E(v)}</b></p><span class="ba-jauge"><i style="width:${Math.max(2, v / max * 100).toFixed(0)}%"></i></span></div>`).join('')}</div>
+    <h2 data-compte="${Math.round(b.depenses)}">${E(b.depenses)}</h2>
+    <div class="ba-cats">${b.categories.map(([c, v], i) => `
+      <button type="button" class="ba-cat" data-poste="${esc(c)}" aria-label="${esc(c)}, ${E(v)}, voir le détail"><p><span>${esc(c)}</span><b>${E(v)}${PLUS}</b></p>${jauge(v / max, i)}</button>`).join('')}</div>
     <p class="note">Soit ${E(b.depenses / b.nb)} par mois en moyenne, sans tes investissements.</p>
     <button type="button" class="ba-discret" data-ba="detail">Vérifier ce qui est compté</button>`;
 }
@@ -108,31 +162,35 @@ function placements(etat) {
   const part = p.verse > 0 && p.marches >= 0;
   return `
     <h3>${p.marches >= 0 ? 'Les marchés t’ont rapporté' : 'Les marchés t’ont repris'}</h3>
-    <h2>${p.marches >= 0 ? S(p.marches) : E(p.marches)}</h2>
+    <h2 data-compte="${Math.abs(Math.round(p.marches))}" data-prefixe="${p.marches >= 0 ? '+' : ''}">${p.marches >= 0 ? S(p.marches) : E(p.marches)}</h2>
     <p>Tes placements valent ${E(p.fin)}.</p>
     ${courbe(p.points)}
     ${part ? `<div class="ba-part"><i style="flex:${Math.max(p.verse + p.debut, 1)};background:#1F3A5F"></i><i style="flex:${Math.max(p.marches, 0)};background:#B9A05C"></i></div>` : '<div style="height:14px"></div>'}
     <div class="ba-parts"><span><b>${E(p.verse)}</b> versés${p.debut > 0 ? ' cette année' : ''}</span><span><b>${p.marches < 0 ? '−' : ''}${E(p.marches)}</b> ${p.marches < 0 ? 'de baisse' : 'gagnés'}</span></div>`;
 }
 
-function enfants(store, e) {
-  const cibles = ciblesPourQui(store);
+const personne = (store, x) => {
+  const c = ciblesPourQui(store).find(y => y.id === x.id);
+  return { nom: c?.nom || x.nom || 'Quelqu’un', coul: TEINTES[c?.teinte] || TEINTES.or };
+};
+function pourQui(store, q) {
+  const max = Math.max(...q.personnes.map(x => x.total), 1);
   return `
-    <h3>Pour les enfants</h3>
-    <h2>${E(e.total)}</h2>
-    <p>de dépenses ponctuelles.</p>
-    <div class="ba-enf">${e.enfants.slice(0, 4).map(x => {
-      const c = cibles.find(y => y.id === x.id), hex = TEINTES[c?.teinte] || TEINTES.or;
-      return `<div><em style="color:${hex};background:${hex}24">${esc(c?.nom || x.nom || 'Enfant')}</em><b>${E(x.total)}</b></div>`;
+    <h3>Et pour qui ?</h3>
+    <h2 data-compte="${Math.round(q.total)}">${E(q.total)}</h2>
+    <p>de dépenses à ton nom ou à celui des enfants, depuis ${esc(nomMois(q.depuis))}.</p>
+    <div class="ba-cats">${q.personnes.slice(0, 6).map((x, i) => {
+      const { nom, coul } = personne(store, x);
+      return `<button type="button" class="ba-cat" data-qui="${esc(x.id)}" aria-label="${esc(nom)}, ${E(x.total)}, voir le détail"><p><em style="color:${coul};background:${coul}24">${esc(nom)}</em><b>${E(x.total)}${PLUS}</b></p>${jauge(x.total / max, i, coul)}</button>`;
     }).join('')}</div>
-    <div class="ba-lignes">${e.categories.slice(0, 3).map(([c, v]) => `<p><span>${esc(c)}</span><b>${E(v)}</b></p>`).join('')}</div>`;
+    <p class="note">Touche un prénom pour voir le détail.</p>`;
 }
 
 function cap(b, objectif, voirMois) {
   const suivante = b.annee + 1;
   return `
     <h3>${objectif ? `Cap sur ${suivante}` : 'Voilà pour'}</h3>
-    <h2>${objectif ? E(objectif) : b.annee}</h2>
+    <h2 ${objectif ? `data-compte="${Math.round(objectif)}"` : ''}>${objectif ? E(objectif) : b.annee}</h2>
     <p>${objectif ? 'C’est ton plan pour la fin de l’année, hors immobilier.' : 'Merci d’avoir tenu tes comptes toute l’année.'}</p>
     ${objectif ? `<div class="ba-carte"><b>Premier point d’étape</b>La clôture de janvier. Tu verras si tu es en avance.</div>` : ''}
     <button type="button" class="ba-or" data-ba="image">Garder cette image</button>
@@ -184,8 +242,8 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   if (depense(b)) ecrans.push(() => depense(b));
   let ecranP = -1;
   if ((store.get('perfLive')?.lignes || []).length) { ecranP = ecrans.length; ecrans.push(() => placements(etatP)); }
-  const enf = enfantsAnnee(archives, annee);
-  if (enf) ecrans.push(() => enfants(store, enf));
+  const qui = pourQuiAnnee(store.getAll(), annee, reglesClassement(store));
+  if (qui) ecrans.push(() => pourQui(store, qui));
   const objectif = objectifDe(store, annee + 1);
   ecrans.push(() => cap(b, objectif, voirMois));
   const n = ecrans.length;
@@ -232,6 +290,7 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
     const vieux = el.querySelector('.ba-ecran'), neuf = vieux.cloneNode(false); // relance l'apparition
     neuf.innerHTML = ecrans[k]();
     vieux.replaceWith(neuf);
+    compter(neuf);
   };
 
   let ferme = false;
@@ -248,10 +307,39 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
     avantFocus?.focus?.({ preventScroll: true });
   };
   const retour = () => fermer(true); // bouton « retour » du téléphone
+  // Zoom : on empile, « retour » dépile (Le reste → Santé → retour au reste)
+  const pile = [];
+  const ouvrirZoom = (z) => {
+    el.querySelector('.ba-zoom')?.remove();
+    cadre.insertAdjacentHTML('beforeend', zoom(z));
+    const f = el.querySelector('.ba-zoom');
+    compter(f);
+    f.querySelector('.ba-retour').focus({ preventScroll: true });
+  };
+  const zoomPoste = (nom) => {
+    const total = (b.categories.find(([c]) => c === nom) || b.autres.find(([c]) => c === nom) || [0, 0])[1];
+    const rangs = nom === 'Le reste' && !b.postes[nom]
+      ? b.autres.map(([c, v]) => ({ nom: c, montant: v, poste: c, note: `${b.postes[c].length} ligne${b.postes[c].length > 1 ? 's' : ''}` }))
+      : b.postes[nom] || [];
+    pile.push({ titre: nom, total, sous: `${E(total / b.nb)} par mois en moyenne`, rangs, retour: pile.length ? pile[pile.length - 1].titre : 'Tes dépenses' });
+    ouvrirZoom(pile[pile.length - 1]);
+  };
+  const zoomQui = (id) => {
+    const x = qui.personnes.find(y => y.id === id), { nom, coul } = personne(store, x);
+    pile.push({ titre: nom, total: x.total, sous: `depuis ${nomMois(qui.depuis)}`, rangs: x.lignes, coul, retour: 'Et pour qui ?' });
+    ouvrirZoom(pile[pile.length - 1]);
+  };
+  const retourZoom = () => {
+    if (!pile.length) return false;
+    pile.pop();
+    if (pile.length) ouvrirZoom(pile[pile.length - 1]);
+    else { el.querySelector('.ba-zoom')?.remove(); cadre.focus({ preventScroll: true }); }
+    return true;
+  };
   const fermerDetail = () => { const f = el.querySelector('.ba-feuille'); if (!f) return false; f.remove(); montrer(k); return true; };
   const touches = (e) => {
-    if (e.key === 'Escape') { if (!fermerDetail()) fermer(); }
-    else if (el.querySelector('.ba-feuille')) return;
+    if (e.key === 'Escape') { if (!retourZoom() && !fermerDetail()) fermer(); }
+    else if (el.querySelector('.ba-feuille, .ba-zoom')) return;
     else if (e.key === 'ArrowRight') montrer(k + 1);
     else if (e.key === 'ArrowLeft') montrer(k - 1);
     else if (e.key === 'Tab') { // le focus reste dans le récit
@@ -267,7 +355,7 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   document.addEventListener('keydown', touches, true);
 
   let x0 = null, glisse = false;
-  cadre.addEventListener('pointerdown', (e) => { x0 = e.target.closest('.ba-feuille') ? null : e.clientX; glisse = false; });
+  cadre.addEventListener('pointerdown', (e) => { x0 = e.target.closest('.ba-feuille, .ba-zoom') ? null : e.clientX; glisse = false; });
   cadre.addEventListener('pointerup', (e) => {
     const d = x0 == null ? 0 : e.clientX - x0; x0 = null;
     if (Math.abs(d) > 45) { glisse = true; montrer(k + (d < 0 ? 1 : -1)); }
@@ -275,7 +363,10 @@ export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
   el.addEventListener('click', async (e) => {
     if (glisse) { glisse = false; return; }
     const quoi = e.target.closest('[data-ba]')?.dataset.ba;
-    if (quoi === 'detail') cadre.insertAdjacentHTML('beforeend', detail(b));
+    const carte = e.target.closest('[data-poste], [data-qui]');
+    if (carte) { if (carte.dataset.qui) zoomQui(carte.dataset.qui); else zoomPoste(carte.dataset.poste); }
+    else if (quoi === 'zoom-retour') retourZoom();
+    else if (quoi === 'detail') cadre.insertAdjacentHTML('beforeend', detail(b));
     else if (quoi === 'detail-fermer') fermerDetail();
     else if (quoi === 'suiv') montrer(k + 1);
     else if (quoi === 'prec') montrer(k - 1);

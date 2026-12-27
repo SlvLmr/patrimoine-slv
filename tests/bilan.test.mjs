@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bilanBucketsArchive, bilanAnnee, anneesAvecBilan, placementsAnnee, enfantsAnnee, misDeCoteAnnee, gainsReinvestis, classer, reglesClassement } from '../js/bilan.js';
+import { bilanBucketsArchive, bilanAnnee, anneesAvecBilan, placementsAnnee, pourQuiAnnee, misDeCoteAnnee, gainsReinvestis, classer, reglesClassement } from '../js/bilan.js';
 
 const mois = (m, salaire, ops = [], plus = {}) => ({ mois: m, operations: ops, revenus: salaire ? [{ montant: salaire, categorie: 'Salaire' }] : [], ...plus });
 const op = (montant, categorie = 'Quotidien', plus = {}) => ({ montant, categorie, ...plus });
@@ -103,11 +103,24 @@ test('placements : mêmes totaux que Performance, versé + marchés = valeur', (
   assert.equal(placementsAnnee(null, 2026), null);
 });
 
-test('enfants : à partir de deux mois d\'usage, sans « moi » ni notes de frais', () => {
-  const o = (m, qui, cat = 'Sport') => op(m, cat, { pour: qui, pourNom: qui });
-  assert.equal(enfantsAnnee([mois('2026-12', 1, [o(110, 'a'), o(80, 'moi')])], 2026), null);
-  const e = enfantsAnnee([mois('2027-01', 1, [o(110, 'a'), o(80, 'moi')]), mois('2027-02', 1, [o(60, 'b', 'Vêtements'), o(40, 'a'), o(500, 'a', 'NDF')])], 2027);
-  assert.deepEqual(e.enfants.map(x => [x.id, x.total]), [['a', 150], ['b', 60]]);
-  assert.equal(e.total, 210);
-  assert.deepEqual(e.categories, [['Sport', 150], ['Vêtements', 60]]);
+test('pour qui : mois clos et mois en cours, toi compris, sans doublon ni note de frais', () => {
+  const o = (m, qui, desc, plus = {}) => op(m, 'Sport', { pour: qui, pourNom: qui, description: desc, ...plus });
+  const e = { archiveDepenses: [mois('2026-11', 1, [o(60, 'b', 'Foot'), o(40, 'a', 'Poney', { date: '2026-11-03' })])],
+    suiviDepenses: [o(110, 'a', 'Poney', { date: '2026-12-26' }), o(80, 'moi', 'Concert', { date: '2026-12-26' }), o(500, 'a', 'Hôtel', { date: '2026-12-02', categorie: 'NDF' }), o(9, 'a', 'Déjà clos', { date: '2026-11-30' }), op(31, 'Alimentation', { date: '2026-12-24' })] };
+  const q = pourQuiAnnee(e, 2026);
+  assert.deepEqual(q.personnes.map(x => [x.id, x.total]), [['a', 150], ['moi', 80], ['b', 60]]);
+  assert.deepEqual(q.personnes[0].lignes, [{ nom: 'Poney', montant: 150, fois: 2 }]);
+  assert.equal(q.total, 290);
+  assert.equal(q.depuis, '2026-11');
+  assert.equal(pourQuiAnnee({ archiveDepenses: [], suiviDepenses: [op(3, 'X', { date: '2026-12-01' })] }, 2026), null);
+});
+
+test('détail d\'un poste : les lignes redonnent le total, les noms avec montant sont réunis', () => {
+  const dep = (nom, montant) => ({ id: nom, nom, montant });
+  const a = (m, l) => mois(m, 3000, [op(100, 'Alimentation', { description: 'Leclerc' }), op(50, 'Alimentation', { description: 'LECLERC' }), ...['A', 'B', 'C', 'D'].map((c, i) => op(10 * (i + 1), c, { description: 'x' }))], { depMensuelles: l, cochees: l.map(x => x.id) });
+  const b = bilanAnnee([a('2026-04', [dep('Prêt maison', 720), dep('Taxe foncière 180 €', 180)]), a('2026-05', [dep('Prêt maison', 720), dep('Taxe foncière', 200)])], 2026);
+  assert.deepEqual(b.postes['Charges fixes'], [{ nom: 'Prêt maison', montant: 1440, fois: 2 }, { nom: 'Taxe foncière', montant: 380, fois: 2 }]);
+  assert.deepEqual(b.postes.Alimentation, [{ nom: 'Leclerc', montant: 300, fois: 4 }]);
+  for (const [c, v] of [...b.categories.filter(([c]) => c !== 'Le reste'), ...b.autres]) pres(b.postes[c].reduce((t, x) => t + x.montant, 0), v);
+  pres(b.categories.at(-1)[1], b.autres.reduce((t, [, v]) => t + v, 0));
 });

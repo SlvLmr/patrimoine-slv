@@ -96,18 +96,31 @@ export function bilanBucketsArchive(a, regles = null) {
 const cle = (annee, m) => `${annee}-${String(m).padStart(2, '0')}`;
 export const moisDetaille = (a) => !!a && Array.isArray(a.operations);
 
+// Regroupe des sorties par nom, sans le montant écrit dedans (« Taxe foncière 180 € »)
+export function parNom(sorties) {
+  const g = {};
+  for (const x of sorties) {
+    const nom = String(x.nom || '').replace(/\s*[-–:]?\s*\d+([.,]\d+)?\s*€/g, '').trim() || x.poste || 'Autre';
+    const c = cleNom(nom) || nom;
+    g[c] = g[c] || { nom, montant: 0, fois: 0 };
+    g[c].montant += x.montant; g[c].fois++;
+  }
+  return Object.values(g).filter(x => x.montant > 0).sort((x, y) => y.montant - x.montant);
+}
+
 export function bilanAnnee(archives, annee, regles = null) {
   const parMois = Object.fromEntries((archives || []).filter(a => String(a.mois || '').startsWith(`${annee}-`)).map(a => [a.mois, a]));
   const comptes = Object.keys(parMois).filter(k => moisDetaille(parMois[k])).sort();
   if (!comptes.length) return null;
   const premier = Number(comptes[0].slice(5)), dernier = Number(comptes[comptes.length - 1].slice(5));
-  const mois = [], cats = {}, lignes = {};
+  const mois = [], cats = {}, lignes = {}, depensees = [];
   let revenus = 0, depenses = 0, investi = 0;
   for (let m = premier; m <= dernier; m++) {
     const a = parMois[cle(annee, m)];
     if (!moisDetaille(a)) { mois.push({ mois: cle(annee, m), reste: null }); continue; }
     const b = bilanBucketsArchive(a, regles);
     for (const x of b.sorties) { const c = cleNom(x.nom) || cleNom(x.poste), l = lignes[x.classe + c] = lignes[x.classe + c] || { cle: c, nom: x.nom, poste: x.poste, classe: x.classe, montant: 0, fois: 0 }; l.montant += x.montant; l.fois++; }
+    depensees.push(...b.sorties.filter(x => x.classe === 'depense'));
     revenus += b.revenus; depenses += b.depenses; investi += b.investi;
     for (const [c, v] of Object.entries(b.cats)) cats[c] = (cats[c] || 0) + v;
     mois.push({ mois: cle(annee, m), revenus: b.revenus, depenses: b.depenses, investi: b.investi, reste: b.reste });
@@ -124,6 +137,8 @@ export function bilanAnnee(archives, annee, regles = null) {
     revenus, depenses, investi, reste: revenus - depenses,
     lignes: Object.values(lignes).sort((x, y) => y.montant - x.montant),
     categories: autres > 0 ? [...tete, ['Le reste', autres]] : tete,
+    autres: triees.slice(tete.length),
+    postes: Object.fromEntries(triees.map(([c]) => [c, parNom(depensees.filter(x => x.poste === c))])),
   };
 }
 
@@ -188,21 +203,21 @@ export function placementsAnnee(serie, annee, { gains = 0 } = {}) {
   return { debut, fin, verse, marches: fin - debut - verse, points: pts };
 }
 
-/** Dépenses ponctuelles rattachées aux enfants (« Pour qui ? »). Rien avant deux
- *  mois d'usage : un seul achat ne fait pas un bilan. */
-export function enfantsAnnee(archives, annee) {
-  const parQui = {}, cats = {}, mois = new Set();
-  for (const a of archives || []) {
-    if (!String(a.mois || '').startsWith(`${annee}-`)) continue;
-    for (const o of a.operations || []) {
-      if (!o.pour || o.pour === 'moi' || /^(virement|investissement|ndf)$/i.test(o.categorie || '')) continue;
-      const m = Number(o.montant) || 0;
-      parQui[o.pour] = { id: o.pour, nom: o.pourNom || '', total: (parQui[o.pour]?.total || 0) + m };
-      cats[o.categorie || 'Autre'] = (cats[o.categorie || 'Autre'] || 0) + m;
-      mois.add(a.mois);
-    }
-  }
-  if (mois.size < 2) return null;
-  const enfants = Object.values(parQui).sort((x, y) => y.total - x.total);
-  return { enfants, total: enfants.reduce((t, e) => t + e.total, 0), categories: Object.entries(cats).sort((x, y) => y[1] - x[1]).slice(0, 4) };
+/** Dépenses rattachées à quelqu'un (« Pour qui ? »), par personne : mois clos et
+ *  mois en cours, pour que ce soit visible dès le premier achat tagué. */
+export function pourQuiAnnee(etat, annee, regles = null) {
+  const archives = (etat.archiveDepenses || []).filter(a => String(a.mois || '').startsWith(`${annee}-`));
+  const clos = new Set(archives.map(a => a.mois));
+  const enCours = (etat.suiviDepenses || []).filter(o => String(o.date || '').startsWith(`${annee}-`) && !clos.has(String(o.date).slice(0, 7)));
+  const ops = [...archives.flatMap(a => (a.operations || []).map(o => ({ ...o, _m: a.mois }))), ...enCours.map(o => ({ ...o, _m: String(o.date).slice(0, 7) }))]
+    .filter(o => o.pour && Number(o.montant) > 0 && classer({ nom: o.description, categorie: o.categorie }, regles) === 'depense');
+  if (!ops.length) return null;
+  const parQui = {};
+  for (const o of ops) (parQui[o.pour] = parQui[o.pour] || { id: o.pour, nom: o.pourNom || '', ops: [] }).ops.push(o);
+  const personnes = Object.values(parQui).map(x => ({
+    id: x.id, nom: x.nom,
+    total: x.ops.reduce((t, o) => t + Number(o.montant), 0),
+    lignes: parNom(x.ops.map(o => ({ nom: o.description, poste: o.categorie, montant: Number(o.montant) }))),
+  })).sort((x, y) => y.total - x.total);
+  return { personnes, total: personnes.reduce((t, x) => t + x.total, 0), depuis: ops.map(o => o._m).sort()[0] };
 }

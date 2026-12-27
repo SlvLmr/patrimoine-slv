@@ -1,9 +1,9 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227b';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227b';
-import { figerSiBesoin } from '../plan.js?v=20261227b';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261227b';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227b';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227b';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227c';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227c';
+import { figerSiBesoin } from '../plan.js?v=20261227c';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261227c';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227c';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227c';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
