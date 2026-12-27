@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261226e';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261227a';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261226e';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261227a';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -710,6 +710,26 @@ async function reconstituerHistorique(store) {
   }
   if (!couvertes) return null;
   return { jours, totV, totI, totVF, totIF, parLigne, note };
+}
+
+// Pour le bilan de l'année : mes placements jour par jour (hors enfants) et leur
+// valeur du moment. Lecture seule ; les cours manquants sont demandés d'abord.
+export async function historiquePlacements(store) {
+  const lignes = store.get('perfLive')?.lignes || [];
+  if (!lignes.length) return null;
+  const cache = lireCache(CACHE_COURS);
+  const manque = lignes.filter(l => ((l.regime === 'auto' && l.isin) || (l.regime === 'crypto' && l.coinId)) && !(Number(cache[cleCours(l)]?.prix) > 0));
+  if (manque.length) {
+    const lus = await Promise.allSettled(manque.map(l => fetchQuote(l)));
+    const frais = lireCache(CACHE_COURS);
+    lus.forEach((r, k) => { if (r.status === 'fulfilled') frais[cleCours(manque[k])] = r.value; });
+    ecrireCache(CACHE_COURS, frais);
+  }
+  const h = await reconstituerHistorique(store);
+  if (!h) return null;
+  const aJour = lireCache(CACHE_COURS);
+  const actuel = lignes.filter(l => !titulaireDe(l)).map(l => valoriser(l, aJour)).reduce((t, r) => t + (r.ok ? r.valeur : 0), 0);
+  return { jours: h.jours, v: h.totV, i: h.totI, actuel };
 }
 
 // Gain sur une periode (Infinity = depuis le debut) pour une paire de series v/i

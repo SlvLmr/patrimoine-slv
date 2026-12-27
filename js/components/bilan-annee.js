@@ -1,0 +1,277 @@
+// Horizon — « Ton 2026 » : le bilan de l'année, raconté en quelques écrans.
+// La nuit au premier écran, le soleil se lève à mesure qu'on avance.
+// Lecture seule : rien n'est écrit dans les données. Les montants sont la somme
+// des bilans mensuels (js/bilan.js) ; ce qui manque est dit, jamais estimé.
+import { bilanAnnee, placementsAnnee, enfantsAnnee } from '../bilan.js?v=20261227a';
+import { lirePlans } from '../plan.js?v=20261227a';
+import { planPropose } from './plan-reel.js?v=20261227a';
+import { historiquePlacements } from './performance-live.js?v=20261227a';
+import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261227a';
+import { showToast } from '../utils.js?v=20261227a';
+
+const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const E = (v) => `${Math.abs(Math.round(v)).toLocaleString('fr-FR')}\u00a0€`;
+const S = (v) => `${v < 0 ? '−' : '+'}${E(v)}`;
+const nomMois = (cle, opt = { month: 'long' }) => new Date(Number(cle.slice(0, 4)), Number(cle.slice(5, 7)) - 1, 1).toLocaleDateString('fr-FR', opt);
+const enListe = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}`);
+const elision = (mois) => (/^[aeiouéèêyh]/i.test(mois) ? `d’${mois}` : `de ${mois}`);
+
+// ── Lumière : du bout de la nuit au plein jour (6 ciels, soleil et collines assortis) ──
+const CIELS = [
+  { ciel: '#101D30 0%,#233654 46%,#6A4C52 76%,#C98458 100%', nuit: true, y: 205, disque: '#F6C27A', loin: '#1B2A40', pres: '#0F1B2C' },
+  { ciel: '#1B2E4B 0%,#3A4A69 50%,#8E6460 78%,#DD9C68 100%', nuit: true, y: 150, disque: '#F6C27A', loin: '#3B3A4C', pres: '#232B3F' },
+  { ciel: '#C3D0DC 0%,#EEDCC6 52%,#F8D9AE 100%', y: 118, disque: '#FFF4DA', loin: '#C79A72', pres: '#9C7355' },
+  { ciel: '#D3DEE6 0%,#F5E9D8 56%,#FBE3BE 100%', y: 84, disque: '#FFF4DA', loin: '#C9A77C', pres: '#94795A' },
+  { ciel: '#DEE8ED 0%,#F9F1E4 58%,#FDEBCD 100%', y: 50, disque: '#FFF4DA', loin: '#B9B08A', pres: '#7E8468' },
+  { ciel: '#E6EFF2 0%,#FCF7EE 60%,#FFF1D8 100%', y: 18, disque: '#FFF4DA', loin: '#9FB18C', pres: '#66805F' },
+];
+const LOIN = 'M0 176 C70 150 118 166 176 158 S300 122 390 146 V230 H0Z';
+const PRES = 'M0 204 C84 184 150 208 224 196 S338 178 390 188 V230 H0Z';
+const cielDe = (k, n) => (k < 2 ? k : Math.round(2 + (k - 2) * 3 / Math.max(1, n - 3)));
+
+// ── Écrans ──
+function ouverture(b) {
+  const de = nomMois(b.premier), a = nomMois(b.dernier);
+  const trous = b.manquants.map(m => nomMois(m)), sans = b.sansDetail.filter(m => !b.manquants.includes(m)).map(m => nomMois(m));
+  return `
+    <h2 class="geant">Ton<br>${b.annee}</h2>
+    <p>${b.nb} mois clôturés, ${elision(de)} à ${a}.<br>Voilà ce que ça donne.</p>
+    ${!b.complet ? `<p class="menu">${b.dernier.endsWith('-11') ? 'Décembre s’ajoutera à la clôture.' : 'Les mois suivants s’ajouteront à chaque clôture.'}</p>` : ''}
+    ${trous.length ? `<p class="menu">Il manque ${enListe(trous)}, sans détail dans tes archives : ${trous.length > 1 ? 'je ne les ai pas comptés' : 'je ne l’ai pas compté'}.</p>` : ''}
+    ${sans.length ? `<p class="menu">${enListe(sans).replace(/^./, c => c.toUpperCase())} : archivé${sans.length > 1 ? 's' : ''} sans détail, donc non compté${sans.length > 1 ? 's' : ''}.</p>` : ''}`;
+}
+
+function misDeCote(b) {
+  if (!(b.revenus > 0)) return null; // sans revenus saisis, parler d'épargne n'aurait pas de sens
+  const vals = b.mois.map(m => m.reste).filter(v => v != null);
+  // Une seule échelle au-dessus et au-dessous de zéro : un mois dans le rouge garde sa vraie taille
+  const max = Math.max(...vals, 0), min = Math.min(...vals, 0), H = 136, px = (v) => Math.abs(v) / (max - min || 1) * H;
+  const barres = b.mois.map(m => `
+    <div class="${b.meilleur && m.mois === b.meilleur.mois ? 'top' : ''}" title="${esc(nomMois(m.mois))} : ${m.reste == null ? 'pas de détail' : (m.reste < 0 ? '−' : '') + E(m.reste)}">
+      <div class="haut" style="height:${px(max).toFixed(0)}px">${m.reste > 0 ? `<b style="height:${Math.max(3, px(m.reste)).toFixed(0)}px"></b>` : ''}</div>
+      <div class="bas" style="height:${px(min).toFixed(0)}px">${m.reste < 0 ? `<b style="height:${Math.max(3, px(m.reste)).toFixed(0)}px"></b>` : ''}</div>
+      <span>${esc(nomMois(m.mois).charAt(0).toUpperCase())}</span>
+    </div>`).join('');
+  return `
+    <h3>${b.reste >= 0 ? 'Tu as mis de côté' : 'Tu as puisé dans tes réserves'}</h3>
+    <h2>${E(b.reste)}</h2>
+    <p>${b.reste >= 0 ? `${Math.round(b.taux)}\u00a0% de tes revenus.` : 'Tes dépenses ont dépassé tes revenus.'}</p>
+    <div class="ba-mois">${barres}</div>
+    ${b.meilleur ? `<p class="note">Ton meilleur mois : ${esc(nomMois(b.meilleur.mois))}, avec ${E(b.meilleur.reste)}.</p>` : ''}`;
+}
+
+function depense(b) {
+  if (!(b.depenses > 0)) return null;
+  const max = Math.max(...b.categories.map(([, v]) => v), 1);
+  return `
+    <h3>Tu as dépensé</h3>
+    <h2>${E(b.depenses)}</h2>
+    <div class="ba-cats">${b.categories.map(([c, v]) => `
+      <div><p><span>${esc(c)}</span><b>${E(v)}</b></p><span class="ba-jauge"><i style="width:${Math.max(2, v / max * 100).toFixed(0)}%"></i></span></div>`).join('')}</div>
+    <p class="note">Soit ${E(b.depenses / b.nb)} par mois en moyenne.</p>`;
+}
+
+function courbe(points) {
+  const W = 326, H = 150, max = Math.max(...points), min = Math.min(...points), d = max - min || 1;
+  const xy = points.map((v, k) => [k / Math.max(1, points.length - 1) * W, H - 6 - (v - min) / d * (H - 18)]);
+  const t = 'M' + xy.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
+  const [fx, fy] = xy[xy.length - 1];
+  return `<svg class="ba-courbe" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${t} L${W} ${H} L0 ${H}Z" fill="#1F3A5F" opacity=".1"/><path d="${t}" fill="none" stroke="#1F3A5F" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M${fx - .01} ${fy} h.01" stroke="#FCFBF9" stroke-width="13" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M${fx - .01} ${fy} h.01" stroke="#B9A05C" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function placements(etat) {
+  if (etat.enCours) return `<h3>Tes placements</h3><div class="ba-attente">Je lis les cours…</div>`;
+  const p = etat.p;
+  if (!p) return `<h3>Tes placements</h3><p style="margin-top:14px">Les cours ne répondent pas pour le moment. Tu retrouveras le détail dans Performance.</p>`;
+  const part = p.verse > 0 && p.marches >= 0;
+  return `
+    <h3>${p.evolution >= 0 ? 'Tes placements ont pris' : 'Tes placements ont reculé de'}</h3>
+    <h2>${p.evolution >= 0 ? S(p.evolution) : E(p.evolution)}</h2>
+    <p>${p.debut > 0 ? `De ${E(p.debut)} à ${E(p.fin)}.` : `Partis de zéro, ils valent ${E(p.fin)}.`}</p>
+    ${courbe(p.points)}
+    ${part ? `<div class="ba-part"><i style="flex:${Math.max(p.verse, 1)};background:#1F3A5F"></i><i style="flex:${Math.max(p.marches, 0)};background:#B9A05C"></i></div>` : '<div style="height:14px"></div>'}
+    <div class="ba-parts"><span><b>${E(p.verse)}</b> viennent de toi</span><span><b>${p.marches < 0 ? '−' : ''}${E(p.marches)}</b> des marchés</span></div>`;
+}
+
+function enfants(store, e) {
+  const cibles = ciblesPourQui(store);
+  return `
+    <h3>Pour les enfants</h3>
+    <h2>${E(e.total)}</h2>
+    <p>de dépenses ponctuelles.</p>
+    <div class="ba-enf">${e.enfants.slice(0, 4).map(x => {
+      const c = cibles.find(y => y.id === x.id), hex = TEINTES[c?.teinte] || TEINTES.or;
+      return `<div><em style="color:${hex};background:${hex}24">${esc(c?.nom || x.nom || 'Enfant')}</em><b>${E(x.total)}</b></div>`;
+    }).join('')}</div>
+    <div class="ba-lignes">${e.categories.slice(0, 3).map(([c, v]) => `<p><span>${esc(c)}</span><b>${E(v)}</b></p>`).join('')}</div>`;
+}
+
+function cap(b, objectif, voirMois) {
+  const suivante = b.annee + 1;
+  return `
+    <h3>${objectif ? `Cap sur ${suivante}` : 'Voilà pour'}</h3>
+    <h2>${objectif ? E(objectif) : b.annee}</h2>
+    <p>${objectif ? 'C’est ton plan pour la fin de l’année, hors immobilier.' : 'Merci d’avoir tenu tes comptes toute l’année.'}</p>
+    ${objectif ? `<div class="ba-carte"><b>Premier point d’étape</b>La clôture de janvier. Tu verras si tu es en avance.</div>` : ''}
+    <button type="button" class="ba-or" data-ba="image">Garder cette image</button>
+    <button type="button" class="ba-lien" data-ba="${voirMois ? 'mois' : 'fermer'}">${voirMois ? 'Voir le bilan de décembre' : 'Fermer'}</button>`;
+}
+
+function objectifDe(store, annee) {
+  try {
+    const plan = lirePlans(store)[annee] || planPropose(store);
+    if (!plan || plan.annee !== annee) return null;
+    const v = plan.points[plan.points.length - 1].v;
+    return v > 0 ? v : null;
+  } catch (e) { return null; }
+}
+
+// ── Image à garder : 1080 × 1920, dessinée sur l'appareil, jamais envoyée ──
+async function imageBilan(b, p) {
+  await Promise.allSettled(['600 40px Fraunces', 'italic 600 40px Fraunces', '500 40px Inter', '600 40px Inter'].map(f => document.fonts.load(f)));
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
+  const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 1920);
+  CIELS[3].ciel.split(/,(?=#)/).forEach(t => { const [c, pos] = t.split(' '); g.addColorStop(parseFloat(pos) / 100, c); });
+  x.fillStyle = g; x.fillRect(0, 0, 1080, 1920);
+  const h = x.createRadialGradient(790, 1380, 20, 790, 1380, 380); h.addColorStop(0, 'rgba(255,233,190,.95)'); h.addColorStop(1, 'rgba(255,213,145,0)');
+  x.fillStyle = h; x.fillRect(300, 950, 780, 900);
+  x.fillStyle = '#FFF4DA'; x.beginPath(); x.arc(790, 1380, 88, 0, 7); x.fill();
+  x.save(); x.translate(0, 1920 - 230 * 2.77); x.scale(2.77, 2.77); x.fillStyle = CIELS[3].loin; x.fill(new Path2D(LOIN)); x.fillStyle = CIELS[3].pres; x.fill(new Path2D(PRES)); x.restore();
+  const ecrire = (t, y, police, coul = '#1F242B', px = 96) => { x.font = police; x.fillStyle = coul; x.fillText(t, px, y); return px + x.measureText(t).width; };
+  const F = "Fraunces, Georgia, serif", I = 'Inter, sans-serif';
+  let fx = ecrire('Hor', 150, `600 58px ${F}`); fx = ecrire('i', 150, `italic 600 58px ${F}`, '#947A36', fx); ecrire('zon', 150, `600 58px ${F}`, '#1F242B', fx);
+  ecrire(`Ton ${b.annee}`, 372, `600 168px ${F}`);
+  ecrire(`${b.nb} mois, ${elision(nomMois(b.premier))} à ${nomMois(b.dernier)}`, 446, `500 40px ${I}`, '#39414C');
+  let y = 610;
+  const bloc = (titre, val, sous) => { ecrire(titre, y, `500 40px ${I}`, '#39414C'); ecrire(val, y + 110, `600 112px ${F}`); if (sous) ecrire(sous, y + 168, `500 36px ${I}`, '#39414C'); y += 290; };
+  if (b.revenus > 0) bloc(b.reste >= 0 ? 'Mis de côté' : 'Puisé dans mes réserves', E(b.reste), b.reste >= 0 ? `${Math.round(b.taux)}\u00a0% de mes revenus` : '');
+  if (p) bloc('Mes placements', `${p.evolution < 0 ? '−' : '+'}${E(p.evolution)}`, `dont ${E(p.verse)} versés`);
+  if (y < 1200) bloc('Dépensé', E(b.depenses), `${E(b.depenses / b.nb)} par mois`);
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+
+// ── Le récit ──
+export function ouvrirBilanAnnee(store, annee, { voirMois = null } = {}) {
+  const archives = store.get('archiveDepenses') || [];
+  const b = bilanAnnee(archives, annee);
+  if (!b || document.querySelector('.ba')) return;
+  const etatP = { enCours: true, p: null };
+  const ecrans = [() => ouverture(b)];
+  if (misDeCote(b)) ecrans.push(() => misDeCote(b));
+  if (depense(b)) ecrans.push(() => depense(b));
+  let ecranP = -1;
+  if ((store.get('perfLive')?.lignes || []).length) { ecranP = ecrans.length; ecrans.push(() => placements(etatP)); }
+  const enf = enfantsAnnee(archives, annee);
+  if (enf) ecrans.push(() => enfants(store, enf));
+  const objectif = objectifDe(store, annee + 1);
+  ecrans.push(() => cap(b, objectif, voirMois));
+  const n = ecrans.length;
+
+  const el = document.createElement('div');
+  el.className = 'ba';
+  el.dataset.nuit = 'non'; // sa propre lumière : le mode sombre ne le recolore pas
+  const chevron = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  el.innerHTML = `
+    <button type="button" class="ba-fleche" data-ba="prec" aria-label="Écran précédent">${chevron('M15 5l-7 7 7 7')}</button>
+    <div class="ba-cadre" role="dialog" aria-modal="true" aria-label="Ton ${annee}" tabindex="-1">
+      ${CIELS.map(c => `<div class="ba-ciel" style="background:linear-gradient(180deg,${c.ciel})"></div>`).join('')}
+      <svg class="ba-sol" viewBox="0 0 390 230" preserveAspectRatio="none" aria-hidden="true">
+        <defs><radialGradient id="ba-halo"><stop offset="0" stop-color="#FFE9BE" stop-opacity=".95"/><stop offset="1" stop-color="#FFD591" stop-opacity="0"/></radialGradient></defs>
+        <g class="soleil"><circle cx="286" cy="0" r="110" fill="url(#ba-halo)"/><circle class="disque" cx="286" cy="0" r="31"/></g>
+        <path class="loin" d="${LOIN}"/><path class="pres" d="${PRES}"/>
+      </svg>
+      <div class="ba-pas" aria-hidden="true">${ecrans.map(() => '<i></i>').join('')}</div>
+      <button type="button" class="ba-zone prec" data-ba="prec" aria-label="Écran précédent" tabindex="-1"></button>
+      <button type="button" class="ba-zone suiv" data-ba="suiv" aria-label="Écran suivant"></button>
+      <button type="button" class="ba-x" data-ba="fermer" aria-label="Fermer">${chevron('M6 6l12 12M18 6L6 18')}</button>
+      <div class="ba-ecran" aria-live="polite"></div>
+    </div>
+    <button type="button" class="ba-fleche" data-ba="suiv" aria-label="Écran suivant">${chevron('M9 5l7 7-7 7')}</button>`;
+  document.body.append(el);
+
+  const cadre = el.querySelector('.ba-cadre'), avantFocus = document.activeElement;
+  const barre = document.querySelector('meta[name="theme-color"]'), teinteBarre = barre?.content;
+  const defile = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
+  let k = 0;
+
+  const montrer = (cible) => {
+    k = Math.max(0, Math.min(n - 1, cible));
+    const c = CIELS[k === n - 1 ? 5 : cielDe(k, n)];
+    el.querySelectorAll('.ba-ciel').forEach((x, i) => x.classList.toggle('la', CIELS[i] === c));
+    el.querySelector('.soleil').style.transform = `translateY(${c.y}px)`;
+    for (const q of ['disque', 'loin', 'pres']) el.querySelector('.' + q).setAttribute('fill', c[q]);
+    cadre.classList.toggle('nuit', !!c.nuit);
+    el.querySelectorAll('.ba-pas i').forEach((x, i) => x.classList.toggle('fait', i <= k));
+    el.querySelectorAll('[data-ba="prec"]').forEach(x => { x.disabled = k === 0; });
+    el.querySelectorAll('[data-ba="suiv"]').forEach(x => { x.disabled = k === n - 1; });
+    if (barre) barre.content = c.ciel.slice(0, 7);
+    const vieux = el.querySelector('.ba-ecran'), neuf = vieux.cloneNode(false); // relance l'apparition
+    neuf.innerHTML = ecrans[k]();
+    vieux.replaceWith(neuf);
+  };
+
+  let ferme = false;
+  const fermer = (parRetour) => {
+    if (ferme) return;
+    ferme = true;
+    document.removeEventListener('keydown', touches, true);
+    window.removeEventListener('popstate', retour);
+    if (!parRetour && history.state?.ba) history.back();
+    document.body.style.overflow = defile;
+    if (barre && teinteBarre) barre.content = teinteBarre;
+    el.classList.remove('ouvert');
+    setTimeout(() => el.remove(), 260);
+    avantFocus?.focus?.({ preventScroll: true });
+  };
+  const retour = () => fermer(true); // bouton « retour » du téléphone
+  const touches = (e) => {
+    if (e.key === 'Escape') fermer();
+    else if (e.key === 'ArrowRight') montrer(k + 1);
+    else if (e.key === 'ArrowLeft') montrer(k - 1);
+    else if (e.key === 'Tab') { // le focus reste dans le récit
+      const f = [...el.querySelectorAll('button:not([disabled]):not([tabindex="-1"])')].filter(x => x.offsetParent);
+      const i = f.indexOf(document.activeElement);
+      e.preventDefault();
+      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+    } else return;
+    e.stopPropagation();
+  };
+  history.pushState({ ba: 1 }, '');
+  window.addEventListener('popstate', retour);
+  document.addEventListener('keydown', touches, true);
+
+  let x0 = null, glisse = false;
+  cadre.addEventListener('pointerdown', (e) => { x0 = e.clientX; glisse = false; });
+  cadre.addEventListener('pointerup', (e) => {
+    const d = x0 == null ? 0 : e.clientX - x0; x0 = null;
+    if (Math.abs(d) > 45) { glisse = true; montrer(k + (d < 0 ? 1 : -1)); }
+  });
+  el.addEventListener('click', async (e) => {
+    if (glisse) { glisse = false; return; }
+    const quoi = e.target.closest('[data-ba]')?.dataset.ba;
+    if (quoi === 'suiv') montrer(k + 1);
+    else if (quoi === 'prec') montrer(k - 1);
+    else if (quoi === 'fermer' || e.target === el) fermer();
+    else if (quoi === 'mois') { fermer(); voirMois(); }
+    else if (quoi === 'image') {
+      const blob = await imageBilan(b, etatP.p).catch(() => null);
+      if (!blob) { showToast('L’image n’a pas pu être créée.', 'error'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `Horizon-${annee}.png`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      showToast('Image enregistrée sur ton appareil ✓', 'success', 3000);
+    }
+  });
+
+  montrer(0);
+  requestAnimationFrame(() => { el.classList.add('ouvert'); cadre.focus({ preventScroll: true }); });
+
+  // Les cours se lisent pendant l'ouverture ; l'écran se complète tout seul
+  if (ecranP >= 0) {
+    Promise.race([historiquePlacements(store), new Promise(r => setTimeout(r, 15000, null))])
+      .then(h => { etatP.p = h ? placementsAnnee(h, annee, { actuel: h.actuel }) : null; })
+      .catch(() => { etatP.p = null; })
+      .finally(() => { etatP.enCours = false; if (!ferme && k === ecranP) montrer(k); });
+  }
+}

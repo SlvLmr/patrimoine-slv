@@ -1,7 +1,9 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261226e';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226e';
-import { figerSiBesoin } from '../plan.js?v=20261226e';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261226e';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261227a';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227a';
+import { figerSiBesoin } from '../plan.js?v=20261227a';
+import { bilanBucketsArchive, anneesAvecBilan } from '../bilan.js?v=20261227a';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261227a';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261227a';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -345,67 +347,6 @@ function getPreviousMonthKey() {
   const [y, m] = getCurrentMonthKey().split('-').map(Number);
   const prev = new Date(y, m - 2, 1);
   return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-}
-
-// ============================================================
-// BILAN DE CLÔTURE — agrégats d'un mois archivé
-// Hors virements internes entre comptes ; l'investi est séparé des dépenses.
-// ============================================================
-function bilanBucketsArchive(a) {
-  if (!a) return null;
-  const num = (v) => Number(v) || 0;
-  const meta = a.meta || {};
-  const conf = a.trRecurringConfirmed || {};
-  const estTransfertNom = (nom) => /virement|livret/i.test(nom || '');
-  const mensuellesCochees = (a.depMensuelles || []).filter(d => (a.cochees || []).includes(d.id));
-
-  // Revenus réels : opérations revenus (hors virements) + intérêts TR.
-  // Les apports mensuels récurrents sont des transferts entre tes comptes par défaut : ils ne comptent
-  // en revenus que si leur moyen de paiement dit explicitement autre chose qu'un virement.
-  const apportReel = (d) => d.paiement && d.paiement !== 'virement' && !estTransfertNom(d.nom);
-  let apportsReels = ((a.revMensuelsTR || []).filter(r => (conf.revenues || []).includes(r.id) && apportReel(r))).reduce((s, r) => s + num(r.montant), 0);
-  apportsReels += (meta.apportsCIC || []).filter(x => (meta.apportsCICCoches || []).includes(x.id) && apportReel(x)).reduce((s, x) => s + num(x.montant), 0);
-  Object.entries(meta.apportsExtra || {}).forEach(([bid, lignes]) => {
-    apportsReels += (lignes || []).filter(x => ((meta.extraApCochees || {})[bid] || []).includes(x.id) && apportReel(x)).reduce((s, x) => s + num(x.montant), 0);
-  });
-  const revenus = (a.revenus || []).filter(r => (r.categorie || '') !== 'Virement').reduce((s, r) => s + num(r.montant), 0)
-    + num(meta.trInterets) + apportsReels;
-
-  // Investi : DCA confirmés + opérations « Investissement » + lignes livret/invest CIC + Saveback + Round-up
-  const dcaConf = (a.dcaTR || []).filter(d => (conf.expenses || []).includes(d.id)).reduce((s, d) => s + num(d.montant), 0);
-  const opsInvest = (a.operations || []).filter(o => (o.categorie || '') === 'Investissement').reduce((s, o) => s + num(o.montant), 0);
-  const mensInvest = mensuellesCochees.filter(d => d.paiement === 'investissement' || /livret/i.test(d.nom || '')).reduce((s, d) => s + num(d.montant), 0);
-  let investi = dcaConf + opsInvest + mensInvest + num(meta.trSaveback) + num(meta.trRoundup);
-
-  // Dépenses réelles : opérations (hors Virement/Investissement) + mensuelles CIC cochées (hors transferts) + abonnements TR confirmés
-  const opsDep = (a.operations || []).filter(o => !/^(virement|investissement)$/i.test(o.categorie || '')).reduce((s, o) => s + num(o.montant), 0);
-  let mensDep = mensuellesCochees.filter(d => d.paiement !== 'investissement' && d.paiement !== 'virement' && !estTransfertNom(d.nom)).reduce((s, d) => s + num(d.montant), 0);
-  // Mensuelles cochées des banques supplémentaires (archivées dans meta)
-  let mensXInv = 0;
-  Object.entries(meta.mensuellesExtra || {}).forEach(([bid, lignes]) => {
-    (lignes || []).filter(d => ((meta.extraMensCochees || {})[bid] || []).includes(d.id)).forEach(d => {
-      if (d.paiement === 'investissement' || /livret/i.test(d.nom || '')) mensXInv += num(d.montant);
-      else if (d.paiement !== 'virement' && !estTransfertNom(d.nom)) mensDep += num(d.montant);
-    });
-  });
-  const abosConf = (a.prelevTR || []).filter(p => (conf.prelevements || []).includes(p.id)).reduce((s, p) => s + num(p.montant), 0);
-  const depenses = opsDep + mensDep + abosConf;
-  investi += mensXInv;
-
-  const reste = revenus - depenses;
-  const taux = revenus > 0 ? (reste / revenus) * 100 : null;
-
-  // Dépenses par catégorie
-  const cats = {};
-  (a.operations || []).forEach(o => {
-    const c = o.categorie || 'Autre';
-    if (/^(virement|investissement)$/i.test(c)) return;
-    cats[c] = (cats[c] || 0) + num(o.montant);
-  });
-  if (mensDep > 0) cats['Charges fixes'] = (cats['Charges fixes'] || 0) + mensDep;
-  if (abosConf > 0) cats['Abonnements'] = (cats['Abonnements'] || 0) + abosConf;
-
-  return { revenus, depenses, investi, reste, taux, cats };
 }
 
 function bilanHeaderHtml(a, prev) {
@@ -1256,6 +1197,14 @@ export function render(store) {
             <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
             Clôturer le mois
           </button>
+          ${(() => { // Le bilan de l'année s'invite en haut de page en décembre et janvier
+            const d = new Date(), an = d.getMonth() === 11 ? d.getFullYear() : d.getMonth() === 0 ? d.getFullYear() - 1 : null;
+            return an && anneesAvecBilan(archives).includes(an) ? `
+          <button data-bilan-annee="${an}" class="btn-ghost">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0110 0M12 6V4M5.5 9.5L4 8M18.5 9.5L20 8"/></svg>
+            Ton ${an}
+          </button>` : '';
+          })()}
         </div>
       </div>
 
@@ -1702,6 +1651,7 @@ export function render(store) {
               <svg class="w-3 h-3 text-gray-600 transition-transform group-open/arch:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
               <span class="text-sm font-semibold text-gray-300">${y}</span>
               <span class="text-[10px] text-gray-600">${byYear[y].length} mois</span>
+              ${anneesAvecBilan(archives).includes(Number(y)) ? `<button data-bilan-annee="${y}" class="ml-auto text-xs font-semibold text-accent-amber hover:opacity-75 transition px-2 py-1">Voir ton ${y}</button>` : ''}
             </summary>
             <div class="flex flex-wrap gap-1.5 pl-5 pt-1.5 pb-1">
               ${byYear[y].map(a => `
@@ -4175,8 +4125,15 @@ export function mount(store, navigate) {
   if (_bilanApresCloture) {
     const mk = _bilanApresCloture;
     _bilanApresCloture = null;
-    showArchiveDetail(mk);
+    const an = Number(mk.slice(0, 4));
+    // Décembre clos : le récit de l'année, qui mène au bilan du mois
+    if (mk.endsWith('-12') && anneesAvecBilan(store.get('archiveDepenses')).includes(an)) ouvrirBilanAnnee(store, an, { voirMois: () => showArchiveDetail(mk) });
+    else showArchiveDetail(mk);
   }
+  document.querySelectorAll('[data-bilan-annee]').forEach(b => b.addEventListener('click', (e) => {
+    e.preventDefault(); // le bouton vit aussi dans l'en-tête repliable des archives
+    ouvrirBilanAnnee(store, Number(b.dataset.bilanAnnee));
+  }));
 
   // ---- Déclôturer le dernier mois clôturé (clôture faite par erreur) ----
   document.querySelectorAll('[data-unclose]').forEach(btn => {

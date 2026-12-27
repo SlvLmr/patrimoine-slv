@@ -1,11 +1,11 @@
 // Projection — « Suis-je en avance sur mon plan ? »
 // Rien ne s'écrit à l'affichage : le plan se fige à la clôture de décembre
 // (voir suivi-depenses.js) ou sur clic du bouton, jamais tout seul.
-import { confirmModal, showToast } from '../utils.js?v=20261226e';
+import { confirmModal, showToast } from '../utils.js?v=20261227a';
 import { createChart } from '../charts/chart-config.js';
-import { fmtAxeEuro, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261226e';
-import { calculerPlan, comparerAuPlan, lirePlans, planActif } from '../plan.js?v=20261226e';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261226e';
+import { fmtAxeEuro, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261227a';
+import { calculerPlan, comparerAuPlan, lirePlans, planActif } from '../plan.js?v=20261227a';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261227a';
 
 const VERT = '#2F6B4F', ROUGE = '#8F3A44';
 const nomMois = (m, long) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('fr-FR', long ? { month: 'long', year: 'numeric' } : { month: 'short' });
@@ -21,7 +21,7 @@ function reelMaintenant(store) {
   return (Number(soldes.cic) || 0) + (Number(soldes.tr) || 0) + extras + epargne + plac;
 }
 
-function planPropose(store) {
+export function planPropose(store) {
   const d = new Date(), a = d.getFullYear(), m = d.getMonth() + 1;
   const annee = m === 12 ? a + 1 : a;
   // On part de la fin du mois précédent (ou de décembre en cours pour l'an prochain)
