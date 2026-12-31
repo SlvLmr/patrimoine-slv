@@ -741,12 +741,20 @@ export function computeProjection(store, overrides = {}) {
   // Ancrage sur les actualisations passees : une cloture validee pour une annee
   // deja ecoulee (ex. "fin 2026" saisie debut janvier 2027) sert d'etat initial,
   // sinon elle serait ignoree des que l'annee calendaire a tourne.
+  let moisEpar0 = remainingMonths, moisImmo0 = remainingMonths;
   Object.keys(actualisations).map(Number).filter(y => y >= 2000 && y < currentCalendarYear).sort((a, b) => a - b).forEach(py => {
     const actu = actualisations[String(py)];
     if (!actu) return;
+    // Base au 31 décembre dernier : l'année en cours se projette alors sur 12 mois
+    // entiers, quel que soit le mois où l'on regarde (sinon « fin 2027 » perdrait
+    // un mois de versements à chaque mois qui passe)
+    const veille = py === currentCalendarYear - 1;
+    if (veille && actu.epargne !== undefined) moisEpar0 = 12;
+    if (veille && actu.immobilier !== undefined) moisImmo0 = 12;
     if (actu.placements || actu.apports) {
       placSims.forEach(ps => {
         if (ps.id === '__cto_overflow__') return;
+        if (veille && actu.placements && actu.placements[ps.id] !== undefined) ps.mois0 = 12;
         const realApports = actu.apports && actu.apports[ps.id] !== undefined ? Number(actu.apports[ps.id]) : undefined;
         if (realApports !== undefined) ps.totalApports = realApports;
         if (actu.placements && actu.placements[ps.id] !== undefined) {
@@ -766,6 +774,9 @@ export function computeProjection(store, overrides = {}) {
     if (actu.surplus !== undefined) surplus = Number(actu.surplus);
     if (actu.donation !== undefined) donation = Number(actu.donation);
   });
+  // Plafond du PEA : compté depuis la même base que les versements à venir
+  if (placSims.some(ps => ps.mois0)) peaApportsCumules = placSims.filter(ps => ps.groupKey.startsWith('PEA')).reduce((t, ps) => t + (ps.mois0 ? ps.totalApports : ps.apportInitial || 0), 0);
+  const mois0Max = Math.max(remainingMonths, ...placSims.map(ps => ps.mois0 || 0));
 
   for (let year = 0; year <= years; year++) {
     // Inject heritage
@@ -784,13 +795,15 @@ export function computeProjection(store, overrides = {}) {
     // --- Grow assets FIRST, then snapshot (so year 0 = end of current year) ---
     const monthsInPeriod = (year === 0) ? remainingMonths : 12;
     const periodFraction = monthsInPeriod / 12;
+    const moisDe = (ps) => (year === 0 ? ps.mois0 || remainingMonths : 12), moisMax = year === 0 ? mois0Max : 12;
+    const fractionEpar = (year === 0 ? moisEpar0 : 12) / 12;
 
     // Immobilier
-    immo *= (1 + rendImmo * periodFraction);
+    immo *= (1 + rendImmo * (year === 0 ? moisImmo0 : 12) / 12);
 
     // Épargne (save pre-growth values for interest tracking)
     const eparAvantCroissance = epar;
-    epar *= (1 + rendEpar * periodFraction);
+    epar *= (1 + rendEpar * fractionEpar);
 
     // Héritage liquide
     const heritageAvantCroissance = heritage;
@@ -838,7 +851,7 @@ export function computeProjection(store, overrides = {}) {
       if (destSim && destSim.isPEE && currentAge > ageRetraitePEE) continue;
 
       // Monthly: multiply by months in period; annual/once: lump sum
-      const multiplier = transfer.frequency === 'monthly' ? monthsInPeriod : 1;
+      const multiplier = transfer.frequency === 'monthly' ? Math.round(fractionEpar * 12) : 1;
       let amount = (Number(transfer.montant) || 0) * multiplier;
 
       // Debit from source
@@ -1083,8 +1096,8 @@ export function computeProjection(store, overrides = {}) {
 
     // Per-placement growth + DCA (skipped after cash out)
     // Collect PEA and AV overflow per month to redirect
-    const ctoOverflowMonthly = new Array(monthsInPeriod).fill(0);
-    const avOverflowMonthly = new Array(monthsInPeriod).fill(0);
+    const ctoOverflowMonthly = new Array(moisMax).fill(0);
+    const avOverflowMonthly = new Array(moisMax).fill(0);
 
     // Track effective monthly DCA per group (after PEA/AV ceiling caps + overflow redistribution)
     const effectiveDcaByGroup = {};
@@ -1109,7 +1122,7 @@ export function computeProjection(store, overrides = {}) {
 
         // Month-by-month simulation for proper compound interest on DCA
         let dividendPaid = false;
-        for (let m = 0; m < monthsInPeriod; m++) {
+        for (let m = 0; m < moisDe(ps); m++) {
           // Monthly DCA buys shares at current price (respect PEA/AV ceiling)
           if (monthlyDca > 0) {
             let dcaThisMonth = monthlyDca;
@@ -1146,7 +1159,7 @@ export function computeProjection(store, overrides = {}) {
           ps.prixAction *= (1 + monthlyRate);
 
           // Dividends paid once per year around month 6
-          if (!dividendPaid && m >= 5 && monthsInPeriod >= 6) {
+          if (!dividendPaid && m >= 5 && moisDe(ps) >= 6) {
             dividendPaid = true;
             const dividendTotal = ps.quantite * ps.dividendeParAction * loyaltyMultiplier;
             interetsAnnuels += dividendTotal;
@@ -1168,7 +1181,7 @@ export function computeProjection(store, overrides = {}) {
           ps.quantite += baseShares + loyaltyBonus;
         }
 
-        ps.dividendeParAction *= (1 + ps.croissanceDividende * periodFraction);
+        ps.dividendeParAction *= (1 + ps.croissanceDividende * moisDe(ps) / 12);
         ps.value = ps.quantite * ps.prixAction;
 
       } else {
@@ -1178,7 +1191,7 @@ export function computeProjection(store, overrides = {}) {
         const monthlyDca = dca > 0 ? dca : 0;
         const isPEA = ps.groupKey.startsWith('PEA');
         const isAV = ps.groupKey === 'Assurance Vie';
-        for (let m = 0; m < monthsInPeriod; m++) {
+        for (let m = 0; m < moisDe(ps); m++) {
           // Respect PEA/AV ceiling on contributions
           if (monthlyDca > 0) {
             let dcaThisMonth = monthlyDca;
@@ -1259,7 +1272,7 @@ export function computeProjection(store, overrides = {}) {
       // Estimate fees impact: approximate cost of annual fees on average value over the period
       if (ps.fraisRate > 0) {
         const avgValue = (prevValue + ps.value) / 2;
-        fraisCumules += avgValue * ps.fraisRate * (monthsInPeriod / 12);
+        fraisCumules += avgValue * ps.fraisRate * (moisDe(ps) / 12);
       }
     });
 
@@ -1270,7 +1283,7 @@ export function computeProjection(store, overrides = {}) {
     // PEA overflow: distribute to configured category targets (or fallback CTO)
     {
       // Distribute overflow to user-configured category targets
-      for (let m = 0; m < monthsInPeriod; m++) {
+      for (let m = 0; m < moisMax; m++) {
         if (ctoOverflowMonthly[m] <= 0) continue;
         let distributed = 0;
         for (const target of peaOverflowTargets) {
@@ -1330,7 +1343,7 @@ export function computeProjection(store, overrides = {}) {
         // Re-simulate growth (the values were injected above, now compound)
         // Note: growth is approximate since injections happen throughout the period
         // For simplicity, apply period-end growth
-        const growthOnly = ctoOverflow.value * (Math.pow(1 + monthlyRate, monthsInPeriod) - 1);
+        const growthOnly = ctoOverflow.value * (Math.pow(1 + monthlyRate, moisMax) - 1);
         ctoOverflow.value += growthOnly;
         ctoOverflow.totalGains = ctoOverflow.value - ctoOverflow.totalApports;
         const apportsThisPeriod = ctoOverflow.totalApports - prevApports;
@@ -1340,7 +1353,7 @@ export function computeProjection(store, overrides = {}) {
 
     // AV overflow: distribute to configured category targets (or fallback CTO)
     {
-      for (let m = 0; m < monthsInPeriod; m++) {
+      for (let m = 0; m < moisMax; m++) {
         if (avOverflowMonthly[m] <= 0) continue;
         let distributed = 0;
         for (const target of avOverflowTargets) {
@@ -1381,7 +1394,7 @@ export function computeProjection(store, overrides = {}) {
         const prevValue = avOverflow.value;
         const prevApports = avOverflow.totalApports;
         const monthlyRate = avOverflow.rendement / 12;
-        const growthOnly = avOverflow.value * (Math.pow(1 + monthlyRate, monthsInPeriod) - 1);
+        const growthOnly = avOverflow.value * (Math.pow(1 + monthlyRate, moisMax) - 1);
         avOverflow.value += growthOnly;
         avOverflow.totalGains = avOverflow.value - avOverflow.totalApports;
         const apportsThisPeriod = avOverflow.totalApports - prevApports;
@@ -1443,7 +1456,7 @@ export function computeProjection(store, overrides = {}) {
     } // end if (!cashedOut)
 
     // Interest on épargne/héritage (use pre-growth values to avoid double counting)
-    interetsAnnuels += eparAvantCroissance * (Math.pow(1 + rendEpar, periodFraction) - 1);
+    interetsAnnuels += eparAvantCroissance * (Math.pow(1 + rendEpar, fractionEpar) - 1);
     if (heritageAvantCroissance > 0) interetsAnnuels += heritageAvantCroissance * (Math.pow(1 + rendEpar, periodFraction) - 1);
 
     cumulInterets += Math.max(0, interetsAnnuels);
@@ -1579,7 +1592,7 @@ export function computeProjection(store, overrides = {}) {
     // Convert accumulated DCA totals to monthly averages
     const dcaMensuelEffectif = {};
     groupKeys.forEach(k => {
-      dcaMensuelEffectif[k] = monthsInPeriod > 0 ? Math.round((effectiveDcaByGroup[k] || 0) / monthsInPeriod) : 0;
+      dcaMensuelEffectif[k] = Math.round((effectiveDcaByGroup[k] || 0) / Math.max(1, ...placSims.filter(ps => ps.groupKey === k).map(moisDe)));
     });
 
     snapshots.push({

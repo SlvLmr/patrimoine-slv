@@ -1,7 +1,7 @@
 // Horizon — « Du temps gagné » : la carte de la page Liberté financière et la
 // feuille qui s'ouvre après une clôture. Le calcul est dans js/temps-gagne.js.
-import { promptModal, showToast } from '../utils.js?v=20261231e';
-import { dateLiberte, moisGagnesAvec, resumeAnnee, corrigerMois } from '../temps-gagne.js?v=20261231e';
+import { promptModal, showToast } from '../utils.js?v=20261231f';
+import { dateLiberte, moisGagnesAvec, resumeAnnee, corrigerMois } from '../temps-gagne.js?v=20261231f';
 
 const E = (v) => `${Math.round(v).toLocaleString('fr-FR')}\u00a0€`;
 const J = (n) => `${Math.abs(n)}\u00a0jour${Math.abs(n) > 1 ? 's' : ''}`;

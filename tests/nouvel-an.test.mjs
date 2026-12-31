@@ -43,3 +43,25 @@ test('enfant : ses valeurs de fin 2026 sont prises en compte, avant et après mi
   for (const y of [2027, 2035]) assert.ok(Math.abs(an(a, y).total - an(b, y).total) <= 1, `${y} : ${an(a, y).total} / ${an(b, y).total}`);
   assert.notEqual(an(a, 2027).total, an(sans, 2027).total);
 });
+
+test('valeurs de fin 2026 saisies : « fin 2027 » ne fond pas au fil des mois', () => {
+  const st = store(etat()), enf = { id: 'k', livrets: [{ montant: 300, taux: 3 }], placements: [plac('s', 'CTO', 1500, 1400, 50)], rendementPlacements: { s: 0.08 }, actualisations: { 2026: { placements: { s: 1500 }, livrets: 300 } } };
+  const vues = ['2027-01-01', '2027-02-15', '2027-06-15', '2027-12-20'].map(d => { le(d + 'T10:00:00'); const s = computeProjection(st); return { a: an(s, 2027).totalLiquiditesNettes, b: an(s, 2040).totalLiquiditesNettes, dca: an(s, 2027).dcaMensuelEffectif['PEA ETF'], e: an(computeChildProjection(enf, 15), 2027).total, l: dateLiberte(st) }; });
+  for (const v of vues) {
+    assert.ok(Math.abs(v.a - vues[0].a) <= 2, `fin 2027 : ${vues.map(x => x.a)}`); assert.ok(Math.abs(v.b - vues[0].b) <= vues[0].b * 0.001, `fin 2040 : ${vues.map(x => x.b)}`);
+    assert.equal(v.dca, 585); assert.equal(v.e, vues[0].e);
+    assert.ok(Math.abs(D0.parse(v.l) - D0.parse(vues[0].l)) / 86400000 < 130, `liberté (dépenses inchangées en euros : elle se rapproche doucement) : ${vues.map(x => x.l)}`);
+  }
+});
+
+test('sans valeurs de fin 2026 : la base reste Patrimoine, sur les mois restants', () => {
+  const e = etat(); delete e.parametres.actualisations; const st = store(e);
+  le('2027-10-15T10:00:00'); const v = an(computeProjection(st), 2027).totalLiquiditesNettes; le('2027-01-15T10:00:00');
+  assert.ok(an(computeProjection(st), 2027).totalLiquiditesNettes - v > 6000);
+});
+
+test('plan refait en cours d\'année : seulement les mois restants', () => {
+  const st = store(etat()); le('2027-01-05T10:00:00'); const a = calculerPlan(st, { annee: 2027, moisDepart: '2026-12', depart: 20000 });
+  le('2027-07-05T10:00:00'); const b = calculerPlan(st, { annee: 2027, moisDepart: '2027-06', depart: a.points[6].v });
+  assert.ok(Math.abs(a.points[12].v - b.points.at(-1).v) < 30, `${a.points[12].v} / ${b.points.at(-1).v}`);
+});

@@ -1,10 +1,10 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231e';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231f';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231e';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231e';
-import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20261231e';
-import { lignesDuJour } from './performance-live.js?v=20261231e';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231e';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231f';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231f';
+import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20261231f';
+import { lignesDuJour } from './performance-live.js?v=20261231f';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231f';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -207,7 +207,9 @@ export function computeChildProjection(enfant, horizonYears, store) {
     return true;
   };
   const passee = Object.keys(actus).map(Number).filter(a => a < currentYear).sort((a, b) => b - a)[0];
-  if (passee === currentYear - 1) recaler(actus[String(passee)]);
+  // Base au 31 décembre dernier : l'année en cours compte alors 12 mois entiers
+  const ancre = passee === currentYear - 1 && recaler(actus[String(passee)]) ? actus[String(passee)] : null;
+  const ancres = new Set(ancre ? groupKeys.filter(k => groups[k].some(p => ancre.placements?.[p.id] !== undefined)) : []);
 
   const snapshots = [];
   // Remaining months in current year (like parent projection)
@@ -217,9 +219,7 @@ export function computeChildProjection(enfant, horizonYears, store) {
   for (let y = 0; y <= horizonYears; y++) {
     // --- Grow FIRST, then snapshot (so year 0 = end of current year) ---
     const monthsInPeriod = (y === 0) ? remainingMonths : 12;
-    const periodFraction = monthsInPeriod / 12;
-
-    livretTotal *= (1 + avgLivretRate * periodFraction);
+    livretTotal *= (1 + avgLivretRate * (ancre?.livrets !== undefined ? 12 : monthsInPeriod) / 12);
     const calYear = currentYear + y;
     for (const k of groupKeys) {
       // Compute effective monthly DCA respecting overrides and end year
@@ -244,7 +244,7 @@ export function computeChildProjection(enfant, horizonYears, store) {
           return Math.max(s, r);
         }, -Infinity)
         : DEFAULT_RENDEMENT;
-      const periodDca = monthlyDca * monthsInPeriod;
+      const mois = ancres.has(k) ? 12 : monthsInPeriod, periodFraction = mois / 12, periodDca = monthlyDca * mois;
       // Cash injections for this year
       const cashInj = groups[k].reduce((s, p) => {
         return s + (p.cashInjections || [])

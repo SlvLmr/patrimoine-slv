@@ -2,8 +2,8 @@
 // Le plan est une projection FIGÉE : il ne bouge plus quand les réglages
 // changent. Le réel vient des photos prises à chaque clôture mensuelle
 // (histoPatrimoine). Les deux sont comparés hors immobilier, en valeur brute.
-import { computeProjection } from './utils.js?v=20261231e';
-import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20261231e';
+import { computeProjection } from './utils.js?v=20261231f';
+import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20261231f';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const cleMois = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
@@ -34,8 +34,10 @@ export function calculerPlan(store, { annee, moisDepart, depart, maintenant = ne
   const heritages = (etat.heritage || []).filter(h => h.type !== 'Immobilier' && Number(h.montant) > 0
     && String(h.dateInjection || '').slice(0, 4) === String(annee));
   const totHer = somme(heritages, h => Number(h.montant) || 0);
-  const progression = brutHorsImmo(fin) - base - totHer;
   const nb = 12 - rangDepart;
+  // Partie des valeurs du 31 décembre, l'année projetée compte 12 mois : un plan refait
+  // en cours d'année n'en garde que les mois restants
+  const progression = (brutHorsImmo(fin) - base - totHer) * (!avant && clos.placements ? nb / 12 : 1);
   if (nb <= 0) return null;
   const points = [{ mois: moisDepart, v: r2(depart) }];
   for (let m = rangDepart + 1; m <= 12; m++) {
