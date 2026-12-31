@@ -19,7 +19,7 @@
 //   io.local(pid)           → état de cet appareil, ou null
 //   io.appliquer(pid, etat, comment)  remplace l'état local (après photographie)
 //   io.occupe()             vrai si une saisie est ouverte : on n'y touche pas
-import { reunir, egal } from './fusion.js?v=20261231c';
+import { reunir, egal } from './fusion.js?v=20261231d';
 
 const net = (x) => JSON.parse(JSON.stringify(x));
 const nb = (l) => (Array.isArray(l) ? l.length : 0);
@@ -39,7 +39,7 @@ export function creerSynchro(io) {
     const id = io.nouvelId();
     await io.poserAttente(pid, { id, etat: local });
     const r = await io.ecrire(pid, JSON.stringify(local), attendu, id);
-    if (r.conflit) { io.lever(pid, [id]); return false; }
+    if (r.conflit) return false; // on garde la trace : l'envoi a pu arriver malgré tout
     io.poserBase(pid, { id, etat: local });
     io.lever(pid, io.attentes(pid).map(a => a.id)); // tout ce qui précède est dépassé
     return true;

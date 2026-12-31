@@ -1,10 +1,10 @@
 import { getCurrentUser, subscribeToProfile } from './firebase-config.js';
-import { creerSynchro, vide } from './synchro.js?v=20261231c';
-import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231c';
-import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils } from './nuage.js?v=20261231c';
-import * as Reperes from './reperes.js?v=20261231c';
-import { showToast, nomAppareil } from './utils.js?v=20261231c';
-import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231c';
+import { creerSynchro, vide } from './synchro.js?v=20261231d';
+import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231d';
+import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils, versionEnLigne, raisonEchec } from './nuage.js?v=20261231d';
+import * as Reperes from './reperes.js?v=20261231d';
+import { showToast, nomAppareil } from './utils.js?v=20261231d';
+import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231d';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -64,12 +64,16 @@ let _cloudSyncFailed = false;
 let _onSyncStatusChange = null;
 
 let _essaisRates = 0;        // échecs d'affilée : espace les nouveaux essais
+let _raison = null;          // pourquoi la dernière tentative a échoué, en clair
+let _aJourLe = null;         // dernière synchronisation réussie depuis l'ouverture
+const _attendentFrais = [];  // actions à faire une fois les données à jour
 const _minuteurs = new Map(); // profil → prochain envoi programmé
 
 // Real-time sync
 let _unsubscribeRealtime = null;
 let _onRemoteChangeCallback = null;
 let _realtimeRetryTimer = null;
+let _veille = null;
 let _realtimeRetryCount = 0;
 let _onManquantes = null;    // opérations de cet appareil absentes du cloud (première ouverture)
 
@@ -172,12 +176,14 @@ async function _enCours(tache) {
   try {
     const r = await tache();
     _cloudSyncFailed = false;
+    _raison = null;
     _essaisRates = 0;
     localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
     return r;
   } catch (e) {
     console.warn('Synchronisation reportée :', e?.message || e);
     _cloudSyncFailed = true;
+    _raison = raisonEchec(e);
     throw e;
   } finally {
     _cloudSyncPending--;
@@ -379,13 +385,24 @@ function _programmer(pid, ms) {
   _minuteurs.set(pid, setTimeout(() => { _minuteurs.delete(pid); _synchroniser(pid).catch(() => {}); }, ms));
 }
 
+// Une fenêtre est ouverte : on attend sa fermeture sans interroger le cloud
+function _quandLibre(pid) {
+  clearTimeout(_minuteurs.get(pid));
+  _minuteurs.set(pid, setTimeout(() => (_occupe() ? _quandLibre(pid) : _programmer(pid, 0)), 1000));
+}
+
 // Une passe complète pour un profil : lit, réunit si besoin, envoie. En cas d'échec
 // rien n'est perdu (tout est en local avec son repère) : on réessaie tout seul.
 async function _synchroniser(pid) {
   if (!getCurrentUser()) return 'hors-compte';
   try {
     const r = await _enCours(() => _sync.lancer(pid));
-    if (r === 'reporte') _programmer(pid, 1500);
+    if (r === 'reporte') _quandLibre(pid);
+    else if (pid === Store._profileId) {
+      _aJourLe = Date.now();
+      _notifySyncStatus();
+      setTimeout(() => _attendentFrais.splice(0).forEach(f => f()), 50); // après l'éventuel réaffichage
+    }
     return r;
   } catch (e) {
     _programmer(pid, [4000, 10000, 30000, 60000][Math.min(_essaisRates++, 3)]);
@@ -919,7 +936,20 @@ const Store = {
   },
 
   getSyncStatus() {
-    return { pending: _cloudSyncPending, failed: _cloudSyncFailed };
+    return { pending: _cloudSyncPending, failed: _cloudSyncFailed, raison: _raison, aJourLe: _aJourLe };
+  },
+
+  // Les données affichées sont-elles les dernières ? Vrai aussi sans compte.
+  donneesFraiches() {
+    return !localStorage.getItem('patrimoine-slv-last-sync') || (_aJourLe !== null && !_cloudSyncFailed);
+  },
+  // Exécute dès que les données sont à jour (tout de suite si elles le sont)
+  quandFrais(f) { if (this.donneesFraiches()) f(); else _attendentFrais.push(f); },
+  // Vérifie maintenant auprès du cloud ; false s'il est injoignable
+  async verifierFrais() {
+    if (!localStorage.getItem('patrimoine-slv-last-sync')) return true;
+    if (!getCurrentUser()) return false;
+    try { await _synchroniser(this._profileId); return true; } catch (e) { return false; }
   },
 
   clearSyncError() {
@@ -956,13 +986,22 @@ const Store = {
 
     // Pin profileId at subscription time to avoid race conditions
     const subscribedProfileId = this._profileId;
+    // Canal continu muet (réseau filtré) : on demande la version en ligne chaque minute
+    let vivant = false;
+    clearInterval(_veille);
+    _veille = setInterval(async () => {
+      if (vivant || document.visibilityState !== 'visible' || !getCurrentUser() || this._profileId !== subscribedProfileId) return;
+      try { if (await versionEnLigne(user.uid, subscribedProfileId) !== _lireRepere(subscribedProfileId).base) _programmer(subscribedProfileId, 0); } catch (e) { /* prochain tour */ }
+    }, 60000);
 
     // Un changement du cloud n'est qu'un signal : le moteur relit, réunit, envoie
     _unsubscribeRealtime = subscribeToProfile(user.uid, subscribedProfileId, (docData) => {
       _realtimeRetryCount = 0;
+      vivant = true;
       if (docData.deviceId === DEVICE_ID || this._profileId !== subscribedProfileId) return;
       if (idVersion(docData) !== _lireRepere(subscribedProfileId).base) _programmer(subscribedProfileId, 0);
     }, (error) => {
+      vivant = false;
       console.error('Realtime listener error, will retry:', error);
       _unsubscribeRealtime = null;
       const delay = Math.min(2000 * Math.pow(2, _realtimeRetryCount++), 60000);

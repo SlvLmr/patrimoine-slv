@@ -1,13 +1,13 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261231c';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261231d';
 import { createChart, COLORS, createVerticalGradient, ASSET_COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231c';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231c';
-import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231c';
-import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20261231c';
-import { lignesDuJour, actualiserCours } from './performance-live.js?v=20261231c';
-import * as PlanReel from './plan-reel.js?v=20261231c';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261231c';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261231c';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231d';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231d';
+import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231d';
+import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20261231d';
+import { lignesDuJour, actualiserCours } from './performance-live.js?v=20261231d';
+import * as PlanReel from './plan-reel.js?v=20261231d';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261231d';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261231d';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -220,7 +220,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261231c';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261231d';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -2242,7 +2242,8 @@ export function mount(store, navigate) {
     const aujourdhui = now.toISOString().slice(0, 10);
     const ignore = rappel === `${prec}:${aujourdhui}` || rappel === `${prec}:fait`;
     if (now.getMonth() <= 1 && placOk && !actus[String(prec)] && !ignore) {
-      setTimeout(() => {
+      setTimeout(() => store.quandFrais(() => {
+        if (location.hash.slice(1) !== 'projection' || document.querySelector('#app-modal')) return;
         const snapshotsRappel = computeProjection(store);
         const modal = openModal(`Clôture ${prec} à valider`, `
           <p class="text-sm text-gray-300 leading-relaxed">L'année <b>${prec}</b> est terminée, mais ses valeurs réelles n'ont pas encore été enregistrées dans la projection.</p>
@@ -2262,7 +2263,7 @@ export function mount(store, navigate) {
           try { localStorage.setItem('patrimoine-slv-rappel-cloture', `${prec}:fait`); } catch (e) { /* ignore */ }
           btnCancel?.click();
         });
-      }, 400);
+      }), 400);
     }
   }
 
@@ -2395,7 +2396,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261231c');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261231d');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -3132,6 +3133,7 @@ export function mount(store, navigate) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const year = parseInt(btn.dataset.year);
+      if (!store.donneesFraiches()) { showToast('Cet appareil n’est pas encore à jour. Attends la synchronisation avant d’actualiser.', 'warning', 6000); store.flushPendingSync(); return; }
       openActualisationModal(store, navigate, year, snapshots);
     });
   });

@@ -1,28 +1,28 @@
-import { Store } from './store.js?v=20261231c';
-import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
+import { Store } from './store.js?v=20261231d';
+import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as Tuto from './tuto.js?v=20261231c';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261231c';
-import * as Projection from './components/projection.js?v=20261231c';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261231c';
-import * as Patrimoine from './components/patrimoine.js?v=20261231c';
-import * as PerformanceLive from './components/performance-live.js?v=20261231c';
-import * as Sentinelle from './components/sentinelle.js?v=20261231c';
-import * as Contrats from './components/contrats.js?v=20261231c';
-import * as Liberte from './components/liberte.js?v=20261231c';
-import * as Conseiller from './components/conseiller.js?v=20261231c';
-import * as Compte from './components/compte.js?v=20261231c';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261231c';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261231c';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261231c';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261231c';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261231c';
-import * as Hypotheses from './components/hypotheses.js?v=20261231c';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261231c';
-import * as F1 from './components/f1.js?v=20261231c';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261231c';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261231c';
+import * as Tuto from './tuto.js?v=20261231d';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261231d';
+import * as Projection from './components/projection.js?v=20261231d';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261231d';
+import * as Patrimoine from './components/patrimoine.js?v=20261231d';
+import * as PerformanceLive from './components/performance-live.js?v=20261231d';
+import * as Sentinelle from './components/sentinelle.js?v=20261231d';
+import * as Contrats from './components/contrats.js?v=20261231d';
+import * as Liberte from './components/liberte.js?v=20261231d';
+import * as Conseiller from './components/conseiller.js?v=20261231d';
+import * as Compte from './components/compte.js?v=20261231d';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261231d';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261231d';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261231d';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261231d';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261231d';
+import * as Hypotheses from './components/hypotheses.js?v=20261231d';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261231d';
+import * as F1 from './components/f1.js?v=20261231d';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261231d';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261231d';
 import * as Zenith from './zenith/zenith.js?v=z4';
 
 // Auto-configure Google Drive Client ID
@@ -385,7 +385,7 @@ function updateSyncStatus(msg) {
   }
   const { pending, failed } = store.getSyncStatus();
   if (failed) {
-    el.innerHTML = `<svg class="w-3 h-3 text-red-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="text-red-400 cursor-pointer" id="retry-sync-btn">Erreur sync — Réessayer</span>`;
+    el.innerHTML = `<svg class="w-3 h-3 text-red-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span class="text-red-400 cursor-pointer" id="retry-sync-btn">Pas à jour — Réessayer</span>`;
     el.querySelector('#retry-sync-btn')?.addEventListener('click', async (e) => {
       e.stopPropagation();
       el.innerHTML = `<span class="text-yellow-400 text-xs">Synchronisation...</span>`;
@@ -966,19 +966,6 @@ function showLoginScreen() {
         </div>
       `;
 
-      // Test Firestore connection first
-      const user = getCurrentUser();
-      const testResult = await testCloudConnection(user.uid);
-      if (!testResult.ok) {
-        showToast(testResult.error, 'error', 0); // persistent toast
-        contentEl.querySelector('#sync-progress-msg').textContent = 'Erreur de connexion cloud';
-        contentEl.querySelector('#sync-progress-msg').classList.add('text-red-400');
-        // Still show the app after a delay so user isn't stuck
-        setTimeout(() => { store.init(); showApp(); updateUserBar(); }, 3000);
-        setTimeout(() => { _loginSyncInProgress = false; }, 4000);
-        return;
-      }
-
       contentEl.querySelector('#sync-progress-msg').textContent = 'Synchronisation de tes données...';
 
       // Sync from cloud
@@ -1011,6 +998,66 @@ function showLoginScreen() {
   );
 }
 
+
+// Bandeau en haut de page tant que cet appareil n'a pas confirmé qu'il est à jour :
+// des données anciennes ne s'affichent plus jamais sans le dire.
+let _panneDepuis = 0; // une coupure brève (métro) se signale d'un simple message
+function bandeauSynchro(etat) {
+  const { failed, raison, aJourLe } = store.getSyncStatus();
+  if (!failed) _panneDepuis = 0;
+  else if (!_panneDepuis) { _panneDepuis = Date.now(); if (aJourLe) setTimeout(bandeauSynchro, 30500); }
+  if (failed && aJourLe && Date.now() - _panneDepuis < 30000) return;
+  const connu = localStorage.getItem('patrimoine-slv-last-sync'); // appareil déjà relié à un compte
+  const horsCompte = etat === 'hors-compte' || (!getCurrentUser() && document.getElementById('bandeau-synchro')?.dataset.etat === 'hors-compte');
+  const montrer = connu && document.getElementById('sidebar')?.style.display !== 'none' && (failed || !aJourLe) && (failed || horsCompte || performance.now() > 4900);
+  let b = document.getElementById('bandeau-synchro');
+  if (!montrer) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'bandeau-synchro';
+    b.className = 'mx-4 sm:mx-6 lg:mx-8 mt-4 rounded-xl px-4 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap';
+    b.style.cssText = 'background:rgba(180,120,40,.12);border:1px solid rgba(180,120,40,.35);max-width:76rem';
+    b.setAttribute('role', 'status');
+    document.getElementById('app-content')?.before(b);
+    b.addEventListener('click', async (e) => {
+      const q = e.target.closest('[data-bs]')?.dataset.bs;
+      if (q === 'compte') { b.remove(); showLoginScreen(); return; }
+      if (q !== 'essai') return;
+      e.target.disabled = true;
+      e.target.textContent = 'Connexion…';
+      if (await store.forceSyncToCloud()) { store.startRealtimeSync(arriveeDistante); renderPage(); showToast('Données à jour ✓', 'success', 3000); }
+      bandeauSynchro();
+    });
+  }
+  b.dataset.etat = horsCompte ? 'hors-compte' : '';
+  const d = new Date(connu), quand = `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  b.innerHTML = `<p class="text-sm text-gray-200 leading-relaxed flex-1" style="min-width:220px"><b>Cet appareil n’est pas à jour.</b> ${horsCompte ? 'Tu n’es plus connecté à ton compte.' : aJourLe ? 'La liaison avec le cloud est interrompue.' : `Dernière synchronisation : ${quand}.`} <span data-bs-raison class="text-gray-400"></span></p>
+    <button type="button" class="btn-or rounded-lg px-4 py-2 text-sm font-semibold" data-bs="${horsCompte ? 'compte' : 'essai'}">${horsCompte ? 'Me reconnecter' : 'Réessayer'}</button>`;
+  b.querySelector('[data-bs-raison]').textContent = raison && !horsCompte ? `Raison : ${raison}.` : '';
+}
+
+// Un onglet resté ouvert (ou restauré par le navigateur) sur une ancienne version se
+// recharge tout seul dès qu'il est au repos.
+let _versionVue = 0;
+async function verifierVersion() {
+  if (Date.now() - _versionVue < 60000) return;
+  _versionVue = Date.now();
+  const ici = (document.querySelector('script[src*="js/app.js"]')?.getAttribute('src')?.match(/v=([0-9a-z]+)/) || [])[1];
+  try {
+    const r = await fetch(`index.html?t=${Date.now()}`, { cache: 'no-store' }), la = r.ok && ((await r.text()).match(/js\/app\.js\?v=([0-9a-z]+)/) || [])[1];
+    if (!ici || !la || la <= ici) return;
+    let deja = '';
+    try { deja = sessionStorage.getItem('horizon-maj') || ''; } catch (e) { /* privé */ }
+    if (deja === la) return; // déjà tenté : on ne boucle pas
+    const recharger = () => {
+      const saisie = document.querySelector('#app-modal, #app-confirm-modal, #app-prompt-modal, .ba') || SIMULATOR_PAGES.has(location.hash.slice(1)) || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '') || store.getSyncStatus().pending;
+      if (saisie) { setTimeout(recharger, 5000); return; }
+      try { sessionStorage.setItem('horizon-maj', la); } catch (e) { return; }
+      location.reload();
+    };
+    recharger();
+  } catch (e) { /* hors ligne : au prochain retour */ }
+}
 
 // Des données d'un autre appareil viennent d'arriver
 function arriveeDistante(info) {
@@ -1095,9 +1142,10 @@ document.addEventListener('DOMContentLoaded', () => {
   let enPanne = false;
   store.onSyncStatusChange(() => {
     updateSyncStatus();
+    bandeauSynchro();
     // Un seul message par coupure (les nouveaux essais sont automatiques)
-    const { failed } = store.getSyncStatus();
-    if (failed && !enPanne) showToast('Pas de connexion au cloud. Tes saisies sont gardées ici et partiront toutes seules.', 'warning', 6000);
+    const { failed, aJourLe } = store.getSyncStatus();
+    if (failed && !enPanne && aJourLe) showToast('Pas de connexion au cloud. Tes saisies sont gardées ici et partiront toutes seules.', 'warning', 6000);
     enPanne = failed;
   });
   // Première ouverture depuis la nouvelle synchronisation : cet appareil avait-il
@@ -1115,6 +1163,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Always show the app immediately with local data (never leave user on blank page)
   showApp();
   setTimeout(coursAJour, 1500);
+  verifierVersion();
+  setInterval(verifierVersion, 30 * 60000);
+  setTimeout(bandeauSynchro, 5000);
 
   if (isConfigured()) {
     // Load Firebase SDK in background, then handle auth
@@ -1123,14 +1174,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (user) {
           // If login screen already triggered a sync, skip duplicate
           if (_loginSyncInProgress) {
-            updateUserBar();
-            return;
-          }
-
-          // Test Firestore connection on first auth
-          const testResult = await testCloudConnection(user.uid);
-          if (!testResult.ok) {
-            showToast(testResult.error, 'error', 15000);
             updateUserBar();
             return;
           }
@@ -1158,7 +1201,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!hasLocalData) {
             // New device with no data — show login screen directly
             showLoginScreen();
-          }
+          } else bandeauSynchro('hors-compte');
         }
         updateUserBar();
       });
@@ -1172,6 +1215,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!appStarted) return;
       const user = getCurrentUser();
 
+      if (document.visibilityState !== 'hidden') verifierVersion();
       if (document.visibilityState === 'hidden') {
         // Flush any pending debounced saves before the tab goes to background
         if (user) store.flushImmediateSync();

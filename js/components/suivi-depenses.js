@@ -1,11 +1,11 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231c';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231c';
-import { figerSiBesoin } from '../plan.js?v=20261231c';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231c';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231c';
-import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231c';
-import { ouvrirFeuille } from './temps-gagne.js?v=20261231c';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231c';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231d';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231d';
+import { figerSiBesoin } from '../plan.js?v=20261231d';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231d';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231d';
+import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231d';
+import { ouvrirFeuille } from './temps-gagne.js?v=20261231d';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231d';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -2060,8 +2060,18 @@ export function mount(store, navigate) {
     });
   };
 
+  // On ne clôture jamais sur des données périmées (appareil pas encore synchronisé)
+  const avecDonneesFraiches = async (suite) => {
+    if (store.donneesFraiches()) { suite(); return; }
+    showToast('Vérification des dernières données…', 'info', 2500);
+    if (await store.verifierFrais()) { suite(); return; }
+    openModal('Clôture en attente', `
+      <p class="text-sm text-gray-300 leading-relaxed">Cet appareil n'a pas pu vérifier qu'il a tes dernières saisies. Clôturer maintenant pourrait en oublier.</p>
+      <p class="text-sm text-gray-400 leading-relaxed mt-2">Attends le retour de la synchronisation, ou clôture depuis l'appareil qui est à jour.</p>`, null);
+  };
+
   document.getElementById('btn-archive-month')?.addEventListener('click', () => {
-    openClosureFlow(getCurrentMonthKey(), false);
+    avecDonneesFraiches(() => openClosureFlow(getCurrentMonthKey(), false));
   });
 
   // ── Rappel de clôture mensuelle : modal à l'arrivée tant que le mois précédent n'est pas archivé.
@@ -2075,7 +2085,8 @@ export function mount(store, navigate) {
       const aujourdhui = new Date().toISOString().slice(0, 10);
       if (rappel !== `${prevKey}:${aujourdhui}`) {
         const libelle = new Date(prevKey + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-        setTimeout(() => {
+        setTimeout(() => store.quandFrais(() => {
+          if (!btnPrev.isConnected || document.querySelector('#app-modal, .ba')) return;
           const modal = openModal(`Clôturer ${libelle} ?`, `
             <p class="text-sm text-gray-300 leading-relaxed">Le mois de <b class="capitalize">${libelle}</b> est terminé mais pas encore archivé.</p>
             <p class="text-xs text-gray-500 mt-2 leading-relaxed">Rien ne s'archive sans toi : tu peux d'abord retoucher les opérations du mois (coches, montants, oublis), puis lancer la clôture — un récapitulatif s'affichera avant l'archivage définitif.</p>
@@ -2087,13 +2098,13 @@ export function mount(store, navigate) {
             ko.textContent = "Retoucher d'abord";
             ko.addEventListener('click', () => { try { localStorage.setItem('patrimoine-slv-rappel-mois', `${prevKey}:${aujourdhui}`); } catch (e) { /* ignore */ } });
           }
-        }, 400);
+        }), 400);
       }
     }
   }
 
   document.getElementById('btn-archive-prev-month')?.addEventListener('click', () => {
-    openClosureFlow(getPreviousMonthKey(), true);
+    avecDonneesFraiches(() => openClosureFlow(getPreviousMonthKey(), true));
   });
 
   // Add revenu
