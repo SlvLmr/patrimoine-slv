@@ -1,11 +1,11 @@
 // Projection — « Suis-je en avance sur mon plan ? »
 // Rien ne s'écrit à l'affichage : le plan se fige à la clôture de décembre
 // (voir suivi-depenses.js) ou sur clic du bouton, jamais tout seul.
-import { confirmModal, showToast } from '../utils.js?v=20261231f';
+import { confirmModal, showToast } from '../utils.js?v=20261231g';
 import { createChart } from '../charts/chart-config.js';
-import { fmtAxeEuro, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231f';
-import { calculerPlan, comparerAuPlan, lirePlans, planActif } from '../plan.js?v=20261231f';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231f';
+import { fmtAxeEuro, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231g';
+import { calculerPlan, comparerAuPlan, lirePlans, planActif } from '../plan.js?v=20261231g';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231g';
 
 const VERT = '#2F6B4F', ROUGE = '#8F3A44';
 const nomMois = (m, long) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('fr-FR', long ? { month: 'long', year: 'numeric' } : { month: 'short' });
@@ -79,7 +79,7 @@ export function render(store) {
           <span class="text-xs text-gray-400" style="text-transform:capitalize">${nomMois(l.mois, true).replace(/ \d+$/, '')}</span>
           <b class="block text-sm tabular-nums whitespace-nowrap" style="color:${l.ecart >= 0 ? VERT : ROUGE}">${signe(l.ecart)}</b>
         </div>`).join('')}</div>` : ''}
-      <p class="text-xs text-gray-500 mt-3">La progression prévue est répartie régulièrement sur l'année. Changer tes réglages ne modifie pas ce plan.</p>
+      <p class="text-xs text-gray-500 mt-3">${plan.versementMensuel != null ? `Versements prévus : <b class="text-gray-300 tabular-nums">${fmtPlein(plan.versementMensuel)}</b> par mois, sans ceux des enfants. ` : ''}La progression prévue est répartie régulièrement sur l'année. Changer tes réglages ne modifie pas ce plan.</p>
     </div>`;
 }
 

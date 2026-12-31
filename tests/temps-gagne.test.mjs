@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dateLiberte, rangLiberte, fireEnregistre, joursParEuro, moisGagnesAvec, versementPrevu, investiVu, moisComptable, enregistrerMois, corrigerMois, oublierMois, resumeAnnee } from '../js/temps-gagne.js';
+import { dateLiberte, rangLiberte, fireEnregistre, joursParEuro, moisGagnesAvec, versementPrevu, investiVu, moisComptable, enregistrerMois, corrigerMois, oublierMois, resumeAnnee, pourUnEnfant } from '../js/temps-gagne.js';
 import { calculerPlan } from '../js/plan.js';
 
 const an = new Date().getFullYear();
@@ -99,4 +99,10 @@ test('le calcul n\'écrit rien dans les données', () => {
   joursParEuro(st); moisGagnesAvec(st, 50); dateLiberte(st);
   assert.equal(JSON.stringify(st.etat), avant);
   assert.ok(moisGagnesAvec(st, 50) > 0);
+});
+
+test('versement au nom d\'un enfant : pas compté dans ton effort', () => {
+  const etat = { donationConfig: { enfants: [{ prenom: 'Agnès' }, { prenom: 'Max' }] } };
+  assert.deepEqual(['DCA CTO Agnes', 'DCA CTO Max', 'DCA MSCI Maximum', 'DCA ETF PEA S&P 500'].map(nom => pourUnEnfant(etat, { nom })), [true, true, false, false]);
+  assert.ok(pourUnEnfant(etat, { description: 'Livret', pour: 'k1' })); assert.ok(!pourUnEnfant(etat, { description: 'PEA', pour: 'moi' })); assert.ok(!pourUnEnfant({}, { nom: 'Agnès' }));
 });

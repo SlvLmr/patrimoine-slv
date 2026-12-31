@@ -1,11 +1,11 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231f';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231f';
-import { figerSiBesoin } from '../plan.js?v=20261231f';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231f';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231f';
-import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231f';
-import { ouvrirFeuille } from './temps-gagne.js?v=20261231f';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231f';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231g';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231g';
+import { figerSiBesoin } from '../plan.js?v=20261231g';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231g';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231g';
+import { moisComptable, investiVu, enregistrerMois, oublierMois, pourUnEnfant } from '../temps-gagne.js?v=20261231g';
+import { ouvrirFeuille } from './temps-gagne.js?v=20261231g';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231g';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -1875,8 +1875,9 @@ export function mount(store, navigate) {
 
     // Temps gagné : ce qui a été investi ce mois-ci, proposé et corrigeable
     const effort = moisComptable(store, monthKey);
-    const investiPropose = effort ? investiVu(store.getAll(), monthKey, bilanBucketsArchive({ operations: items, revenus, depMensuelles, cochees: cocheesThisMonth, dcaTR: dcaList, prelevTR: prelevList, trRecurringConfirmed: trConfMonth,
-      meta: { mensuellesExtra: mensuellesExtraSnap, extraMensCochees: extraCochSnap } }, reglesClassement(store)).investi) : 0;
+    const pourMoi = (l) => (l || []).filter(x => !pourUnEnfant(store.getAll(), x)); // le plan ne compte que tes placements
+    const investiPropose = effort ? investiVu(store.getAll(), monthKey, bilanBucketsArchive({ operations: pourMoi(items), revenus, depMensuelles: pourMoi(depMensuelles), cochees: cocheesThisMonth, dcaTR: pourMoi(dcaList), prelevTR: pourMoi(prelevList), trRecurringConfirmed: trConfMonth,
+      meta: { mensuellesExtra: Object.fromEntries(Object.entries(mensuellesExtraSnap).map(([k, l]) => [k, pourMoi(l)])), extraMensCochees: extraCochSnap } }, reglesClassement(store)).investi) : 0;
 
     const body = `
       <div class="space-y-3 text-sm">

@@ -4,7 +4,7 @@
 //     la bourse et les réglages n'y entrent jamais ;
 //   - la valeur d'un euro investi vient de la vraie projection (rendements, impôts,
 //     plafonds compris) : on la refait avec 1 000 € de plus et on mesure l'écart.
-import { computeProjection, getDcaForYear } from './utils.js?v=20261231f';
+import { computeProjection, getDcaForYear } from './utils.js?v=20261231g';
 
 export function depensesReelles(store) {
   // Dépenses récurrentes des Flux mensuels + mensualités de crédit
@@ -129,6 +129,14 @@ export function investiVu(etat, mois, coches = 0) {
     for (const a of l.apports || []) if (String(a.date || '').slice(0, 7) === mois) dates += Number(a.montant) || 0;
   }
   return Math.round(Math.max(dates, Number(coches) || 0) * 100) / 100;
+}
+
+const mots = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/** Une ligne au nom d'un enfant (« DCA CTO Alice ») : épargné pour lui, pas pour ta liberté. */
+export function pourUnEnfant(etat, l) {
+  if (l.pour && l.pour !== 'moi') return true;
+  const m = new Set(mots(l.nom || l.description));
+  return (etat.donationConfig?.enfants || []).some(e => { const p = mots(e.prenom); return p.length > 0 && p.every(x => m.has(x)); });
 }
 
 const planDe = (etat, annee) => (etat.plansFiges || {})[annee] || null;
