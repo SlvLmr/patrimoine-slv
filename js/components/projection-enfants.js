@@ -1,8 +1,8 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261227d';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231a';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261227d';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261227d';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261227d';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231a';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231a';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231a';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants

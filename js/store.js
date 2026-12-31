@@ -1,6 +1,10 @@
-import { isConfigured, getCurrentUser, saveToCloud, loadFromCloud, saveProfilesToCloud, loadProfilesFromCloud, discoverProfilesFromCloud, subscribeToProfile } from './firebase-config.js';
-import { showToast, nomAppareil } from './utils.js?v=20261227d';
-import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261227d';
+import { getCurrentUser, subscribeToProfile } from './firebase-config.js';
+import { creerSynchro, vide } from './synchro.js?v=20261231a';
+import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231a';
+import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils } from './nuage.js?v=20261231a';
+import * as Reperes from './reperes.js?v=20261231a';
+import { showToast, nomAppareil } from './utils.js?v=20261231a';
+import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231a';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -58,20 +62,16 @@ function _journalLog(src, cle, resume) {
 let _cloudSyncPending = 0;
 let _cloudSyncFailed = false;
 let _onSyncStatusChange = null;
-let _metaSyncedThisSession = false;
 
-// Save queue: tracks whether local data is ahead of cloud
-let _hasPendingSave = false;
-let _cloudSaveTimer = null;
-let _lastLocalSaveAt = null; // horodatage de la derniere sauvegarde locale (garde anti-ecrasement)
-let _pendingDepuis = null;   // premier envoi cloud encore sans reponse (borne la garde 1)
-let _cloudRetryTimer = null;
+let _essaisRates = 0;        // échecs d'affilée : espace les nouveaux essais
+const _minuteurs = new Map(); // profil → prochain envoi programmé
 
 // Real-time sync
 let _unsubscribeRealtime = null;
 let _onRemoteChangeCallback = null;
 let _realtimeRetryTimer = null;
 let _realtimeRetryCount = 0;
+let _onManquantes = null;    // opérations de cet appareil absentes du cloud (première ouverture)
 
 const defaultState = {
   actifs: {
@@ -162,22 +162,47 @@ function getProfiles() {
 
 function saveProfiles(profiles) {
   localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
-  const user = getCurrentUser();
-  if (user) {
-    _cloudSyncPending++;
+  if (getCurrentUser()) _enCours(_synchroniserProfils).catch(() => _reessayer(() => _enCours(_synchroniserProfils)));
+}
+
+// Compte une opération cloud en cours (voyant « Sauvegarde… » / « Erreur »)
+async function _enCours(tache) {
+  _cloudSyncPending++;
+  _notifySyncStatus();
+  try {
+    const r = await tache();
+    _cloudSyncFailed = false;
+    _essaisRates = 0;
+    localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
+    return r;
+  } catch (e) {
+    console.warn('Synchronisation reportée :', e?.message || e);
+    _cloudSyncFailed = true;
+    throw e;
+  } finally {
+    _cloudSyncPending--;
     _notifySyncStatus();
-    saveProfilesToCloud(user.uid, profiles).then(ok => {
-      _cloudSyncPending--;
-      if (!ok) _cloudSyncFailed = true;
-      _notifySyncStatus();
-    }).catch(() => {
-      _cloudSyncPending--;
-      _cloudSyncFailed = true;
-      _notifySyncStatus();
-    });
-  } else {
-    _hasPendingSave = true;
   }
+}
+
+function _reessayer(tache) {
+  const attente = [4000, 10000, 30000, 60000][Math.min(_essaisRates++, 3)];
+  setTimeout(() => { if (getCurrentUser()) Promise.resolve(tache()).catch(() => _reessayer(tache)); }, attente);
+}
+
+// Liste des profils : même principe que les données (dernier état commun + réunion)
+const PROFILS_BASE = 'patrimoine-slv-profils-base';
+async function _synchroniserProfils() {
+  const user = getCurrentUser();
+  const cloud = await lireListeProfils(user.uid), local = getProfiles();
+  let base = null;
+  try { const b = JSON.parse(localStorage.getItem(PROFILS_BASE)); if (b?.uid === user.uid) base = b.liste; } catch (e) { /* aucune */ }
+  let liste = !cloud ? local : base ? fusionner(base, local, cloud.liste) : cloud.liste;
+  if (!liste.length) liste = cloud?.liste || local;
+  if (!cloud || cloud.retrouvee || !egal(liste, cloud.liste)) await ecrireListeProfils(user.uid, liste);
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(liste));
+  localStorage.setItem(PROFILS_BASE, JSON.stringify({ uid: user.uid, liste }));
+  return { liste, nouveau: !cloud };
 }
 
 function _notifySyncStatus() {
@@ -217,143 +242,155 @@ function migrateOldData() {
 
 function loadState(profileId) {
   try {
-    const key = getStorageKey(profileId);
-    const raw = localStorage.getItem(key);
-    if (!raw) return JSON.parse(JSON.stringify(defaultState));
-    const parsed = JSON.parse(raw);
-    const mergedParams = { ...defaultState.parametres, ...(parsed.parametres || {}) };
-    // Migrate old year-based retirement keys to age-based
-    if (mergedParams.anneeRetraiteTauxLegal && !parsed.parametres?.ageRetraiteTauxLegal) {
-      const age = mergedParams.ageFinAnnee || 43;
-      const currentYear = new Date().getFullYear();
-      mergedParams.ageRetraiteTauxLegal = age + (mergedParams.anneeRetraiteTauxLegal - currentYear);
-    }
-    if (mergedParams.anneeRetraiteTauxPlein && !parsed.parametres?.ageRetraiteTauxPlein) {
-      const age = mergedParams.ageFinAnnee || 43;
-      const currentYear = new Date().getFullYear();
-      mergedParams.ageRetraiteTauxPlein = age + (mergedParams.anneeRetraiteTauxPlein - currentYear);
-    }
-    delete mergedParams.anneeRetraiteTauxLegal;
-    delete mergedParams.anneeRetraiteTauxPlein;
-    // Merge suiviDepenses: inject default seed items that don't exist yet
-    const existingDepenses = parsed.suiviDepenses || [];
-    const existingIds = new Set(existingDepenses.map(d => d.id));
-    const seedDepenses = defaultState.suiviDepenses.filter(d => !existingIds.has(d.id));
-    const mergedDepenses = [...seedDepenses, ...existingDepenses];
-
-    return {
-      ...JSON.parse(JSON.stringify(defaultState)),
-      ...parsed,
-      suiviDepenses: mergedDepenses,
-      actifs: { ...defaultState.actifs, ...(parsed.actifs || {}) },
-      passifs: { ...defaultState.passifs, ...(parsed.passifs || {}) },
-      parametres: mergedParams
-    };
-  } catch {
-    return JSON.parse(JSON.stringify(defaultState));
-  }
+    const raw = localStorage.getItem(getStorageKey(profileId));
+    if (raw) return normaliser(JSON.parse(raw));
+  } catch (e) { /* illisible : état par défaut */ }
+  return JSON.parse(JSON.stringify(defaultState));
 }
+
+// Complète un état avec les valeurs par défaut et les migrations de réglages.
+// Le cloud passe par là aussi : la seule arrivée d'un nouveau réglage par défaut
+// ne doit pas compter comme une modification.
+function normaliser(parsed) {
+  const mergedParams = { ...defaultState.parametres, ...(parsed.parametres || {}) };
+  // Migrate old year-based retirement keys to age-based
+  if (mergedParams.anneeRetraiteTauxLegal && !parsed.parametres?.ageRetraiteTauxLegal) {
+    const age = mergedParams.ageFinAnnee || 43;
+    const currentYear = new Date().getFullYear();
+    mergedParams.ageRetraiteTauxLegal = age + (mergedParams.anneeRetraiteTauxLegal - currentYear);
+  }
+  if (mergedParams.anneeRetraiteTauxPlein && !parsed.parametres?.ageRetraiteTauxPlein) {
+    const age = mergedParams.ageFinAnnee || 43;
+    const currentYear = new Date().getFullYear();
+    mergedParams.ageRetraiteTauxPlein = age + (mergedParams.anneeRetraiteTauxPlein - currentYear);
+  }
+  delete mergedParams.anneeRetraiteTauxLegal;
+  delete mergedParams.anneeRetraiteTauxPlein;
+  // Merge suiviDepenses: inject default seed items that don't exist yet
+  const existingDepenses = parsed.suiviDepenses || [];
+  const existingIds = new Set(existingDepenses.map(d => d.id));
+  const seedDepenses = defaultState.suiviDepenses.filter(d => !existingIds.has(d.id));
+  const mergedDepenses = [...seedDepenses, ...existingDepenses];
+
+  return {
+    ...JSON.parse(JSON.stringify(defaultState)),
+    ...parsed,
+    suiviDepenses: mergedDepenses,
+    actifs: { ...defaultState.actifs, ...(parsed.actifs || {}) },
+    passifs: { ...defaultState.passifs, ...(parsed.passifs || {}) },
+    parametres: mergedParams
+  };
+}
+
+// ── Repères de synchronisation ──
+// { base, attentes } : identifiants du dernier état commun avec le cloud et des
+// envois sans réponse. TOUJOURS écrits dans la foulée des données : avec deux
+// onglets ouverts, données et repère restent ainsi du même onglet.
+const cleRepere = (pid) => `patrimoine-slv-repere-${pid}`;
+let _repere = null; // celui du profil affiché : { pid, uid, base, attentes, videVoulu }
+function _lireRepere(pid) {
+  if (_repere?.pid === pid) return _repere;
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem(cleRepere(pid))); } catch (e) { /* aucun */ }
+  return { base: null, attentes: [], ...(r || {}), pid };
+}
+function _ecrireRepere(pid, champs) {
+  const r = { ..._lireRepere(pid), ...champs };
+  if (pid === Store._profileId) {
+    _repere = r;
+    localStorage.setItem(getStorageKey(pid), JSON.stringify(Store._state));
+  }
+  localStorage.setItem(cleRepere(pid), JSON.stringify(r));
+}
+const cleModif = (pid) => `patrimoine-slv-modif-${pid}`;
 
 function saveState(profileId, state) {
   try {
-    localStorage.setItem(getStorageKey(profileId), JSON.stringify(state));
+    const json = JSON.stringify(state);
+    // Certains affichages enregistrent sans rien changer : ce n'est pas une saisie
+    if (json !== localStorage.getItem(getStorageKey(profileId))) localStorage.setItem(cleModif(profileId), new Date().toISOString());
+    localStorage.setItem(getStorageKey(profileId), json);
+    if (_repere?.pid === profileId) localStorage.setItem(cleRepere(profileId), JSON.stringify(_repere));
     // Sauvegarde versionnée locale (IndexedDB, 30 versions, best-effort)
     enregistrerVersion(profileId, state, 'saisie', { throttle: true });
-    _lastLocalSaveAt = new Date().toISOString();
     // Horodatage persistant de la derniere saisie — affiche sur Projection
-    try { localStorage.setItem('patrimoine-slv-data-maj', _lastLocalSaveAt); } catch (e) { /* plein */ }
-    const user = getCurrentUser();
-    if (user) {
-      // Debounce cloud saves: wait 500ms for rapid successive changes
-      if (_cloudSaveTimer) clearTimeout(_cloudSaveTimer);
-      _cloudSaveTimer = setTimeout(() => {
-        _pushToCloud(user.uid, profileId, state);
-      }, 500);
-    } else {
-      // Firebase not ready yet — flag for later flush
-      _hasPendingSave = true;
-    }
+    try { localStorage.setItem('patrimoine-slv-data-maj', new Date().toISOString()); } catch (e) { /* plein */ }
+    _sync.signaler(profileId);
+    _programmer(profileId, 500);
   } catch (e) {
     console.error('Erreur de sauvegarde:', e);
     showToast('Erreur : espace de stockage insuffisant.', 'error', 8000);
   }
 }
 
-// Actually push state to Firestore with retry on failure
-function _pushToCloud(userId, profileId, state) {
-  if (_cloudRetryTimer) { clearTimeout(_cloudRetryTimer); _cloudRetryTimer = null; }
+// Une fenêtre ouverte ou une saisie en cours travaille sur les données affichées :
+// ce qui arrive d'un autre appareil attend qu'elle soit terminée.
+let _derniereFrappe = 0;
+if (typeof document !== 'undefined') for (const t of ['input', 'keydown']) document.addEventListener(t, () => { _derniereFrappe = Date.now(); }, true);
+function _occupe() {
+  if (document.querySelector('#app-modal, #app-confirm-modal, #app-prompt-modal')) return true;
+  return /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '') && Date.now() - _derniereFrappe < 30000;
+}
 
-  _cloudSyncPending++;
-  if (!_pendingDepuis) _pendingDepuis = Date.now();
-  _notifySyncStatus();
-
-  // Firestore n'echoue PAS hors ligne : il attend indefiniment la confirmation.
-  // Sans delai maximal, un envoi suspendu (PC en veille, onglet gele par le
-  // navigateur) laissait le compteur bloque > 0 et la garde 1 rendait l'onglet
-  // sourd aux instantanés distants jusqu'au rechargement.
-  let regle = false;
-  const terminer = () => {
-    if (regle) return false;
-    regle = true;
-    _cloudSyncPending = Math.max(0, _cloudSyncPending - 1);
-    if (_cloudSyncPending === 0) _pendingDepuis = null;
-    return true;
-  };
-  const chrono = setTimeout(() => {
-    if (!terminer()) return;
-    _cloudSyncFailed = true;
-    _notifySyncStatus();
-    _journalLog('local', 'sync', 'envoi cloud sans réponse (20 s) — nouvel essai programmé');
-    _cloudRetryTimer = setTimeout(() => {
-      const user = getCurrentUser();
-      if (user) _pushToCloud(user.uid, profileId, loadState(profileId));
-    }, 5000);
-  }, 20000);
-
-  // Ensure profiles metadata is pushed at least once per session
-  const metaPromise = !_metaSyncedThisSession
-    ? saveProfilesToCloud(userId, getProfiles()).then(ok => {
-        if (ok) _metaSyncedThisSession = true;
-      }).catch(() => {})
-    : Promise.resolve();
-
-  Promise.all([
-    saveToCloud(userId, profileId, state, DEVICE_ID, nomAppareil()),
-    metaPromise
-  ]).then(([ok]) => {
-    clearTimeout(chrono);
-    if (!terminer()) return; // le delai maximal avait deja repris la main
-    if (!ok) {
-      _cloudSyncFailed = true;
-      _notifySyncStatus();
-      // Retry in 5 seconds with current state from localStorage
-      _cloudRetryTimer = setTimeout(() => {
-        const user = getCurrentUser();
-        if (user) {
-          const freshState = loadState(profileId);
-          _pushToCloud(user.uid, profileId, freshState);
-        }
-      }, 5000);
-    } else {
-      _cloudSyncFailed = false;
-      _hasPendingSave = false;
-      localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
-      _notifySyncStatus();
+const _uid = () => { const u = getCurrentUser(); if (!u) throw new Error('non connecté'); return u.uid; };
+const _sync = creerSynchro({
+  lire: async (pid) => { const d = await lireProfil(_uid(), pid); return d && { ...d, etat: normaliser(d.etat) }; },
+  nouvelId: () => generateId(),
+  ecrire: (pid, json, attendu, id) => ecrireProfil(_uid(), pid, json, attendu, id, { id: DEVICE_ID, nom: nomAppareil() }),
+  preparer: async (pid) => {
+    const r = _lireRepere(pid), uid = _uid();
+    if (r.uid && r.uid !== uid) _ecrireRepere(pid, { uid, base: null, attentes: [] }); // autre compte
+    const { base, attentes } = _lireRepere(pid);
+    await Promise.all([base, ...attentes].filter(Boolean).map(id => Reperes.charger(pid, id)));
+  },
+  base: (pid) => { const { base } = _lireRepere(pid), etat = base && Reperes.etatEnMemoire(pid, base); return etat ? { id: base, etat } : null; },
+  poserBase: (pid, b) => { Reperes.garder(pid, b.id, b.etat, _lireRepere(pid).attentes); _ecrireRepere(pid, { uid: _uid(), base: b.id, videVoulu: false }); _modifie(pid); },
+  attentes: (pid) => _lireRepere(pid).attentes.map(id => ({ id, etat: Reperes.etatEnMemoire(pid, id) })).filter(a => a.etat),
+  poserAttente: async (pid, a) => { await Reperes.garder(pid, a.id, a.etat, [_lireRepere(pid).base, ..._lireRepere(pid).attentes]); _ecrireRepere(pid, { attentes: [..._lireRepere(pid).attentes, a.id].slice(-5) }); },
+  lever: (pid, ids) => { const { attentes } = _lireRepere(pid); if (attentes.some(id => ids.includes(id))) _ecrireRepere(pid, { attentes: attentes.filter(id => !ids.includes(id)) }); },
+  videVoulu: (pid) => !!_lireRepere(pid).videVoulu,
+  local: (pid) => (pid === Store._profileId ? Store._state : localStorage.getItem(getStorageKey(pid)) ? loadState(pid) : null),
+  occupe: () => _occupe(),
+  plusRecent: (pid, d) => (localStorage.getItem(cleModif(pid)) || '') > (d.quand || ''),
+  appliquer: (pid, etat, comment, d) => {
+    const actif = pid === Store._profileId, avant = actif ? Store._state : loadState(pid);
+    if (!vide(avant)) enregistrerVersion(pid, avant, 'avant instantané distant'); // toujours une photo avant
+    localStorage.setItem(getStorageKey(pid), JSON.stringify(etat));
+    if (actif) {
+      Store._state = loadState(pid);
+      for (const k of JOURNAL_WATCH) { const a = _journalResume(avant, k), b = _journalResume(Store._state, k); if (a !== b) _journalLog('distant', k, `${a}  →  ${b}`); }
     }
-  }).catch(() => {
-    clearTimeout(chrono);
-    if (!terminer()) return;
-    _cloudSyncFailed = true;
-    _notifySyncStatus();
-    // Retry in 5 seconds
-    _cloudRetryTimer = setTimeout(() => {
-      const user = getCurrentUser();
-      if (user) {
-        const freshState = loadState(profileId);
-        _pushToCloud(user.uid, profileId, freshState);
-      }
-    }, 5000);
-  });
+    if (d && d.appareil !== undefined) _noterDistant({ updatedAt: d.quand, deviceNom: d.appareil }, comment === 'reuni' ? 'réuni avec cet appareil' : 'appliqué');
+    _aSignaler.set(pid, { comment, appareil: d?.appareil || null });
+    if (comment === 'remplace') { const m = manquantes(avant, etat); if (m.length) setTimeout(() => _onManquantes?.({ pid, etat: avant, operations: m }), 1200); }
+  },
+});
+
+// L'écran se redessine une fois données ET repère en place
+const _aSignaler = new Map();
+function _modifie(pid) {
+  const info = _aSignaler.get(pid);
+  _aSignaler.delete(pid);
+  if (info && pid === Store._profileId) setTimeout(() => _onRemoteChangeCallback?.(info), 0);
+}
+
+function _programmer(pid, ms) {
+  clearTimeout(_minuteurs.get(pid));
+  _minuteurs.set(pid, setTimeout(() => { _minuteurs.delete(pid); _synchroniser(pid).catch(() => {}); }, ms));
+}
+
+// Une passe complète pour un profil : lit, réunit si besoin, envoie. En cas d'échec
+// rien n'est perdu (tout est en local avec son repère) : on réessaie tout seul.
+async function _synchroniser(pid) {
+  if (!getCurrentUser()) return 'hors-compte';
+  try {
+    const r = await _enCours(() => _sync.lancer(pid));
+    if (r === 'reporte') _programmer(pid, 1500);
+    return r;
+  } catch (e) {
+    _programmer(pid, [4000, 10000, 30000, 60000][Math.min(_essaisRates++, 3)]);
+    throw e;
+  }
 }
 
 const Store = {
@@ -383,8 +420,7 @@ const Store = {
       setActiveProfileId(activeId);
     }
 
-    this._profileId = activeId;
-    this._state = loadState(activeId);
+    this._afficher(activeId);
     this._migrateInformatif();
     // Don't auto-archive past expenses — let the user close the month manually
     // via the "Clôturer le mois" button to avoid silent data loss
@@ -467,104 +503,39 @@ const Store = {
   },
 
   // Cloud sync: load all data from cloud and replace local
+  // Renvoie true si le cloud contenait des données pour ce compte
   async syncFromCloud() {
     const user = getCurrentUser();
     if (!user) return false;
-
     try {
-      // Load profiles from cloud
-      let cloudProfiles = await loadProfilesFromCloud(user.uid);
-
-      // Fallback: if meta document is missing, try to discover profiles
-      // from the subcollection directly (recovers orphaned data)
-      if (!cloudProfiles || cloudProfiles.length === 0) {
-        cloudProfiles = await discoverProfilesFromCloud(user.uid);
-        // If discovered, rebuild the meta document so future syncs work
-        if (cloudProfiles && cloudProfiles.length > 0) {
-          await saveProfilesToCloud(user.uid, cloudProfiles);
-        }
-      }
-
-      if (cloudProfiles && cloudProfiles.length > 0) {
-        localStorage.setItem(PROFILES_KEY, JSON.stringify(cloudProfiles));
-
-        // Load each profile's data
-        for (const p of cloudProfiles) {
-          const cloudData = await loadFromCloud(user.uid, p.id);
-          if (cloudData) {
-            localStorage.setItem(getStorageKey(p.id), JSON.stringify(cloudData));
-          }
-        }
-
-        // Re-init with cloud data, preserve active profile if it exists in cloud
-        const currentActiveId = getActiveProfileId();
-        const activeId = cloudProfiles.find(p => p.id === currentActiveId)
-          ? currentActiveId
-          : cloudProfiles[0].id;
-        this._profileId = activeId;
-        setActiveProfileId(activeId);
-        this._state = loadState(activeId);
-        localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
-        _metaSyncedThisSession = true;
-        _cloudSyncFailed = false;
-        _notifySyncStatus();
-        return true;
-      }
-
-      // No cloud data at all — push local profiles metadata so it exists for other devices
-      // (only push metadata, not data, to avoid overwriting with empty defaults)
-      const localProfiles = getProfiles();
-      await saveProfilesToCloud(user.uid, localProfiles);
-      _metaSyncedThisSession = true;
-
-      // Also push profile data if local has real content
-      const hasRealData = localProfiles.some(p => {
-        const state = loadState(p.id);
-        return (state.actifs?.immobilier?.length > 0) ||
-               (state.actifs?.placements?.length > 0) ||
-               (state.actifs?.epargne?.length > 0) ||
-               (state.revenus?.length > 0) ||
-               (state.depenses?.length > 0) ||
-               (state.suiviDepenses?.length > 0) ||
-               (state.suiviRevenus?.length > 0) ||
-               (state.depensesMensuellesCIC?.length > 0) ||
-               (state.surplusAnnuel?.length > 0) ||
-               (state.userInfo?.prenom);
-      });
-      if (hasRealData) {
-        await this.syncToCloud();
-      }
-      return false;
+      const { liste, nouveau } = await _enCours(_synchroniserProfils);
+      for (const p of liste) await _synchroniser(p.id);
+      const active = liste.find(p => p.id === getActiveProfileId()) ? getActiveProfileId() : liste[0].id;
+      if (active !== this._profileId) this._afficher(active);
+      return !nouveau;
     } catch (e) {
-      console.error('Sync from cloud error:', e);
-      _cloudSyncFailed = true;
-      _notifySyncStatus();
+      _programmer(this._profileId, 5000);
       return false;
     }
   },
 
-  // Push all local data to cloud
-  async syncToCloud() {
-    const user = getCurrentUser();
-    if (!user) return false;
-
-    try {
-      const profiles = getProfiles();
-      await saveProfilesToCloud(user.uid, profiles);
-      _metaSyncedThisSession = true;
-
-      for (const p of profiles) {
-        const data = loadState(p.id);
-        await saveToCloud(user.uid, p.id, data, DEVICE_ID, nomAppareil());
-      }
-      localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
-      _hasPendingSave = false;
-      return true;
-    } catch (e) {
-      console.error('Sync to cloud error:', e);
-      return false;
-    }
+  _afficher(id) {
+    this._profileId = id;
+    setActiveProfileId(id);
+    _repere = null;
+    _repere = _lireRepere(id);
+    this._state = loadState(id);
   },
+
+  // Remet les opérations d'un ancien état de cet appareil dans les données actuelles
+  remettre(etat) {
+    enregistrerVersion(this._profileId, this._state, 'avant restauration');
+    this._state = reunir({}, etat, this._state, { localRecent: true });
+    saveState(this._profileId, this._state);
+  },
+  onManquantes(callback) { _onManquantes = callback; },
+  manquantesDans(etat) { return manquantes(etat, this._state); },
+  lireVersionLocale(id) { return lireVersion(id); },
 
   // Profile methods
   getProfiles() {
@@ -588,9 +559,7 @@ const Store = {
   switchProfile(id) {
     const profiles = getProfiles();
     if (!profiles.find(p => p.id === id)) return false;
-    this._profileId = id;
-    setActiveProfileId(id);
-    this._state = loadState(id);
+    this._afficher(id);
     // Restart real-time listener on the new profile
     if (_unsubscribeRealtime) {
       this.startRealtimeSync(_onRemoteChangeCallback);
@@ -838,7 +807,9 @@ const Store = {
   },
 
   reset() {
+    enregistrerVersion(this._profileId, this._state, 'avant restauration');
     this._state = JSON.parse(JSON.stringify(defaultState));
+    _ecrireRepere(this._profileId, { videVoulu: true }); // effacement demandé : il doit gagner le cloud
     saveState(this._profileId, this._state);
   },
 
@@ -956,40 +927,19 @@ const Store = {
     _notifySyncStatus();
   },
 
-  // Force push all data to cloud (retry mechanism)
+  // Relance complète, à la demande (« Erreur sync — Réessayer »)
   async forceSyncToCloud() {
-    const user = getCurrentUser();
-    if (!user) return false;
-
+    if (!getCurrentUser()) return false;
     try {
-      const profiles = getProfiles();
-      const profilesOk = await saveProfilesToCloud(user.uid, profiles);
-      if (!profilesOk) throw new Error('Failed to save profiles');
-
-      for (const p of profiles) {
-        const data = loadState(p.id);
-        const ok = await saveToCloud(user.uid, p.id, data, DEVICE_ID, nomAppareil());
-        if (!ok) throw new Error(`Failed to save profile ${p.id}`);
-      }
-      localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
-      _cloudSyncFailed = false;
-      _hasPendingSave = false;
-      _notifySyncStatus();
+      const { liste } = await _enCours(_synchroniserProfils);
+      for (const p of liste) await _synchroniser(p.id);
       return true;
-    } catch (e) {
-      console.error('Force sync to cloud error:', e);
-      _cloudSyncFailed = true;
-      _notifySyncStatus();
-      return false;
-    }
+    } catch (e) { return false; }
   },
 
-  // Flush saves that were queued before Firebase was ready
+  // Envoi immédiat du profil affiché
   flushPendingSync() {
-    if (!_hasPendingSave) return;
-    const user = getCurrentUser();
-    if (!user) return;
-    _pushToCloud(user.uid, this._profileId, this._state);
+    if (getCurrentUser()) _programmer(this._profileId, 0);
   },
 
   // Start real-time Firestore listener for cross-device sync
@@ -1007,70 +957,16 @@ const Store = {
     // Pin profileId at subscription time to avoid race conditions
     const subscribedProfileId = this._profileId;
 
+    // Un changement du cloud n'est qu'un signal : le moteur relit, réunit, envoie
     _unsubscribeRealtime = subscribeToProfile(user.uid, subscribedProfileId, (docData) => {
-      // Ignore our own writes
-      if (docData.deviceId === DEVICE_ID) return;
-
-      // Ignore if user switched to a different profile since subscription
-      if (this._profileId !== subscribedProfileId) return;
-
-      // Garde 1 — des modifications locales attendent d'etre poussees (debounce
-      // ou envoi en cours) : ne JAMAIS les ecraser par un instantane distant.
-      // Notre push partira et fera foi ; l'autre appareil recevra notre etat.
-      const pendingCoince = _cloudSyncPending > 0 && _pendingDepuis && (Date.now() - _pendingDepuis) > 30000;
-      if ((_cloudSaveTimer || _cloudSyncPending > 0) && !pendingCoince) {
-        _journalLog('distant', 'ignoré', 'instantané distant ignoré : sauvegarde locale en attente');
-        _noterDistant(docData, 'ignoré (sauvegarde locale en attente)');
-        return;
-      }
-      if (pendingCoince) {
-        // Envoi local sans reponse depuis > 30 s : on ne reste pas sourd —
-        // le compteur est repris en main et l'instantané distant est traité
-        _journalLog('distant', 'sync', 'envoi local sans réponse depuis > 30 s — compteur réinitialisé, instantané distant traité');
-        _cloudSyncPending = 0;
-        _pendingDepuis = null;
-      }
-
-      // Garde 2 — instantane plus vieux (ou egal) que notre derniere sauvegarde
-      // locale : c'est un echo perime d'un autre appareil, on l'ignore.
-      if (_lastLocalSaveAt && docData.updatedAt && docData.updatedAt <= _lastLocalSaveAt) {
-        _journalLog('distant', 'ignoré', `instantané distant périmé (${docData.updatedAt} ≤ ${_lastLocalSaveAt})`);
-        _noterDistant(docData, 'ignoré (périmé)');
-        return;
-      }
-
-      try {
-        // Photographie de l'état local AVANT l'écrasement par l'instantané
-        // distant — LE filet de l'incident « le PC a repoussé du vieux »
-        enregistrerVersion(subscribedProfileId, this._state, 'avant instantané distant');
-        const remoteState = JSON.parse(docData.data);
-        // Journal : noter ce que l'instantané distant change sur les clés de solde
-        const avant = {};
-        JOURNAL_WATCH.forEach(k => { avant[k] = _journalResume(this._state, k); });
-        // Update localStorage and in-memory state
-        localStorage.setItem(getStorageKey(subscribedProfileId), JSON.stringify(remoteState));
-        this._state = loadState(subscribedProfileId);
-        JOURNAL_WATCH.forEach(k => {
-          const apres = _journalResume(this._state, k);
-          if (apres !== avant[k]) _journalLog('distant', k, `${avant[k]}  →  ${apres}`);
-        });
-        localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
-        _noterDistant(docData, 'appliqué');
-        if (_onRemoteChangeCallback) _onRemoteChangeCallback();
-      } catch (e) {
-        console.error('Error applying remote state:', e);
-      }
+      _realtimeRetryCount = 0;
+      if (docData.deviceId === DEVICE_ID || this._profileId !== subscribedProfileId) return;
+      if (idVersion(docData) !== _lireRepere(subscribedProfileId).base) _programmer(subscribedProfileId, 0);
     }, (error) => {
       console.error('Realtime listener error, will retry:', error);
       _unsubscribeRealtime = null;
-      // Retry with exponential backoff (2s, 4s, 8s, max 30s)
-      if (_realtimeRetryCount < 5) {
-        const delay = Math.min(2000 * Math.pow(2, _realtimeRetryCount), 30000);
-        _realtimeRetryCount++;
-        _realtimeRetryTimer = setTimeout(() => {
-          this._startRealtimeListener();
-        }, delay);
-      }
+      const delay = Math.min(2000 * Math.pow(2, _realtimeRetryCount++), 60000);
+      _realtimeRetryTimer = setTimeout(() => this._startRealtimeListener(), delay);
     });
   },
 
@@ -1088,13 +984,7 @@ const Store = {
 
   // Flush pending cloud save immediately (best-effort, for beforeunload)
   flushImmediateSync() {
-    if (!_cloudSaveTimer) return;
-    clearTimeout(_cloudSaveTimer);
-    _cloudSaveTimer = null;
-    const user = getCurrentUser();
-    if (user) {
-      _pushToCloud(user.uid, this._profileId, this._state);
-    }
+    if (_minuteurs.has(this._profileId)) _programmer(this._profileId, 0);
   }
 };
 

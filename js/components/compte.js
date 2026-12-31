@@ -1,6 +1,6 @@
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261227d';
-import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261227d';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261231a';
+import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261231a';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -492,6 +492,21 @@ export function mount(store, navigate) {
         <button class="btn-restaurer-version text-[11px] font-semibold px-2.5 py-1 rounded-lg transition hover:opacity-80" style="color:#947A36;background:rgba(185,160,92,.14)" data-version-id="${v.id}">Restaurer</button>
       </div>`).join('')}</div>
       <p class="text-[10px] text-gray-600 mt-3">Restaurer remplace les données du profil par cette photographie (l'état actuel est lui-même photographié juste avant, donc le geste est réversible) puis synchronise les autres appareils.</p>`;
+    // Ce qu'une version contient et qui n'est plus là aujourd'hui : c'est elle qu'on cherche
+    (async () => {
+      let deja = '';
+      for (const v of versions) {
+        const m = store.manquantesDans(await store.lireVersionLocale(v.id)), cle = m.map(o => o.id).join();
+        const ligne = zone.querySelector(`[data-version-id="${v.id}"]`)?.parentElement?.firstElementChild;
+        if (!ligne || !m.length || cle === deja) continue;
+        deja = cle;
+        const p = document.createElement('div');
+        p.className = 'text-[11px] mt-0.5';
+        p.style.color = '#7C6527';
+        p.textContent = `${m.length} opération${m.length > 1 ? 's' : ''} absente${m.length > 1 ? 's' : ''} aujourd'hui : ${m.slice(0, 3).map(o => `${o.description || o.categorie} ${(Number(o.montant) || 0).toLocaleString('fr-FR')} €`).join(', ')}${m.length > 3 ? '…' : ''}`;
+        ligne.append(p);
+      }
+    })();
     zone.querySelectorAll('.btn-restaurer-version').forEach(btn => {
       btn.addEventListener('click', () => {
         const v = versions.find(x => String(x.id) === btn.dataset.versionId);

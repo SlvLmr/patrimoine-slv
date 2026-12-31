@@ -1,28 +1,28 @@
-import { Store } from './store.js?v=20261227d';
+import { Store } from './store.js?v=20261231a';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout, testCloudConnection } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as Tuto from './tuto.js?v=20261227d';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261227d';
-import * as Projection from './components/projection.js?v=20261227d';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261227d';
-import * as Patrimoine from './components/patrimoine.js?v=20261227d';
-import * as PerformanceLive from './components/performance-live.js?v=20261227d';
-import * as Sentinelle from './components/sentinelle.js?v=20261227d';
-import * as Contrats from './components/contrats.js?v=20261227d';
-import * as Liberte from './components/liberte.js?v=20261227d';
-import * as Conseiller from './components/conseiller.js?v=20261227d';
-import * as Compte from './components/compte.js?v=20261227d';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261227d';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261227d';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261227d';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261227d';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261227d';
-import * as Hypotheses from './components/hypotheses.js?v=20261227d';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261227d';
-import * as F1 from './components/f1.js?v=20261227d';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261227d';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261227d';
+import * as Tuto from './tuto.js?v=20261231a';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261231a';
+import * as Projection from './components/projection.js?v=20261231a';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261231a';
+import * as Patrimoine from './components/patrimoine.js?v=20261231a';
+import * as PerformanceLive from './components/performance-live.js?v=20261231a';
+import * as Sentinelle from './components/sentinelle.js?v=20261231a';
+import * as Contrats from './components/contrats.js?v=20261231a';
+import * as Liberte from './components/liberte.js?v=20261231a';
+import * as Conseiller from './components/conseiller.js?v=20261231a';
+import * as Compte from './components/compte.js?v=20261231a';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261231a';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261231a';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261231a';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261231a';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261231a';
+import * as Hypotheses from './components/hypotheses.js?v=20261231a';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261231a';
+import * as F1 from './components/f1.js?v=20261231a';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261231a';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261231a';
 import * as Zenith from './zenith/zenith.js?v=z4';
 
 // Auto-configure Google Drive Client ID
@@ -989,11 +989,13 @@ function showLoginScreen() {
       updateUserBar();
       // Flush any saves made before login + start real-time sync
       store.flushPendingSync();
-      store.startRealtimeSync(() => { renderPage(); updateSyncStatus(); });
+      store.startRealtimeSync(arriveeDistante);
 
       if (synced) {
         showToast('Données synchronisées !', 'success', 3000);
         updateSyncStatus();
+      } else if (store.getSyncStatus().failed) {
+        showToast('Cloud injoignable pour l’instant. La synchronisation reprendra toute seule.', 'warning', 6000);
       } else {
         // No cloud data found — push local data
         showToast('Aucune donnée cloud trouvée. Tes données locales seront sauvegardées.', 'info', 5000);
@@ -1009,6 +1011,13 @@ function showLoginScreen() {
   );
 }
 
+
+// Des données d'un autre appareil viennent d'arriver
+function arriveeDistante(info) {
+  renderPage();
+  updateSyncStatus();
+  if (info?.comment === 'reuni') showToast(`Saisies ${info.appareil ? `de « ${info.appareil} »` : 'de ton autre appareil'} et d’ici réunies ✓`, 'success', 4000);
+}
 
 // Show the main app (after login or skip)
 function showApp() {
@@ -1083,14 +1092,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Track sync status changes to update the UI indicator
+  let enPanne = false;
   store.onSyncStatusChange(() => {
     updateSyncStatus();
-    // Show toast on sync failure (visible on mobile unlike sidebar indicator)
+    // Un seul message par coupure (les nouveaux essais sont automatiques)
     const { failed } = store.getSyncStatus();
-    if (failed) {
-      showToast('Erreur de synchronisation cloud. Vérifie ta connexion.', 'error');
-    }
+    if (failed && !enPanne) showToast('Pas de connexion au cloud. Tes saisies sont gardées ici et partiront toutes seules.', 'warning', 6000);
+    enPanne = failed;
   });
+  // Première ouverture depuis la nouvelle synchronisation : cet appareil avait-il
+  // des opérations que le cloud n'a pas ? On ne décide pas à la place de la personne.
+  store.onManquantes(({ etat, operations }) => {
+    const n = operations.length, euro = (v) => (Number(v) || 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+    const propre = (t) => String(t || '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+    const noms = operations.slice(0, 6).map(o => `${propre(o.description || o.categorie)} (${euro(o.montant)})`).join(', ');
+    confirmModal(`${n} opération${n > 1 ? 's' : ''} seulement sur cet appareil`,
+      `${n > 1 ? 'Elles ne sont' : 'Elle n’est'} pas dans tes données synchronisées : ${noms}${n > 6 ? '…' : ''}.<br><br>Remets-${n > 1 ? 'les' : 'la'} si ${n > 1 ? 'elles manquent' : 'elle manque'}. Laisse si tu ${n > 1 ? 'les' : 'l’'} avais supprimée${n > 1 ? 's' : ''} ailleurs.`,
+      () => { store.remettre(etat); renderPage(); showToast('Opérations remises ✓', 'success', 4000); }, { danger: false, okLabel: n > 1 ? 'Les remettre' : 'La remettre' });
+  });
+  window.addEventListener('online', () => store.flushPendingSync());
 
   // Always show the app immediately with local data (never leave user on blank page)
   showApp();
@@ -1123,7 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           // Flush any saves made before Firebase was ready + start real-time sync
           store.flushPendingSync();
-          store.startRealtimeSync(() => { renderPage(); updateSyncStatus(); });
+          store.startRealtimeSync(arriveeDistante);
           updateSyncStatus();
         } else {
           // No user — check if this is a new/empty device
@@ -1148,7 +1168,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Re-sync from cloud when tab becomes visible again (e.g. switching PCs)
-    document.addEventListener('visibilitychange', async () => {
+    document.addEventListener('visibilitychange', () => {
       if (!appStarted) return;
       const user = getCurrentUser();
 
@@ -1160,19 +1180,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Tab became visible — re-sync and restart listener
       if (!user) return;
-      const lastSync = localStorage.getItem('patrimoine-slv-last-sync');
-      if (lastSync) {
-        const elapsed = Date.now() - new Date(lastSync).getTime();
-        if (elapsed < 5000) return;
-      }
       // Restart real-time listener (it may have been disconnected while backgrounded)
-      store.startRealtimeSync(() => { renderPage(); updateSyncStatus(); });
-      const synced = await store.syncFromCloud();
-      if (synced) {
-        store.init();
-        renderPage();
-        updateSyncStatus();
-      }
+      store.startRealtimeSync(arriveeDistante);
+      store.flushPendingSync(); // relit le cloud, réunit si besoin, puis redessine
     });
 
     // Flush pending saves when the page is about to unload

@@ -1,7 +1,7 @@
-import { formatCurrencyEuro as formatCurrency, showToast, conseilCardHtml } from '../utils.js?v=20261227d';
+import { formatCurrencyEuro as formatCurrency, showToast, conseilCardHtml } from '../utils.js?v=20261231a';
 import { createChart } from '../charts/chart-config.js';
-import { depensesReelles, computeFire } from '../temps-gagne.js?v=20261227d';
-import * as TempsGagne from './temps-gagne.js?v=20261227d';
+import { depensesReelles, computeFire } from '../temps-gagne.js?v=20261231a';
+import * as TempsGagne from './temps-gagne.js?v=20261231a';
 
 // ============================================================
 // LIBERTÉ FINANCIÈRE — quand puis-je vivre de mon capital,
