@@ -1,0 +1,45 @@
+// Le passage du 31 décembre au 1er janvier ne doit rien changer tout seul.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+const D0 = Date; let T = 0;
+globalThis.Date = class extends D0 { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } };
+const le = (s) => { T = new D0(s).getTime(); }; le('2026-12-31T19:00:00');
+const { computeProjection } = await import('../js/utils.js');
+const { calculerPlan } = await import('../js/plan.js');
+const { dateLiberte, versementPrevu } = await import('../js/temps-gagne.js');
+const { computeChildProjection } = await import('../js/components/projection-enfants.js');
+
+const plac = (id, enveloppe, valeur, apport, dca) => ({ id, nom: id, enveloppe, categorie: 'ETF', valeur, apport, dcaMensuel: dca, dateOuverture: '2024-03-01' });
+const etat = () => ({
+  userInfo: { dateNaissance: '1983-11-03' }, passifs: { emprunts: [] }, revenus: [], depenses: [{ montantMensuel: 1500 }], heritage: [], perfLive: { lignes: [] },
+  actifs: { placements: [plac('pea', 'PEA', 11000, 10000, 585), plac('cto', 'CTO', 3000, 2500, 60), plac('av', 'AV', 600, 600, 100)], immobilier: [], epargne: [{ id: 'e', solde: 5000, tauxInteret: 0.02 }], comptesCourants: [{ id: 'cc-cic', solde: 800 }] },
+  parametres: { projectionYears: 40, ageRetraite: 64, swr: 4, inflationRate: 0.02, rendementPlacements: { pea: 0.08, cto: 0.07, av: 0.04 },
+    actualisations: { 2026: { placements: { pea: 11432.57, cto: 3101.18, av: 604.33 }, apports: { pea: 10585, cto: 2560, av: 600 }, epargne: 5012.4 } } } });
+const store = (e) => ({ getAll: () => e, get: k => k.split('.').reduce((o, c) => o?.[c], e), set: (k, v) => { e[k] = v; } });
+const deuxJours = (f) => { le('2026-12-31T19:00:00'); const a = f(); le('2027-01-01T10:00:00'); return [a, f()]; };
+const an = (l, y) => l.find(s => s.calendarYear === y);
+
+test('valeurs de fin 2026 saisies : mêmes projections le 31 décembre et le 1er janvier', () => {
+  const st = store(etat()), [a, b] = deuxJours(() => computeProjection(st));
+  for (const y of [2027, 2030, 2040]) assert.ok(Math.abs(an(a, y).totalLiquiditesNettes - an(b, y).totalLiquiditesNettes) <= an(a, y).totalLiquiditesNettes * 0.0005, `${y}`);
+});
+
+test('plan 2027 identique, qu\'il soit figé le 31 décembre ou en janvier', () => {
+  const st = store(etat()), [a, b] = deuxJours(() => calculerPlan(st, { annee: 2027, moisDepart: '2026-12', depart: 30000 }));
+  assert.equal(a.points.length, 13); assert.ok(Math.abs(a.points[12].v - b.points[12].v) < 20, `${a.points[12].v} / ${b.points[12].v}`);
+});
+
+test('la date de liberté ne saute pas dans la nuit', () => {
+  const st = store(etat()), [a, b] = deuxJours(() => dateLiberte(st));
+  assert.ok(Math.abs(D0.parse(a) - D0.parse(b)) / 86400000 < 10, `${a} / ${b}`);
+  const [v, w] = deuxJours(() => versementPrevu(st.getAll(), 2027)); assert.equal(v, w);
+});
+
+test('enfant : ses valeurs de fin 2026 sont prises en compte, avant et après minuit', () => {
+  const enf = { id: 'k', dateNaissance: '2015-04-01', livrets: [{ montant: 300, taux: 3 }], placements: [plac('s', 'CTO', 1500, 1400, 50), plac('t', 'CTO', 500, 500, 0)], rendementPlacements: { s: 0.08, t: 0.08 } };
+  const sans = computeChildProjection(enf, 15); enf.actualisations = { 2026: { placements: { s: 1622.4, t: 540 }, livrets: 310 } };
+  const [a, b] = deuxJours(() => computeChildProjection(enf, 15));
+  assert.equal(an(a, 2026).placements, 2162); assert.equal(an(a, 2026).livrets, 310); assert.ok(an(a, 2026).isActualise);
+  for (const y of [2027, 2035]) assert.ok(Math.abs(an(a, y).total - an(b, y).total) <= 1, `${y} : ${an(a, y).total} / ${an(b, y).total}`);
+  assert.notEqual(an(a, 2027).total, an(sans, 2027).total);
+});

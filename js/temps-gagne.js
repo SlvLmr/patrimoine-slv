@@ -4,7 +4,7 @@
 //     la bourse et les réglages n'y entrent jamais ;
 //   - la valeur d'un euro investi vient de la vraie projection (rendements, impôts,
 //     plafonds compris) : on la refait avec 1 000 € de plus et on mesure l'écart.
-import { computeProjection, getDcaForYear } from './utils.js?v=20261231a';
+import { computeProjection, getDcaForYear } from './utils.js?v=20261231b';
 
 export function depensesReelles(store) {
   // Dépenses récurrentes des Flux mensuels + mensualités de crédit
@@ -24,10 +24,13 @@ export function computeFire(store, swrPct, depMensuel) {
   const salaires = store.get('salairesParAnnee') || {};
   const pensions = store.get('pensionsParAnnee') || {};
   const autres = store.get('autresRevenusParAnnee') || {};
+  // Dépenses d'aujourd'hui → fin de chaque année : on compte le temps réel qui reste,
+  // sinon la date de liberté sauterait de plusieurs mois dans la nuit du 31 décembre
+  const maintenant = new Date(), reste = Math.max(0, (new Date(maintenant.getFullYear() + 1, 0, 1) - maintenant) / (AN * JOUR));
   let firstIdx = -1;
   let firstIdxAvecRevenus = -1;
   const data = snapshots.map((s, idx) => {
-    const depenses = depBase * Math.pow(1 + inflation, s.annee);
+    const depenses = depBase * Math.pow(1 + inflation, s.annee + reste);
     const rente = s.totalLiquiditesNettes * swr;
     const complements = (Number(salaires[s.calendarYear]) || 0) + (Number(pensions[s.calendarYear]) || 0) + (Number(autres[s.calendarYear]) || 0);
     const couvertureFire = depenses > 0 ? rente / depenses : 0;

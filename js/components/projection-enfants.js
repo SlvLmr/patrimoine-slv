@@ -1,8 +1,8 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231a';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231b';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231a';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231a';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231a';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231b';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231b';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231b';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -142,7 +142,7 @@ function getDonationsForChild(store, enfantId) {
   return donations;
 }
 
-function computeChildProjection(enfant, horizonYears, store) {
+export function computeChildProjection(enfant, horizonYears, store) {
   const livrets = enfant.livrets || [];
   const placements = enfant.placements || [];
   const currentYear = new Date().getFullYear();
@@ -187,6 +187,25 @@ function computeChildProjection(enfant, horizonYears, store) {
     gApp[k] = groups[k].reduce((s, p) => s + (Number(p.apport) || 0), 0);
     gGain[k] = gVal[k] - gApp[k];
   }
+
+  // Valeurs réelles « fin d'année » saisies : elles remplacent la simulation, et la
+  // suite en repart. Une année déjà passée sert de point de départ.
+  const actus = enfant.actualisations || {};
+  const recaler = (actu) => {
+    if (!actu) return false;
+    for (const k of groupKeys) {
+      if (!groups[k].some(p => actu.placements?.[p.id] !== undefined)) continue;
+      const valeur = (p) => Number(p.valeur) || Number(p.apport) || 0;
+      const avant = groups[k].reduce((s, p) => s + valeur(p), 0), simule = gVal[k];
+      gVal[k] = groups[k].reduce((s, p) => s + (actu.placements[p.id] !== undefined ? Number(actu.placements[p.id]) || 0
+        : simule * (avant > 0 ? valeur(p) / avant : 1 / groups[k].length)), 0);
+      gApp[k] = groups[k].reduce((s, p) => s + (Number(p.apport) || 0), 0); // versé à ce jour, tel que saisi
+    }
+    if (actu.livrets !== undefined) livretTotal = Number(actu.livrets) || 0;
+    return true;
+  };
+  const passee = Object.keys(actus).map(Number).filter(a => a < currentYear).sort((a, b) => b - a)[0];
+  if (passee === currentYear - 1) recaler(actus[String(passee)]);
 
   const snapshots = [];
   // Remaining months in current year (like parent projection)
@@ -234,6 +253,8 @@ function computeChildProjection(enfant, horizonYears, store) {
       gApp[k] += periodDca + cashInj;
     }
 
+    const isActualise = y === 0 && recaler(actus[String(calYear)]);
+
     // Inject donations after growth
     const donation = donationsByYear[calYear] || 0;
 
@@ -272,6 +293,7 @@ function computeChildProjection(enfant, horizonYears, store) {
       total: Math.round(livretTotal + placTotal),
       totalNet: Math.round(livretTotal + totalNetImpot),
       donation: Math.round(donation),
+      isActualise,
       placementDetail: { ...detail },
       placementApports: { ...apports },
       placementGains: { ...gains },

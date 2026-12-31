@@ -2,8 +2,8 @@
 // Le plan est une projection FIGÉE : il ne bouge plus quand les réglages
 // changent. Le réel vient des photos prises à chaque clôture mensuelle
 // (histoPatrimoine). Les deux sont comparés hors immobilier, en valeur brute.
-import { computeProjection } from './utils.js?v=20261231a';
-import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20261231a';
+import { computeProjection } from './utils.js?v=20261231b';
+import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20261231b';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const cleMois = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
@@ -23,9 +23,11 @@ export function calculerPlan(store, { annee, moisDepart, depart, maintenant = ne
   const somme = (l, f) => (l || []).reduce((t, x) => t + f(x), 0);
   // Base du calcul : la fin d'année précédente projetée, ou les valeurs saisies
   // d'aujourd'hui quand le plan porte sur l'année en cours
+  // (les valeurs « fin d'année » enregistrées passent devant : la projection en part)
+  const clos = etat.parametres?.actualisations?.[annee - 1] || {};
   const base = avant ? brutHorsImmo(avant)
-    : somme(etat.actifs?.placements, p => Number(p.valeur) || Number(p.apport) || 0)
-      + somme(etat.actifs?.epargne, e => Number(e.solde) || 0)
+    : somme(etat.actifs?.placements, p => Number(clos.placements?.[p.id] ?? (Number(p.valeur) || Number(p.apport))) || 0)
+      + (clos.epargne !== undefined ? Number(clos.epargne) || 0 : somme(etat.actifs?.epargne, e => Number(e.solde) || 0))
       + somme(etat.actifs?.comptesCourants, c => Number(c.solde) || 0);
   const [aD, mD] = moisDepart.split('-').map(Number);
   const rangDepart = aD === annee ? mD : 0; // 0 = fin décembre précédente

@@ -1,10 +1,10 @@
 import { getCurrentUser, subscribeToProfile } from './firebase-config.js';
-import { creerSynchro, vide } from './synchro.js?v=20261231a';
-import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231a';
-import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils } from './nuage.js?v=20261231a';
-import * as Reperes from './reperes.js?v=20261231a';
-import { showToast, nomAppareil } from './utils.js?v=20261231a';
-import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231a';
+import { creerSynchro, vide } from './synchro.js?v=20261231b';
+import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231b';
+import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils } from './nuage.js?v=20261231b';
+import * as Reperes from './reperes.js?v=20261231b';
+import { showToast, nomAppareil } from './utils.js?v=20261231b';
+import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231b';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';

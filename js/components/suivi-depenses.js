@@ -1,11 +1,11 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231a';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231a';
-import { figerSiBesoin } from '../plan.js?v=20261231a';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231a';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231a';
-import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231a';
-import { ouvrirFeuille } from './temps-gagne.js?v=20261231a';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231a';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231b';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231b';
+import { figerSiBesoin } from '../plan.js?v=20261231b';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231b';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231b';
+import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231b';
+import { ouvrirFeuille } from './temps-gagne.js?v=20261231b';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231b';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -2006,8 +2006,8 @@ export function mount(store, navigate) {
       // Set solde mois précédent — subtract baseSolde to avoid double-counting
       // (baseSolde is always re-added from actifs on each render)
       const newPrev = {
-        cic: finalCICr - baseSoldeCIC,
-        tr: finalTRr - baseSoldeTR,
+        cic: Math.round((finalCICr - baseSoldeCIC) * 100) / 100, // au centime : pas de poussière de calcul
+        tr: Math.round((finalTRr - baseSoldeTR) * 100) / 100,
         // Sans ces drapeaux, les migrations du render se rejouent et
         // re-soustraient la base des comptes courants (perte du montant de la base)
         _migrated: true,
@@ -2015,7 +2015,7 @@ export function mount(store, navigate) {
       };
       for (const bank of extraBanks) {
         const baseExtra = Number(comptesCourants.find(c => c.id === 'cc-' + bank.id)?.solde) || 0;
-        newPrev[bank.id] = extraFinalsR[bank.id] - baseExtra;
+        newPrev[bank.id] = Math.round((extraFinalsR[bank.id] - baseExtra) * 100) / 100;
       }
       store.set('soldeMoisPrecedent', newPrev);
 
