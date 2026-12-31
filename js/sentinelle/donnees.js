@@ -69,28 +69,39 @@ export const SOCLE_CRYPTO = [
 // taux de dépôt BCE − 0,10 % de frais annuels, capitalisé par jour ouvré.
 export const MONETAIRE = { isin: 'FR0013346681', fraisAnnuels: 0.001 };
 
-// ---------- Cache (localStorage si présent, sinon mémoire) ----------
+// ---------- Cache (IndexedDB, sinon mémoire de l'onglet) ----------
+// Jamais dans localStorage : 20 ans de cours par valeur y saturaient la place
+// réservée aux données de la personne.
 const _mem = new Map();
-const CACHE_PREFIX = 'patrimoine-slv-sent-';
 const TTL = 12 * 3600 * 1000;
-
-function cacheGet(cle) {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const brut = localStorage.getItem(CACHE_PREFIX + cle);
-      if (brut) { const j = JSON.parse(brut); if (Date.now() - j.ts < TTL) return j.v; }
-      return null;
-    }
-  } catch (e) { /* quota / privé */ }
-  const m = _mem.get(cle);
+let _dbCache = null;
+function ouvrirCache() {
+  _dbCache = _dbCache || new Promise((ok) => {
+    try {
+      const r = indexedDB.open('horizon-cours', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('cours', { keyPath: 'cle' });
+      r.onsuccess = () => {
+        ok(r.result);
+        // Ménage : ce qui est périmé ne reste pas
+        try { const st = r.result.transaction('cours', 'readwrite').objectStore('cours'); st.openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { if (Date.now() - c.value.ts > TTL) c.delete(); c.continue(); } }; } catch (e) { /* prochaine fois */ }
+      };
+      r.onerror = r.onblocked = () => ok(null);
+    } catch (e) { ok(null); }
+  });
+  return _dbCache;
+}
+async function cacheGet(cle) {
+  let m = _mem.get(cle);
+  if (!m) {
+    const db = await ouvrirCache();
+    if (db) m = await new Promise((ok) => { try { const r = db.transaction('cours').objectStore('cours').get(cle); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); } catch (e) { ok(null); } });
+  }
   return m && Date.now() - m.ts < TTL ? m.v : null;
 }
 function cacheSet(cle, v) {
-  const entree = { ts: Date.now(), v };
-  try {
-    if (typeof localStorage !== 'undefined') { localStorage.setItem(CACHE_PREFIX + cle, JSON.stringify(entree)); return; }
-  } catch (e) { /* plein : on retombe en mémoire */ }
+  const entree = { cle, ts: Date.now(), v };
   _mem.set(cle, entree);
+  ouvrirCache().then(db => { try { db?.transaction('cours', 'readwrite').objectStore('cours').put(entree); } catch (e) { /* reste en mémoire */ } });
 }
 
 async function fetchJson(url) {
@@ -104,7 +115,7 @@ async function fetchJson(url) {
 // Série OHLC d'un symbole Yahoo, en EUR (conversion EURUSD si besoin).
 export async function chargerOHLC(symbole, from, devise = 'EUR') {
   const cle = `eod-${symbole}-${from}`;
-  let j = cacheGet(cle);
+  let j = await cacheGet(cle);
   if (!j) { j = await fetchJson(`${SENT_RELAIS}/api/eod?s=${encodeURIComponent(symbole)}&from=${from}`); cacheSet(cle, j); }
   let serie = { dates: j.dates, o: j.o, h: j.h, l: j.l, c: j.c, devise: j.devise || devise };
   if ((j.devise || devise) === 'USD') serie = await convertirEnEUR(serie, from);
@@ -115,7 +126,7 @@ let _eurusd = null;
 async function chargerEURUSD(from) {
   if (_eurusd && _eurusd.from <= from) return _eurusd;
   const cle = `eod-EURUSD=X-${from}`;
-  let j = cacheGet(cle);
+  let j = await cacheGet(cle);
   if (!j) { j = await fetchJson(`${SENT_RELAIS}/api/eod?s=EURUSD%3DX&from=${from}`); cacheSet(cle, j); }
   const parDate = {};
   for (let i = 0; i < j.dates.length; i++) parDate[j.dates[i]] = j.c[i];
@@ -144,7 +155,7 @@ async function convertirEnEUR(serie, from) {
 // Série de clôtures d'un ETF réel (justETF), EUR, frais inclus.
 export async function chargerETF(isin, from) {
   const cle = `etf-${isin}-${from}`;
-  let j = cacheGet(cle);
+  let j = await cacheGet(cle);
   if (!j) { j = await fetchJson(`${SENT_RELAIS}/api/histo?isin=${isin}&from=${from}`); cacheSet(cle, j); }
   return j.serie; // [[date, prix], ...]
 }
@@ -153,7 +164,7 @@ export async function chargerETF(isin, from) {
 // source : on renormalise pour que la dernière valeur ressemble à un taux en %.
 export async function chargerMacro(from) {
   const cle = `macro-${from}`;
-  let j = cacheGet(cle);
+  let j = await cacheGet(cle);
   if (!j) { j = await fetchJson(`${SENT_RELAIS}/api/macro?from=${from}`); cacheSet(cle, j); }
   const normalise = (s) => {
     if (!s || !s.length) return s || [];

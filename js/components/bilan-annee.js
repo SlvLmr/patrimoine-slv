@@ -3,13 +3,13 @@
 // Les montants viennent des bilans mensuels (js/bilan.js) et de Performance ; ce
 // qui manque est dit, jamais estimé. Seule écriture possible : le classement
 // d'une ligne (bilanClasses), quand on le corrige à la main dans le détail.
-import { bilanAnnee, placementsAnnee, pourQuiAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261231d';
-import { lirePlans } from '../plan.js?v=20261231d';
-import { planPropose } from './plan-reel.js?v=20261231d';
-import { historiquePlacements } from './performance-live.js?v=20261231d';
-import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261231d';
-import { showToast } from '../utils.js?v=20261231d';
-import { resumeAnnee } from '../temps-gagne.js?v=20261231d';
+import { bilanAnnee, placementsAnnee, pourQuiAnnee, misDeCoteAnnee, gainsReinvestis, reglesClassement } from '../bilan.js?v=20261231e';
+import { lirePlans } from '../plan.js?v=20261231e';
+import { planPropose } from './plan-reel.js?v=20261231e';
+import { historiquePlacements } from './performance-live.js?v=20261231e';
+import { ciblesPourQui, TEINTES } from '../pour-qui.js?v=20261231e';
+import { showToast } from '../utils.js?v=20261231e';
+import { resumeAnnee } from '../temps-gagne.js?v=20261231e';
 
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const E = (v) => `${Math.abs(Math.round(v)).toLocaleString('fr-FR')}\u00a0€`;

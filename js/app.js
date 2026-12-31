@@ -1,28 +1,28 @@
-import { Store } from './store.js?v=20261231d';
+import { Store } from './store.js?v=20261231e';
 import { isConfigured, loadFirebaseSDK, onAuth, getCurrentUser, logout as firebaseLogout } from './firebase-config.js';
 import { destroyAllCharts } from './charts/chart-config.js';
 import { renderLoginScreen, mountLoginScreen, renderUserBar } from './components/auth.js';
-import * as Tuto from './tuto.js?v=20261231d';
-import * as RevenusDepenses from './components/revenus-depenses.js?v=20261231d';
-import * as Projection from './components/projection.js?v=20261231d';
-import * as SuiviDepenses from './components/suivi-depenses.js?v=20261231d';
-import * as Patrimoine from './components/patrimoine.js?v=20261231d';
-import * as PerformanceLive from './components/performance-live.js?v=20261231d';
-import * as Sentinelle from './components/sentinelle.js?v=20261231d';
-import * as Contrats from './components/contrats.js?v=20261231d';
-import * as Liberte from './components/liberte.js?v=20261231d';
-import * as Conseiller from './components/conseiller.js?v=20261231d';
-import * as Compte from './components/compte.js?v=20261231d';
-import * as SimulateurFire from './components/simulateur-fire.js?v=20261231d';
-import * as SimulateurCredit from './components/simulateur-credit.js?v=20261231d';
-import * as SimulateurInterets from './components/simulateur-interets.js?v=20261231d';
-import * as SimulateurAuto from './components/simulateur-auto.js?v=20261231d';
-import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261231d';
-import * as Hypotheses from './components/hypotheses.js?v=20261231d';
-import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261231d';
-import * as F1 from './components/f1.js?v=20261231d';
-import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261231d';
-import { showToast, promptModal, confirmModal } from './utils.js?v=20261231d';
+import * as Tuto from './tuto.js?v=20261231e';
+import * as RevenusDepenses from './components/revenus-depenses.js?v=20261231e';
+import * as Projection from './components/projection.js?v=20261231e';
+import * as SuiviDepenses from './components/suivi-depenses.js?v=20261231e';
+import * as Patrimoine from './components/patrimoine.js?v=20261231e';
+import * as PerformanceLive from './components/performance-live.js?v=20261231e';
+import * as Sentinelle from './components/sentinelle.js?v=20261231e';
+import * as Contrats from './components/contrats.js?v=20261231e';
+import * as Liberte from './components/liberte.js?v=20261231e';
+import * as Conseiller from './components/conseiller.js?v=20261231e';
+import * as Compte from './components/compte.js?v=20261231e';
+import * as SimulateurFire from './components/simulateur-fire.js?v=20261231e';
+import * as SimulateurCredit from './components/simulateur-credit.js?v=20261231e';
+import * as SimulateurInterets from './components/simulateur-interets.js?v=20261231e';
+import * as SimulateurAuto from './components/simulateur-auto.js?v=20261231e';
+import * as SimulateurSalaire from './components/simulateur-salaire.js?v=20261231e';
+import * as Hypotheses from './components/hypotheses.js?v=20261231e';
+import * as SimulateurSuccession from './components/simulateur-succession.js?v=20261231e';
+import * as F1 from './components/f1.js?v=20261231e';
+import { saveToDrive, loadFromDrive, listDriveFiles, isGdriveConfigured, setClientId } from './gdrive.js?v=20261231e';
+import { showToast, promptModal, confirmModal } from './utils.js?v=20261231e';
 import * as Zenith from './zenith/zenith.js?v=z4';
 
 // Auto-configure Google Drive Client ID
@@ -1162,6 +1162,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Always show the app immediately with local data (never leave user on blank page)
   showApp();
+  store.pret()?.then(change => { if (change) renderPage(); });
   setTimeout(coursAJour, 1500);
   verifierVersion();
   setInterval(verifierVersion, 30 * 60000);

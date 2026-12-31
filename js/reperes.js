@@ -58,3 +58,25 @@ export async function garder(pid, id, etat, proteges = []) {
     return await fin(tx);
   } catch (e) { return false; }
 }
+
+// ── Secours : données du profil quand la mémoire du navigateur est pleine ──
+const cleSecours = (pid) => `secours/${pid}`;
+export async function garderSecours(pid, json, repere) {
+  const db = await ouvrir();
+  if (!db) return false;
+  try { const tx = db.transaction('etats', 'readwrite'); tx.objectStore('etats').put({ cle: cleSecours(pid), pid: cleSecours(pid), ts: Date.now(), json, repere }); return await fin(tx); } catch (e) { return false; }
+}
+export async function oterSecours(pid) {
+  const db = await ouvrir();
+  if (!db) return;
+  try { const tx = db.transaction('etats', 'readwrite'); tx.objectStore('etats').delete(cleSecours(pid)); await fin(tx); } catch (e) { /* sera ignoré : plus ancien */ }
+}
+export async function lireSecours() {
+  const db = await ouvrir();
+  if (!db) return [];
+  return new Promise((ok) => {
+    const r = db.transaction('etats').objectStore('etats').getAll(IDBKeyRange.bound('secours/', 'secours/\uffff'));
+    r.onsuccess = () => ok(r.result.map(x => ({ pid: x.cle.slice(8), json: x.json, repere: x.repere })));
+    r.onerror = () => ok([]);
+  });
+}

@@ -1,6 +1,7 @@
+import { occupation } from '../memoire.js?v=20261231e';
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261231d';
-import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261231d';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20261231e';
+import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20261231e';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -442,6 +443,12 @@ export function render(store) {
         <div class="p-4 sm:p-6 space-y-1.5 text-xs text-gray-400">
           <p>💾 Dernier enregistrement <b class="text-gray-200">sur cet appareil</b> : <span class="text-gray-200">${fmt(majLocale)}</span></p>
           <p>📥 Dernier instantané <b class="text-gray-200">reçu des autres appareils</b> : ${distant ? `<span class="text-gray-200">${fmt(distant.quand)}</span> depuis <b class="text-gray-200">${distant.appareil || 'appareil non nommé'}</b> <span class="${distant.statut === 'appliqué' ? 'text-accent-green' : ''}" style="${distant.statut !== 'appliqué' ? 'color:#947A36' : ''}">(${distant.statut})</span>` : '<span class="text-gray-600">rien reçu pour l\'instant sur cet appareil</span>'}</p>
+          ${(() => {
+            const m = occupation();
+            if (!m) return '';
+            const mo = (n) => (n / 1.04e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }), autres = m.total - m.horizon;
+            return `<p>🗄 Mémoire de ce navigateur : <b class="text-gray-200">${mo(m.total)} Mo sur 5</b>${autres > 1e5 ? `, dont ${mo(autres)} Mo pour d'autres pages du même site` : ''}.${store.memoirePleine() ? ' Elle est pleine : tes données sont gardées dans une mémoire de secours, sur cet appareil.' : ''}</p>`;
+          })()}
           <p class="text-[10px] text-gray-600 pt-1">Le nom d'appareil accompagne désormais chaque enregistrement — les autres appareils afficheront « depuis ${nomAppareil()} » (après leur mise à jour sur cette version).</p>
         </div>
       </div>`;

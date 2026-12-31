@@ -1,10 +1,11 @@
 import { getCurrentUser, subscribeToProfile } from './firebase-config.js';
-import { creerSynchro, vide } from './synchro.js?v=20261231d';
-import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231d';
-import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils, versionEnLigne, raisonEchec } from './nuage.js?v=20261231d';
-import * as Reperes from './reperes.js?v=20261231d';
-import { showToast, nomAppareil } from './utils.js?v=20261231d';
-import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231d';
+import { creerSynchro, vide } from './synchro.js?v=20261231e';
+import { fusionner, reunir, manquantes, egal } from './fusion.js?v=20261231e';
+import { idVersion, lireProfil, ecrireProfil, lireListeProfils, ecrireListeProfils, versionEnLigne, raisonEchec } from './nuage.js?v=20261231e';
+import { poser, poserEnsemble, menage } from './memoire.js?v=20261231e';
+import * as Reperes from './reperes.js?v=20261231e';
+import { showToast, nomAppareil } from './utils.js?v=20261231e';
+import { enregistrerVersion, listerVersions, lireVersion } from './versions.js?v=20261231e';
 
 
 const PROFILES_KEY = 'patrimoine-slv-profiles';
@@ -25,7 +26,7 @@ const JOURNAL_KEY = 'patrimoine-slv-journal';
 const JOURNAL_WATCH = ['soldeMoisPrecedent', 'trFeatures', 'actifs', 'suiviDepenses', 'suiviRevenus', 'trRecurringConfirmed', 'cicMensuellesCochees', 'cicApportsCoches', 'extraMensuellesCochees', 'extraApportsCoches', 'archiveDepenses', 'perfLive'];
 function _noterDistant(docData, statut) {
   try {
-    localStorage.setItem('patrimoine-slv-dernier-distant', JSON.stringify({
+    poser('patrimoine-slv-dernier-distant', JSON.stringify({
       quand: docData.updatedAt || null,
       appareil: docData.deviceNom || null,
       statut,
@@ -54,7 +55,7 @@ function _journalLog(src, cle, resume) {
     const j = JSON.parse(localStorage.getItem(JOURNAL_KEY) || '[]');
     j.push({ t: new Date().toISOString(), src, k: cle, r: resume });
     while (j.length > 400) j.shift();
-    localStorage.setItem(JOURNAL_KEY, JSON.stringify(j));
+    poser(JOURNAL_KEY, JSON.stringify(j));
   } catch {}
 }
 
@@ -66,6 +67,7 @@ let _onSyncStatusChange = null;
 let _essaisRates = 0;        // échecs d'affilée : espace les nouveaux essais
 let _raison = null;          // pourquoi la dernière tentative a échoué, en clair
 let _aJourLe = null;         // dernière synchronisation réussie depuis l'ouverture
+let _pret = null;            // mémoire de secours relue (avant toute synchronisation)
 const _attendentFrais = [];  // actions à faire une fois les données à jour
 const _minuteurs = new Map(); // profil → prochain envoi programmé
 
@@ -165,7 +167,7 @@ function getProfiles() {
 }
 
 function saveProfiles(profiles) {
-  localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+  poser(PROFILES_KEY, JSON.stringify(profiles));
   if (getCurrentUser()) _enCours(_synchroniserProfils).catch(() => _reessayer(() => _enCours(_synchroniserProfils)));
 }
 
@@ -178,7 +180,7 @@ async function _enCours(tache) {
     _cloudSyncFailed = false;
     _raison = null;
     _essaisRates = 0;
-    localStorage.setItem('patrimoine-slv-last-sync', new Date().toISOString());
+    poser('patrimoine-slv-last-sync', new Date().toISOString());
     return r;
   } catch (e) {
     console.warn('Synchronisation reportée :', e?.message || e);
@@ -206,8 +208,8 @@ async function _synchroniserProfils() {
   let liste = !cloud ? local : base ? fusionner(base, local, cloud.liste) : cloud.liste;
   if (!liste.length) liste = cloud?.liste || local;
   if (!cloud || cloud.retrouvee || !egal(liste, cloud.liste)) await ecrireListeProfils(user.uid, liste);
-  localStorage.setItem(PROFILES_KEY, JSON.stringify(liste));
-  localStorage.setItem(PROFILS_BASE, JSON.stringify({ uid: user.uid, liste }));
+  poser(PROFILES_KEY, JSON.stringify(liste));
+  poser(PROFILS_BASE, JSON.stringify({ uid: user.uid, liste }));
   return { liste, nouveau: !cloud };
 }
 
@@ -220,7 +222,7 @@ function getActiveProfileId() {
 }
 
 function setActiveProfileId(id) {
-  localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+  poser(ACTIVE_PROFILE_KEY, id);
 }
 
 function getStorageKey(profileId) {
@@ -236,9 +238,9 @@ function migrateOldData() {
   if (oldData && profiles.length === 0) {
     const profileId = generateId();
     const profile = { id: profileId, name: 'Mon patrimoine', createdAt: new Date().toISOString() };
-    localStorage.setItem(PROFILES_KEY, JSON.stringify([profile]));
+    poser(PROFILES_KEY, JSON.stringify([profile]));
     setActiveProfileId(profileId);
-    localStorage.setItem(getStorageKey(profileId), oldData);
+    poser(getStorageKey(profileId), oldData);
     localStorage.removeItem(oldKey);
     return profileId;
   }
@@ -248,7 +250,7 @@ function migrateOldData() {
 
 function loadState(profileId) {
   try {
-    const raw = localStorage.getItem(getStorageKey(profileId));
+    const raw = _secours.get(profileId)?.json || localStorage.getItem(getStorageKey(profileId));
     if (raw) return normaliser(JSON.parse(raw));
   } catch (e) { /* illisible : état par défaut */ }
   return JSON.parse(JSON.stringify(defaultState));
@@ -293,20 +295,34 @@ function normaliser(parsed) {
 // envois sans réponse. TOUJOURS écrits dans la foulée des données : avec deux
 // onglets ouverts, données et repère restent ainsi du même onglet.
 const cleRepere = (pid) => `patrimoine-slv-repere-${pid}`;
-let _repere = null; // celui du profil affiché : { pid, uid, base, attentes, videVoulu }
+let _repere = null; // celui du profil affiché : { pid, uid, base, attentes, videVoulu, ts }
+const _secours = new Map(); // mémoire du navigateur pleine : pid → { json, repere }, gardé dans IndexedDB
+function _repereEnregistre(pid) {
+  if (_secours.has(pid)) return _secours.get(pid).repere;
+  try { return JSON.parse(localStorage.getItem(cleRepere(pid))); } catch (e) { return null; }
+}
 function _lireRepere(pid) {
   if (_repere?.pid === pid) return _repere;
-  let r = null;
-  try { r = JSON.parse(localStorage.getItem(cleRepere(pid))); } catch (e) { /* aucun */ }
-  return { base: null, attentes: [], ...(r || {}), pid };
+  return { base: null, attentes: [], ...(_repereEnregistre(pid) || {}), pid };
 }
+// Données + repère : ensemble ou pas du tout. S'il n'y a vraiment plus de place, ils
+// vont ensemble en mémoire de secours ; le plus récent des deux (ts) fait foi au réveil.
+function _persister(pid, json, repere) {
+  const r = { ...repere, ts: Math.max(Date.now(), (repere.ts || 0) + 1) };
+  if (_repere?.pid === pid) _repere = r;
+  if (poserEnsemble([[getStorageKey(pid), json], [cleRepere(pid), JSON.stringify(r)]])) {
+    if (_secours.delete(pid)) Reperes.oterSecours(pid);
+  } else {
+    _secours.set(pid, { json, repere: r });
+    Reperes.garderSecours(pid, json, r);
+  }
+}
+const _jsonDe = (pid) => _secours.get(pid)?.json || localStorage.getItem(getStorageKey(pid));
 function _ecrireRepere(pid, champs) {
   const r = { ..._lireRepere(pid), ...champs };
-  if (pid === Store._profileId) {
-    _repere = r;
-    localStorage.setItem(getStorageKey(pid), JSON.stringify(Store._state));
-  }
-  localStorage.setItem(cleRepere(pid), JSON.stringify(r));
+  if (pid === Store._profileId) { _repere = r; _persister(pid, JSON.stringify(Store._state), r); return; }
+  const json = _jsonDe(pid);
+  if (json) _persister(pid, json, r); else poser(cleRepere(pid), JSON.stringify(r));
 }
 const cleModif = (pid) => `patrimoine-slv-modif-${pid}`;
 
@@ -314,13 +330,14 @@ function saveState(profileId, state) {
   try {
     const json = JSON.stringify(state);
     // Certains affichages enregistrent sans rien changer : ce n'est pas une saisie
-    if (json !== localStorage.getItem(getStorageKey(profileId))) localStorage.setItem(cleModif(profileId), new Date().toISOString());
-    localStorage.setItem(getStorageKey(profileId), json);
-    if (_repere?.pid === profileId) localStorage.setItem(cleRepere(profileId), JSON.stringify(_repere));
+    if (json !== _jsonDe(profileId)) {
+      poser(cleModif(profileId), new Date().toISOString());
+      _persister(profileId, json, _lireRepere(profileId));
+    }
     // Sauvegarde versionnée locale (IndexedDB, 30 versions, best-effort)
     enregistrerVersion(profileId, state, 'saisie', { throttle: true });
     // Horodatage persistant de la derniere saisie — affiche sur Projection
-    try { localStorage.setItem('patrimoine-slv-data-maj', new Date().toISOString()); } catch (e) { /* plein */ }
+    try { poser('patrimoine-slv-data-maj', new Date().toISOString()); } catch (e) { /* plein */ }
     _sync.signaler(profileId);
     _programmer(profileId, 500);
   } catch (e) {
@@ -355,15 +372,15 @@ const _sync = creerSynchro({
   poserAttente: async (pid, a) => { await Reperes.garder(pid, a.id, a.etat, [_lireRepere(pid).base, ..._lireRepere(pid).attentes]); _ecrireRepere(pid, { attentes: [..._lireRepere(pid).attentes, a.id].slice(-5) }); },
   lever: (pid, ids) => { const { attentes } = _lireRepere(pid); if (attentes.some(id => ids.includes(id))) _ecrireRepere(pid, { attentes: attentes.filter(id => !ids.includes(id)) }); },
   videVoulu: (pid) => !!_lireRepere(pid).videVoulu,
-  local: (pid) => (pid === Store._profileId ? Store._state : localStorage.getItem(getStorageKey(pid)) ? loadState(pid) : null),
+  local: (pid) => (pid === Store._profileId ? Store._state : _jsonDe(pid) ? loadState(pid) : null),
   occupe: () => _occupe(),
   plusRecent: (pid, d) => (localStorage.getItem(cleModif(pid)) || '') > (d.quand || ''),
   appliquer: (pid, etat, comment, d) => {
     const actif = pid === Store._profileId, avant = actif ? Store._state : loadState(pid);
     if (!vide(avant)) enregistrerVersion(pid, avant, 'avant instantané distant'); // toujours une photo avant
-    localStorage.setItem(getStorageKey(pid), JSON.stringify(etat));
-    if (actif) {
-      Store._state = loadState(pid);
+    if (!actif) _persister(pid, JSON.stringify(etat), _lireRepere(pid)); // le repère suit aussitôt (poserBase)
+    else {
+      Store._state = normaliser(JSON.parse(JSON.stringify(etat))); // enregistré avec son repère par poserBase
       for (const k of JOURNAL_WATCH) { const a = _journalResume(avant, k), b = _journalResume(Store._state, k); if (a !== b) _journalLog('distant', k, `${a}  →  ${b}`); }
     }
     if (d && d.appareil !== undefined) _noterDistant({ updatedAt: d.quand, deviceNom: d.appareil }, comment === 'reuni' ? 'réuni avec cet appareil' : 'appliqué');
@@ -395,6 +412,7 @@ function _quandLibre(pid) {
 // rien n'est perdu (tout est en local avec son repère) : on réessaie tout seul.
 async function _synchroniser(pid) {
   if (!getCurrentUser()) return 'hors-compte';
+  await _pret;
   try {
     const r = await _enCours(() => _sync.lancer(pid));
     if (r === 'reporte') _quandLibre(pid);
@@ -416,6 +434,7 @@ const Store = {
   _onChangeCallbacks: [],
 
   init() {
+    menage();
     // Migrate old data if needed
     migrateOldData();
 
@@ -426,7 +445,7 @@ const Store = {
     if (profiles.length === 0) {
       const id = generateId();
       profiles = [{ id, name: 'Mon patrimoine', createdAt: new Date().toISOString() }];
-      localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+      poser(PROFILES_KEY, JSON.stringify(profiles));
       activeId = id;
       setActiveProfileId(id);
     }
@@ -438,6 +457,7 @@ const Store = {
     }
 
     this._afficher(activeId);
+    _pret = _pret || this.chargerSecours().catch(() => false);
     this._migrateInformatif();
     // Don't auto-archive past expenses — let the user close the month manually
     // via the "Clôturer le mois" button to avoid silent data loss
@@ -536,6 +556,22 @@ const Store = {
     }
   },
 
+  // Mémoire du navigateur pleine lors d'une session précédente : les données plus
+  // récentes gardées en secours reprennent leur place (true si l'affichage change)
+  async chargerSecours() {
+    let change = false;
+    for (const x of await Reperes.lireSecours()) {
+      const local = _repereEnregistre(x.pid);
+      if ((x.repere?.ts || 0) <= (local?.ts || 0)) { Reperes.oterSecours(x.pid); continue; }
+      _secours.set(x.pid, { json: x.json, repere: x.repere });
+      if (x.pid === this._profileId) { this._afficher(x.pid); change = true; }
+      _persister(x.pid, x.json, _lireRepere(x.pid)); // et retournent en mémoire normale s'il y a de nouveau la place
+    }
+    return change;
+  },
+  pret() { return _pret; },
+  memoirePleine() { return _secours.has(this._profileId); },
+
   _afficher(id) {
     this._profileId = id;
     setActiveProfileId(id);
@@ -599,6 +635,8 @@ const Store = {
     profiles = profiles.filter(p => p.id !== id);
     saveProfiles(profiles);
     localStorage.removeItem(getStorageKey(id));
+    localStorage.removeItem(cleRepere(id));
+    if (_secours.delete(id)) Reperes.oterSecours(id);
     if (this._profileId === id) {
       this.switchProfile(profiles[0].id);
     }
@@ -612,8 +650,7 @@ const Store = {
     if (!etat) return false;
     // L'état courant est photographié AVANT d'être remplacé (filet du filet)
     await enregistrerVersion(this._profileId, this._state, 'avant restauration');
-    localStorage.setItem(getStorageKey(this._profileId), JSON.stringify(etat));
-    this._state = loadState(this._profileId);
+    this._state = normaliser(etat);
     saveState(this._profileId, this._state);
     _journalLog('local', 'restauration', `version locale restaurée (${versionId})`);
     return true;
