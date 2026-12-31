@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261231b';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20261231c';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231b';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231c';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -733,6 +733,16 @@ export async function actualiserCours(store) {
   });
   ecrireCache(CACHE_COURS, frais);
   return change;
+}
+
+// Mes lignes telles qu'affichées dans Performance (valeur, investi, date du cours)
+// pour un titulaire donné — '' : les miennes. Lecture seule.
+export function lignesDuJour(store, titulaire = '') {
+  const cache = lireCache(CACHE_COURS), net = (t) => String(t || '').trim().toLowerCase();
+  return (store.get('perfLive')?.lignes || []).filter(l => net(titulaireDe(l)) === net(titulaire)).map(l => {
+    const v = valoriser(l, cache);
+    return { id: l.id, nom: l.nom || 'Ligne suivie', isin: l.isin || '', enveloppe: l.enveloppe || '', regime: l.regime, valeur: v.valeur, investi: v.investi, date: v.date || null, ok: v.ok };
+  });
 }
 
 // Pour le bilan de l'année : mes placements jour par jour (hors enfants), leur

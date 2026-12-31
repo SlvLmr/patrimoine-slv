@@ -1,11 +1,11 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231b';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231b';
-import { figerSiBesoin } from '../plan.js?v=20261231b';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231b';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231b';
-import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231b';
-import { ouvrirFeuille } from './temps-gagne.js?v=20261231b';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231b';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231c';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231c';
+import { figerSiBesoin } from '../plan.js?v=20261231c';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231c';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231c';
+import { moisComptable, investiVu, enregistrerMois, oublierMois } from '../temps-gagne.js?v=20261231c';
+import { ouvrirFeuille } from './temps-gagne.js?v=20261231c';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231c';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',

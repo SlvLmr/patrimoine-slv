@@ -19,7 +19,7 @@
 //   io.local(pid)           → état de cet appareil, ou null
 //   io.appliquer(pid, etat, comment)  remplace l'état local (après photographie)
 //   io.occupe()             vrai si une saisie est ouverte : on n'y touche pas
-import { reunir, egal } from './fusion.js?v=20261231b';
+import { reunir, egal } from './fusion.js?v=20261231c';
 
 const net = (x) => JSON.parse(JSON.stringify(x));
 const nb = (l) => (Array.isArray(l) ? l.length : 0);

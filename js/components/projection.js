@@ -1,11 +1,13 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261231b';
+import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20261231c';
 import { createChart, COLORS, createVerticalGradient, ASSET_COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231b';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231b';
-import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231b';
-import * as PlanReel from './plan-reel.js?v=20261231b';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261231b';
-import * as ProjectionEnfants from './projection-enfants.js?v=20261231b';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231c';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20261231c';
+import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231c';
+import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20261231c';
+import { lignesDuJour, actualiserCours } from './performance-live.js?v=20261231c';
+import * as PlanReel from './plan-reel.js?v=20261231c';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20261231c';
+import * as ProjectionEnfants from './projection-enfants.js?v=20261231c';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -218,7 +220,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261231b';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20261231c';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1787,6 +1789,7 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
           <div class="min-w-0">
             <div class="text-sm text-gray-200 truncate">${label}</div>
             <div class="text-[10px] text-gray-500">${getPlacementGroupKey(p)} · Projeté : ${formatCurrency(projValue)} (dont investi ${formatCurrency(projApport)})</div>
+            <div class="text-[11px] mt-0.5" data-actu-origine="${p.id}"></div>
           </div>
           <span data-actu-gain="${p.id}" class="text-[11px] font-bold tabular-nums whitespace-nowrap"></span>
         </div>
@@ -1794,14 +1797,14 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
           <div class="flex-1">
             <label class="block text-[9px] uppercase tracking-wider font-semibold text-gray-500 mb-0.5">Valeur au 31/12</label>
             <input type="number" name="plac-${p.id}" value="${realValue}"
-              placeholder="${formatCurrency(projValue).replace(/[^\d\s]/g, '').trim()}"
-              class="input-field w-full placeholder-gray-700" step="1">
+              placeholder="projeté ${formatCurrency(projValue).replace(/[^\d\s]/g, '').trim()}"
+              class="input-field w-full placeholder-gray-700" step="0.01">
           </div>
           <div class="flex-1">
             <label class="block text-[9px] uppercase tracking-wider font-semibold text-gray-500 mb-0.5">Investi cumulé (apports)</label>
             <input type="number" name="inv-${p.id}" value="${realApport}"
-              placeholder="${formatCurrency(projApport).replace(/[^\d\s]/g, '').trim()}"
-              class="input-field w-full placeholder-gray-700" step="1">
+              placeholder="projeté ${formatCurrency(projApport).replace(/[^\d\s]/g, '').trim()}"
+              class="input-field w-full placeholder-gray-700" step="0.01">
           </div>
         </div>
       </div>
@@ -1812,10 +1815,14 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
     <p class="text-xs text-gray-500 mb-4">Saisis les chiffres réels de fin ${calendarYear} : la <span class="text-gray-300 font-medium">valeur totale</span> de chaque ligne (mise + gains, le « Total » affiché par ton courtier) et ton <span class="text-gray-300 font-medium">investi cumulé</span> réel (tous tes apports depuis le début — DCA et versements exceptionnels). Le gain ou la perte se calcule tout seul, et les années suivantes se projettent depuis ces bases. Les champs vides conservent les valeurs projetées.</p>
 
     <div class="mb-4">
-      <h4 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Placements</h4>
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <h4 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Placements</h4>
+        ${autourDeLaFin(calendarYear) ? '<button type="button" id="actu-remplir" class="btn-ghost">Reprendre Performance</button>' : ''}
+      </div>
       <div class="max-h-[40vh] overflow-y-auto pr-1">
         ${placementRows}
       </div>
+      <div id="actu-controle" class="text-xs leading-relaxed mt-3"></div>
     </div>
 
     <div class="border-t border-dark-400/30 pt-4 space-y-3">
@@ -1825,28 +1832,28 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
         <input type="number" name="actu-epargne" value="${existing.epargne !== undefined ? existing.epargne : ''}"
           placeholder="${formatCurrency(snapshot.epargne).replace(/[^\d\s]/g, '').trim()}"
           class="input-field w-28 placeholder-gray-700"
-          step="1">
+          step="0.01">
       </div>
       <div class="flex items-center gap-2">
         <label class="text-sm text-gray-300 flex-1">Immobilier</label>
         <input type="number" name="actu-immobilier" value="${existing.immobilier !== undefined ? existing.immobilier : ''}"
           placeholder="${formatCurrency(snapshot.immobilier).replace(/[^\d\s]/g, '').trim()}"
           class="input-field w-28 placeholder-gray-700"
-          step="1">
+          step="0.01">
       </div>
       <div class="flex items-center gap-2">
         <label class="text-sm text-gray-300 flex-1">Héritage</label>
         <input type="number" name="actu-heritage" value="${existing.heritage !== undefined ? existing.heritage : ''}"
           placeholder="${formatCurrency(snapshot.heritage || 0).replace(/[^\d\s]/g, '').trim()}"
           class="input-field w-28 placeholder-gray-700"
-          step="1">
+          step="0.01">
       </div>
       <div class="flex items-center gap-2">
         <label class="text-sm text-gray-300 flex-1">Mouvements</label>
         <input type="number" name="actu-mouvements" value="${existing.mouvements !== undefined ? existing.mouvements : ''}"
           placeholder="0"
           class="input-field w-28 placeholder-gray-700"
-          step="1">
+          step="0.01">
       </div>
     </div>
 
@@ -1927,6 +1934,59 @@ function openActualisationModal(store, navigate, calendarYear, snapshots) {
   };
   modal.querySelectorAll('[name^="plac-"], [name^="inv-"]').forEach(i => i.addEventListener('input', majGainsActu));
   majGainsActu();
+
+  // ── Préremplissage autour du 31 décembre : rien n'est enregistré avant validation ──
+  if (autourDeLaFin(calendarYear)) {
+    const ok = modal.querySelector('#modal-confirm');
+    if (ok) ok.textContent = `Valider fin ${calendarYear}`;
+    const eur = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+    const champ = (n) => modal.querySelector(`[name="${n}"]`);
+    const dejaSaisi = Object.keys(existing).length > 0; // une saisie validée ne bouge que sur demande
+    // Un champ n'est rempli que s'il est vide ou s'il l'a déjà été par nous (sauf demande explicite)
+    const poser = (n, v, force) => { const c = champ(n); if (c && (force || (!dejaSaisi && c.value === '') || c.dataset.auto === c.value)) { c.value = v.toFixed(2); c.dataset.auto = c.value; } };
+    let lien = null;
+    const controle = () => {
+      const zone = modal.querySelector('#actu-controle');
+      if (!zone || !lien) return;
+      const val = (n) => Number(champ(n)?.value) || 0, somme = (l, pre) => l.reduce((s, p) => s + val(pre + p.id), 0);
+      const suivis = sortedPlacements.filter(p => lien.parPlacement[p.id]?.valeur !== undefined);
+      const vides = sortedPlacements.filter(p => champ('plac-' + p.id)?.value === '');
+      const v = somme(sortedPlacements, 'plac-'), i = somme(sortedPlacements, 'inv-'), pv = lien.lignes.filter(l => l.ok).reduce((s, l) => s + l.valeur, 0);
+      const gains = Number(store.get('perfLive')?.gainsRealises) || 0;
+      zone.replaceChildren();
+      const ligne = (t, coul) => { const d = document.createElement('p'); d.textContent = t; d.className = 'mt-1 ' + (coul ? '' : 'text-gray-400'); if (coul) d.style.color = coul; zone.append(d); };
+      if (v || i) ligne(`Total saisi : ${eur(v)}, dont ${eur(i)} investis${gains > 0 ? ` (${eur(gains)} de gains réinvestis compris)` : ''}.`);
+      if (pv > 0 && suivis.length) {
+        const ecart = somme(suivis, 'plac-') - pv;
+        if (Math.abs(ecart) < 0.05) ligne(`✓ Identique à Performance (${eur(pv)}).`, '#2F6B4F');
+        else ligne(`Performance affiche ${eur(pv)}. Il y a ${eur(Math.abs(ecart))} de ${ecart > 0 ? 'plus' : 'moins'} ici.`, '#8A5A1C');
+      }
+      if (lien.seules.length) ligne(`Dans Performance, mais sans placement correspondant ici : ${lien.seules.map(l => `${l.nom}${l.ok ? ` (${eur(l.valeur)})` : ''}`).join(', ')}.`, '#8A5A1C');
+      if (vides.length) ligne(`À compléter à la main : ${vides.map(p => p.nom || p.enveloppe).join(', ')}. Laissé vide, c'est la valeur projetée qui compte.`, '#8A5A1C');
+    };
+    const remplir = (force) => {
+      const lignes = lignesDuJour(store);
+      lien = { ...rattacher(placements, lignes), lignes };
+      for (const p of sortedPlacements) {
+        const r = lien.parPlacement[p.id], o = modal.querySelector(`[data-actu-origine="${p.id}"]`);
+        if (r && !r.manque) { poser('plac-' + p.id, r.valeur, force); if (r.investi > 0) poser('inv-' + p.id, r.investi, force); }
+        if (!o) continue;
+        const noms = r ? r.lignes.map(l => l.nom).join(' + ') : '';
+        o.textContent = !lignes.length ? '' : !r ? 'Pas trouvé dans Performance' : r.manque ? `Performance : ${noms}, valeur incomplète` : `Performance : ${noms}${r.date ? `, cours du ${r.date.slice(8)}/${r.date.slice(5, 7)}` : ''}${r.lien === 'proche' ? ' (nom proche, vérifie)' : ''}`;
+        o.style.color = r && !r.manque && r.lien !== 'proche' ? '#2F6B4F' : '#8A5A1C';
+      }
+      const epargne = store.get('actifs.epargne') || [], immo = (store.get('actifs.immobilier') || []).reduce((s, x) => s + (Number(x.valeurActuelle) || 0), 0);
+      if (epargne.length) poser('actu-epargne', epargne.reduce((s, e) => s + (Number(e.solde) || 0), 0), force);
+      if (immo > 0) poser('actu-immobilier', immo, force);
+      majGainsActu();
+      controle();
+    };
+    modal.addEventListener('input', controle);
+    modal.querySelector('#actu-remplir')?.addEventListener('click', () => remplir(true));
+    remplir(false);
+    // Cours rafraîchis en arrière-plan : seuls les champs que tu n'as pas touchés suivent
+    actualiserCours(store).then(change => { if (change && modal.isConnected) remplir(false); }).catch(() => { /* les derniers cours connus restent */ });
+  }
 
   // Clear button
   modal.querySelector('#actu-clear')?.addEventListener('click', () => {
@@ -2335,7 +2395,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261231b');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20261231c');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -3068,6 +3128,7 @@ export function mount(store, navigate) {
   });
 
   document.querySelectorAll('.btn-actualiser').forEach(btn => {
+    if (autourDeLaFin(parseInt(btn.dataset.year))) { btn.style.opacity = '1'; btn.style.color = '#947A36'; } // l'année à valider : visible sans survol
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const year = parseInt(btn.dataset.year);

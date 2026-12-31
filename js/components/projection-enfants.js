@@ -1,8 +1,10 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231b';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20261231c';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231b';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231b';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231b';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20261231c';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20261231c';
+import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20261231c';
+import { lignesDuJour } from './performance-live.js?v=20261231c';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20261231c';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -979,19 +981,23 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
   const snapshot = snapshots.find(s => s.calendarYear === calendarYear);
   if (!snapshot) return;
 
+  // Autour du 31 décembre : valeurs de Performance pour les lignes à son nom
+  const lien = autourDeLaFin(calendarYear) && (enf.prenom || '').trim() ? rattacher(placements, lignesDuJour(store, enf.prenom)) : { parPlacement: {}, seules: [] };
   const placementRows = placements.map(p => {
     const gk = getChildGroupKey(p);
     const projValue = snapshot.placementDetail?.[gk] || 0;
-    const realValue = existingPlac[p.id] !== undefined ? existingPlac[p.id] : '';
+    const repris = lien.parPlacement[p.id], prerempli = existingPlac[p.id] === undefined && repris?.valeur !== undefined;
+    const realValue = existingPlac[p.id] !== undefined ? existingPlac[p.id] : prerempli ? repris.valeur.toFixed(2) : '';
     return `
       <div class="flex items-center gap-2 py-2 border-b border-dark-400/20">
         <div class="flex-1 min-w-0">
           <div class="text-sm text-gray-200 truncate">${p.nom || gk}</div>
           <div class="text-[10px] text-gray-500">${gk} · Projeté : ${formatCurrency(projValue)}</div>
+          ${prerempli ? `<div class="text-[11px]" style="color:${repris.lien === 'proche' ? '#8A5A1C' : '#2F6B4F'}">Repris de Performance${repris.date ? `, cours du ${repris.date.slice(8)}/${repris.date.slice(5, 7)}` : ''}${repris.lien === 'proche' ? ' (nom proche, vérifie)' : ''}</div>` : ''}
         </div>
         <input type="number" name="plac-${p.id}" value="${realValue}"
           placeholder="${formatCurrency(projValue).replace(/[^\d\s]/g, '').trim()}"
-          class="input-field w-28 placeholder-gray-700" step="1">
+          class="input-field w-28 placeholder-gray-700" step="0.01">
       </div>`;
   }).join('');
 
@@ -1007,7 +1013,7 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
         <label class="text-sm text-gray-300 flex-1">Livrets d'épargne</label>
         <input type="number" name="actu-livrets" value="${existing.livrets !== undefined ? existing.livrets : ''}"
           placeholder="${formatCurrency(snapshot.livrets).replace(/[^\d\s]/g, '').trim()}"
-          class="input-field w-28 placeholder-gray-700" step="1">
+          class="input-field w-28 placeholder-gray-700" step="0.01">
       </div>
     </div>
     ${Object.keys(existingPlac).length > 0 || existing.livrets !== undefined
