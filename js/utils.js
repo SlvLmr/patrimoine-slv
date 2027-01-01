@@ -348,11 +348,14 @@ export function findPlacementCible(state, isin, produit) {
 // profil fait foi quand elle est renseignee (annee courante - annee de
 // naissance) ; sinon on retombe sur le parametre saisi. Un parametre perime
 // ne peut ainsi plus fausser les ages affiches.
-export function ageFinAnneeDepuis(userInfo, params) {
+/** Part d'année restant à courir (1 au 1er janvier, 0 au 31 décembre). */
+export const resteAnnee = (d = new Date()) => Math.max(0, (new Date(d.getFullYear() + 1, 0, 1) - d) / (365.25 * 86400000));
+
+export function ageFinAnneeDepuis(userInfo, params, maintenant = new Date()) {
   const dn = userInfo?.dateNaissance;
   if (dn) {
     const a = new Date(dn).getFullYear();
-    if (a > 1900 && a < 2100) return new Date().getFullYear() - a;
+    if (a > 1900 && a < 2100) return maintenant.getFullYear() - a;
   }
   return Number(params?.ageFinAnnee) || 43;
 }
@@ -361,12 +364,12 @@ export function computeProjection(store, overrides = {}) {
   const state = store.getAll();
   const params = state.parametres;
   const years = overrides.projectionYears || params.projectionYears || 30;
-  const now = new Date();
+  const now = overrides.maintenant ? new Date(overrides.maintenant) : new Date(); // une année passée se relit à sa date
   const currentCalendarYear = now.getFullYear();
   const currentMonth = now.getMonth(); // 0-based (0=Jan, 11=Dec)
   const remainingMonths = 12 - currentMonth; // months left including current month
   const inflation = overrides.inflation ?? params.inflationRate ?? 0.02;
-  const ageFinAnnee = ageFinAnneeDepuis(state.userInfo, params);
+  const ageFinAnnee = ageFinAnneeDepuis(state.userInfo, params, now);
   const ageRetraite = params.ageRetraite || 64;
   const ageRetraitePEE = ageRetraite;
   const rendImmo = overrides.rendementImmobilier ?? params.rendementImmobilier ?? 0.02;
@@ -590,7 +593,7 @@ export function computeProjection(store, overrides = {}) {
 
   // Heritage injections by year offset
   const heritageItems = (state.heritage || []).filter(h => h.dateInjection && h.montant);
-  const currentYear = new Date().getFullYear();
+  const currentYear = currentCalendarYear;
   const heritageByYear = {};
   heritageItems.forEach(h => {
     const injectionYear = new Date(h.dateInjection).getFullYear();

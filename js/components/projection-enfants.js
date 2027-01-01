@@ -1,10 +1,10 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101a';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101b';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101a';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101a';
-import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20270101a';
-import { lignesDuJour } from './performance-live.js?v=20270101a';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101a';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101b';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101b';
+import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101b';
+import { lignesDuJour } from './performance-live.js?v=20270101b';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101b';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -74,9 +74,9 @@ function saveEnfants(store, enfants) {
   cfg.enfants = enfants;
   store.set('donationConfig', cfg);
 }
-function childAge(dob) {
+function childAge(dob, maintenant = new Date()) {
   if (!dob) return null;
-  return Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 24 * 3600 * 1000));
+  return Math.floor((maintenant.getTime() - new Date(dob).getTime()) / (365.25 * 24 * 3600 * 1000));
 }
 function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -144,12 +144,12 @@ function getDonationsForChild(store, enfantId) {
   return donations;
 }
 
-export function computeChildProjection(enfant, horizonYears, store) {
+export function computeChildProjection(enfant, horizonYears, store, maintenant = new Date()) {
   const livrets = enfant.livrets || [];
   const placements = enfant.placements || [];
-  const currentYear = new Date().getFullYear();
+  const currentYear = maintenant.getFullYear();
   const rendements = enfant.rendementPlacements || {};
-  const baseAge = childAge(enfant.dateNaissance);
+  const baseAge = childAge(enfant.dateNaissance, maintenant);
   const donationsByYear = store ? getDonationsForChild(store, enfant.id) : {};
   // Merge manual scenarios
   for (const sc of (enfant.scenarios || [])) {
@@ -213,7 +213,7 @@ export function computeChildProjection(enfant, horizonYears, store) {
 
   const snapshots = [];
   // Remaining months in current year (like parent projection)
-  const currentMonth = new Date().getMonth(); // 0-based
+  const currentMonth = maintenant.getMonth(); // 0-based
   const remainingMonths = 12 - currentMonth;
 
   for (let y = 0; y <= horizonYears; y++) {
@@ -306,6 +306,16 @@ export function computeChildProjection(enfant, horizonYears, store) {
   }
   snapshots.groupKeys = groupKeys;
   return snapshots;
+}
+
+/** Années déjà vécues d'un enfant (voir lignesPassees) : gardées en gris dans son tableau. */
+export function lignesPasseesEnfant(enfant, store) {
+  const actus = enfant.actualisations || {}, valeur = (p) => Number(p.valeur) || Number(p.apport) || 0;
+  if (!(enfant.placements || []).length && !(enfant.livrets || []).length) return [];
+  return anneesPassees(actus).map(annee => {
+    const valide = !!actus[annee], actu = valide ? actus[annee] : { placements: Object.fromEntries((enfant.placements || []).map(p => [p.id, valeur(p)])), livrets: (enfant.livrets || []).reduce((t, l) => t + (Number(l.montant) || 0), 0) };
+    return { ...computeChildProjection({ ...enfant, actualisations: { ...actus, [annee]: actu } }, 0, store, le31Decembre(annee))[0], passe: true, valide, isActualise: valide };
+  });
 }
 
 // ─── Render ──────────────────────────────────────────────────────────────────
@@ -526,7 +536,7 @@ export function render(store, { embedded = false } = {}) {
       ${renderKPICards(snapshots, first, last, horizonYears, scn)}
 
       <!-- Detailed Table -->
-      ${renderTable(snapshots, groupKeys.filter(k => k !== 'Livrets'))}
+      ${renderTable(snapshots, groupKeys.filter(k => k !== 'Livrets'), lignesPasseesEnfant(enf, store))}
     </div>`;
 }
 
@@ -573,7 +583,9 @@ function renderKPICards(snapshots, first, last, horizonYears, scn) {
     </div>`;
 }
 
-function renderTable(snapshots, groupKeys) {
+function renderTable(snapshots, groupKeys, passees = []) {
+  const lignesTableau = [...passees, ...snapshots]; // années déjà vécues en gris, puis la projection
+  const repereAnnee = (s) => s.passe && !s.valide ? '<span class="hz-a-valider">à valider</span>' : '';
   const vue = lirePref('proj-tableau', 'essentiel');
   const etapesParAn = {};
   etapesEnfant(snapshots).forEach(x => { (etapesParAn[x.annee] = etapesParAn[x.annee] || []).push(x.titre); });
@@ -596,9 +608,9 @@ function renderTable(snapshots, groupKeys) {
             ${thT('hz-large', 'Versé', 'Cumul de l\'argent versé dans ses placements.')}
             ${thT('', 'Total net', 'Placements nets + livrets.')}
           </tr></thead>
-          <tbody>${snapshots.map(s => { const tags = etapesParAn[s.calendarYear] || []; return `
-            <tr class="group/row" ${tags.length ? 'style="background:#F7F3E7"' : ''}>
-              <td><div class="hz-annee"><b>${s.calendarYear}</b>${s.isActualise ? ' <span style="color:#2F8F5B;font-weight:700" title="Actualisé">✓</span>' : ''}${tags.map(t => `<span class="hz-etape">${t}</span>`).join('')}<span class="hz-large-in"> <button class="btn-actualiser-child text-[11px] text-gray-500 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">✎</button></span></div></td>
+          <tbody>${lignesTableau.map(s => { const tags = etapesParAn[s.calendarYear] || []; return `
+            <tr class="group/row ${s.passe ? 'hz-passe' : ''}" ${tags.length ? 'style="background:#F7F3E7"' : ''}>
+              <td><div class="hz-annee"><b>${s.calendarYear}</b>${repereAnnee(s)}${s.isActualise ? ' <span style="color:#2F8F5B;font-weight:700" title="Actualisé">✓</span>' : ''}${tags.map(t => `<span class="hz-etape">${t}</span>`).join('')}<span class="hz-large-in"> <button class="btn-actualiser-child text-[11px] text-gray-500 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">✎</button></span></div></td>
               <td class="hz-large">${s.age !== null ? `${s.age} ans` : '–'}</td>
               <td>${fmtPlein(s.totalNetImpot)}</td>
               <td>${fmtPlein(s.livrets)}</td>
@@ -624,10 +636,10 @@ function renderTable(snapshots, groupKeys) {
             </tr>
           </thead>
           <tbody class="divide-y divide-dark-400/20">
-            ${snapshots.map(s => {
+            ${lignesTableau.map(s => {
               const isFiveYear = s.annee > 0 && s.annee % 5 === 0;
               const bt = isFiveYear ? 'border-t-2 border-t-dark-300/40' : '';
-              const rowClass = s.annee === 0 ? 'bg-accent-blue/5' : '';
+              const rowClass = s.passe ? 'hz-passe' : s.annee === 0 ? 'bg-accent-blue/5' : '';
               const placCell = (k, extra, idx) => {
                 const val = s.placementDetail[k] || 0;
                 const ap = s.placementApports[k] || 0;
@@ -643,12 +655,12 @@ function renderTable(snapshots, groupKeys) {
             <tr class="hover:bg-dark-600/30 transition ${rowClass} text-[11px] group/row">
               <td class="px-1 py-1 text-center font-medium text-gray-200 ${bt}">
                 <span class="inline-flex items-center gap-0.5">
-                  ${s.label}
+                  ${s.label}${repereAnnee(s)}
                   ${s.isActualise ? '<span class="text-[9px] text-accent-green" title="Actualisé">&#10003;</span>' : ''}
                   <button class="btn-actualiser-child text-[9px] text-gray-600 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-0.5" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">&#9998;</button>
                 </span>
               </td>
-              <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.annee + 1}</td>
+              <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.passe ? '–' : s.annee + 1}</td>
               <td class="px-0 py-1 text-center text-gray-400 border-r-2 border-dark-300/40 ${bt}">${s.age !== null ? s.age : '–'}</td>
               ${groupKeys.map((k, i) => placCell(k, i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : '', i)).join('')}
               <td class="px-1 py-0.5 text-center text-gray-400 font-semibold ${bt}">${formatCurrency(s.totalApports)}</td>
@@ -1207,10 +1219,11 @@ export function mount(store, navigate, { embedded = false } = {}) {
     const horizonYears = Number(enf.horizonYears) || 20;
     const snapshots = computeChildProjection(enf, horizonYears, store);
     document.querySelectorAll('.btn-actualiser-child').forEach(btn => {
+      if (autourDeLaFin(parseInt(btn.dataset.year))) { btn.style.opacity = '1'; btn.style.color = '#947A36'; }
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const year = parseInt(btn.dataset.year);
-        openChildActualisationModal(store, navigate, year, snapshots, idx);
+        openChildActualisationModal(store, navigate, year, [...lignesPasseesEnfant(enf, store), ...snapshots], idx);
       });
     });
   }

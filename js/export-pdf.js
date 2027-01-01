@@ -3,6 +3,8 @@
  * Uses jsPDF + jsPDF-AutoTable loaded from CDN
  */
 
+import { resteAnnee } from './utils.js?v=20270101b';
+
 const CDN_JSPDF = './js/lib/jspdf.umd.min.js';
 const CDN_AUTOTABLE = './js/lib/jspdf.plugin.autotable.min.js';
 
@@ -81,7 +83,7 @@ export async function exportProjectionPDF(store, computeProjection, formatCurren
   const fireAgePlein = params.ageRetraiteTauxPlein || 65;
   let fireFirstIdx = -1;
   const fireData = snapshots.map((s, idx) => {
-    const depenses = fireDepBase * Math.pow(1 + fireInflation, s.annee);
+    const depenses = fireDepBase * Math.pow(1 + fireInflation, s.annee + resteAnnee());
     const rente = s.totalLiquiditesNettes * fireSwr;
     let pension = 0;
     if (s.age >= fireAgePlein) pension = firePensionPlein;

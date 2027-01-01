@@ -1,13 +1,13 @@
-import { promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20270101a';
+import { resteAnnee, promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20270101b';
 import { createChart, COLORS, createVerticalGradient, ASSET_COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101a';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20270101a';
-import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101a';
-import { rattacher, autourDeLaFin } from '../fin-annee.js?v=20270101a';
-import { lignesDuJour, actualiserCours } from './performance-live.js?v=20270101a';
-import * as PlanReel from './plan-reel.js?v=20270101a';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20270101a';
-import * as ProjectionEnfants from './projection-enfants.js?v=20270101a';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101b';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20270101b';
+import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101b';
+import { rattacher, autourDeLaFin, lignesPassees } from '../fin-annee.js?v=20270101b';
+import { lignesDuJour, actualiserCours } from './performance-live.js?v=20270101b';
+import * as PlanReel from './plan-reel.js?v=20270101b';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20270101b';
+import * as ProjectionEnfants from './projection-enfants.js?v=20270101b';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -220,7 +220,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20270101a';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20270101b';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -370,8 +370,10 @@ export function render(store) {
   const pensionsParAnnee = store.get('pensionsParAnnee') || {};
   const autresRevenusParAnnee = store.get('autresRevenusParAnnee') || {};
   let fireFirstIdx = -1;
-  const fireData = snapshots.map((s, idx) => {
-    const depenses = fireDepBase * Math.pow(1 + fireInflation, s.annee);
+  const passees = lignesPassees(store); // années déjà vécues : gardées en gris au-dessus du tableau
+  const resteFire = resteAnnee();
+  const fireDe = (s, idx) => {
+    const depenses = fireDepBase * (s.passe ? 1 : Math.pow(1 + fireInflation, s.annee + resteFire)); // même calcul que Liberté financière
     const rente = s.totalLiquiditesNettes * fireSwr;
     const salaire = Number(salairesParAnnee[s.calendarYear]) || 0;
     const pension = Number(pensionsParAnnee[s.calendarYear]) || 0;
@@ -380,9 +382,12 @@ export function render(store) {
     const couverture = depenses > 0 ? totalRevenu / depenses : 0;
     const couvertureFire = depenses > 0 ? rente / depenses : 0;
     const isFire = couvertureFire >= 1;
-    if (isFire && fireFirstIdx === -1) fireFirstIdx = idx;
+    if (isFire && idx !== undefined && fireFirstIdx === -1) fireFirstIdx = idx;
     return { rente, salaire, pension, autre, depenses, couverture, couvertureFire, isFire };
-  });
+  };
+  const fireData = snapshots.map(fireDe);
+  const lignesTableau = [...passees, ...snapshots], fireTableau = [...passees.map(s => fireDe(s)), ...fireData];
+  const repereAnnee = (s) => s.passe && !s.valide ? '<span class="hz-a-valider">à valider</span>' : '';
   const scn = scenariosCompares(store);
   const etapes = etapesDuPlan(store, snapshots, fireFirstIdx);
   const etapesParAn = {};
@@ -981,11 +986,11 @@ export function render(store) {
               ${thT('', '<span class="hidden sm:inline">Dépenses couvertes</span><span class="sm:hidden">FIRE</span>', 'Part de tes dépenses annuelles payée par cette rente. À 100 %, tu es financièrement indépendant (FIRE).')}
             </tr></thead>
             <tbody>
-              ${snapshots.map((s, i) => {
-                const f = fireData[i], tags = etapesParAn[s.calendarYear] || [];
+              ${lignesTableau.map((s, i) => {
+                const f = fireTableau[i], tags = etapesParAn[s.calendarYear] || [];
                 return `
-              <tr class="group/row" ${tags.length ? 'style="background:#F7F3E7"' : ''}>
-                <td><div class="hz-annee"><b>${s.calendarYear}</b>${s.isActualise ? '<span style="color:#2F8F5B;font-weight:700" title="Année actualisée avec tes valeurs réelles">✓</span>' : ''}${tags.map(t => `<span class="hz-etape">${t}</span>`).join('')}<span class="hz-large-in">
+              <tr class="group/row ${s.passe ? 'hz-passe' : ''}" ${tags.length ? 'style="background:#F7F3E7"' : ''}>
+                <td><div class="hz-annee"><b>${s.calendarYear}</b>${repereAnnee(s)}${s.isActualise ? '<span style="color:#2F8F5B;font-weight:700" title="Année actualisée avec tes valeurs réelles">✓</span>' : ''}${tags.map(t => `<span class="hz-etape">${t}</span>`).join('')}<span class="hz-large-in">
                   <button class="btn-actualiser text-[11px] text-gray-500 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-1" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">✎</button>
                   <button class="btn-note-annee text-[11px] transition opacity-0 group-hover/row:opacity-100" data-year="${s.calendarYear}" title="Ajouter une note sur cette année">💬</button></span></div></td>
                 <td class="hz-large">${s.age} ans</td>
@@ -1052,12 +1057,12 @@ export function render(store) {
               </tr>
             </thead>
             <tbody class="divide-y divide-dark-400/20">
-              ${snapshots.map((s, sIdx) => {
-                const fire = fireData[sIdx];
+              ${lignesTableau.map((s, sIdx) => {
+                const fire = fireTableau[sIdx];
                 const isRetirement = s.isRetraite;
-                const isFireFirst = sIdx === fireFirstIdx;
+                const isFireFirst = sIdx - passees.length === fireFirstIdx;
                 const isFiveYear = (s.annee + 1) > 1 && (s.annee + 1) % 5 === 0;
-                const rowClass = isFireFirst
+                const rowClass = s.passe ? 'hz-passe' : isFireFirst
                   ? 'bg-orange-500/10 border-l-4 border-l-orange-400'
                   : isRetirement
                     ? 'bg-accent-amber/10 border-l-4 border-l-accent-amber'
@@ -1083,12 +1088,12 @@ export function render(store) {
                 <td class="px-1 py-1 text-center font-medium text-gray-200 truncate ${bt}">
                   <span class="inline-flex items-center gap-0.5">
                     ${s.label}${isRetirement ? ' <span class="text-[9px] text-accent-amber font-semibold">R</span>' : ''}
-                    ${s.isActualiseMensuel ? '<span class="text-[9px] text-cyan-400" title="Actualisé (mensuel)">&#9783;</span>' : s.isActualise ? '<span class="text-[11px] font-bold" style="color:#2F8F5B" title="Année actualisée avec tes valeurs réelles">&#10003;</span>' : ''}
+                    ${repereAnnee(s)}${s.isActualiseMensuel ? '<span class="text-[9px] text-cyan-400" title="Actualisé (mensuel)">&#9783;</span>' : s.isActualise ? '<span class="text-[11px] font-bold" style="color:#2F8F5B" title="Année actualisée avec tes valeurs réelles">&#10003;</span>' : ''}
                     <button class="btn-actualiser text-[9px] text-gray-600 hover:text-accent-cyan transition opacity-0 group-hover/row:opacity-100 ml-0.5" data-year="${s.calendarYear}" title="Actualiser avec les valeurs réelles">&#9998;</button>
                     <button class="btn-note-annee text-[10px] transition ml-0.5 opacity-0 group-hover/row:opacity-100" style="color:#9AA0AA" data-year="${s.calendarYear}" title="Ajouter une note sur cette année (scénario actif)">💬</button>
                   </span>
                 </td>
-                <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.annee + 1}</td>
+                <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.passe ? '–' : s.annee + 1}</td>
                 <td class="px-0 py-1 text-center border-r-2 border-dark-300/40 ${bt} ${isRetirement ? 'text-accent-amber font-bold' : 'text-gray-200'}">${s.age}</td>
                 ${groupKeys.map((gk, i) => placCell(gk, i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : '')).join('')}
                 <td class="px-1 py-0.5 text-center text-[9px] text-gray-400 font-semibold ${bt}">${fmtM(s.totalApports)}</td>
@@ -1481,7 +1486,7 @@ export function render(store) {
             for (let y = 0; y <= yearsToSim; y++) {
               const age = startSnap.age + y;
               const calYear = startSnap.calendarYear + y;
-              const depenses = fireDepBase * Math.pow(1 + fireInflation, startSnap.annee + y);
+              const depenses = fireDepBase * Math.pow(1 + fireInflation, startSnap.annee + y + resteFire);
 
               // Salaire + Autre + Pension from year-based data
               const salaire = Number(salairesParAnnee[calYear]) || 0;
@@ -2250,7 +2255,7 @@ export function mount(store, navigate) {
           <p class="text-xs text-gray-500 mt-2 leading-relaxed">Saisis la valeur au 31/12 et l'investi cumulé de chaque placement (colonnes Valeur et Investi de la page Performance), plus l'épargne : toute la projection se recalera sur le réel.</p>
           <p class="text-[11px] mt-3"><button id="rappel-cloture-stop" class="text-gray-500 hover:text-gray-300 underline transition">Ne plus me le rappeler pour ${prec}</button></p>
         `, () => {
-          openActualisationModal(store, navigate, prec, snapshotsRappel);
+          openActualisationModal(store, navigate, prec, [...lignesPassees(store), ...snapshotsRappel]);
         });
         const btnOk = modal.querySelector('#modal-confirm');
         if (btnOk) btnOk.textContent = `Valider fin ${prec}`;
@@ -2396,7 +2401,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20270101a');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20270101b');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);
@@ -2417,7 +2422,7 @@ export function mount(store, navigate) {
     const params = store.get('parametres') || {};
     const scn = scenariosCompares(store);
     const swr = (params.swr || 4) / 100, dep = (params.fireDepensesMensuelles || 1750) * 12, infl = params.inflationRate || 0.02;
-    const fire = snapshots.findIndex(s => dep > 0 && s.totalLiquiditesNettes * swr >= dep * Math.pow(1 + infl, s.annee));
+    const fire = snapshots.findIndex(s => dep > 0 && s.totalLiquiditesNettes * swr >= dep * Math.pow(1 + infl, resteAnnee() + s.annee));
     dessinerEventail({
       canvasId: 'proj-eventail', zoneEtapes: 'proj-etapes',
       courbe: { nom: scn.nom, valeurs: snapshots.map(s => s.patrimoineNet) },
@@ -3134,7 +3139,7 @@ export function mount(store, navigate) {
       e.stopPropagation();
       const year = parseInt(btn.dataset.year);
       if (!store.donneesFraiches()) { showToast('Cet appareil n’est pas encore à jour. Attends la synchronisation avant d’actualiser.', 'warning', 6000); store.flushPendingSync(); return; }
-      openActualisationModal(store, navigate, year, snapshots);
+      openActualisationModal(store, navigate, year, [...lignesPassees(store), ...snapshots]);
     });
   });
 

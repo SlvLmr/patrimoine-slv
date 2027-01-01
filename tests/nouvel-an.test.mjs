@@ -7,7 +7,8 @@ const le = (s) => { T = new D0(s).getTime(); }; le('2026-12-31T19:00:00');
 const { computeProjection } = await import('../js/utils.js');
 const { calculerPlan } = await import('../js/plan.js');
 const { dateLiberte, versementPrevu } = await import('../js/temps-gagne.js');
-const { computeChildProjection } = await import('../js/components/projection-enfants.js');
+const { lignesPassees } = await import('../js/fin-annee.js');
+const { computeChildProjection, lignesPasseesEnfant } = await import('../js/components/projection-enfants.js');
 
 const plac = (id, enveloppe, valeur, apport, dca) => ({ id, nom: id, enveloppe, categorie: 'ETF', valeur, apport, dcaMensuel: dca, dateOuverture: '2024-03-01' });
 const etat = () => ({
@@ -64,4 +65,17 @@ test('plan refait en cours d\'année : seulement les mois restants', () => {
   const st = store(etat()); le('2027-01-05T10:00:00'); const a = calculerPlan(st, { annee: 2027, moisDepart: '2026-12', depart: 20000 });
   le('2027-07-05T10:00:00'); const b = calculerPlan(st, { annee: 2027, moisDepart: '2027-06', depart: a.points[6].v });
   assert.ok(Math.abs(a.points[12].v - b.points.at(-1).v) < 30, `${a.points[12].v} / ${b.points.at(-1).v}`);
+});
+
+test('fin 2026 reste affichée en 2027, identique au 31 décembre', () => {
+  const st = store(etat()); le('2026-12-31T19:00:00'); const avant = an(computeProjection(st), 2026); assert.deepEqual(lignesPassees(st).map(s => s.calendarYear), []);
+  for (const d of ['2027-01-01', '2027-08-15', '2028-03-01']) { le(d + 'T10:00:00'); const l = lignesPassees(st)[0]; assert.equal(l.calendarYear, 2026); assert.ok(l.valide && l.passe); for (const k of ['cashApresImpot', 'epargne', 'patrimoineNet', 'totalApports', 'age']) assert.equal(l[k], avant[k], `${d} ${k}`); }
+});
+
+test('année finie mais pas validée : montrée telle quelle en janvier et février, sans rien inventer', () => {
+  const e = etat(); delete e.parametres.actualisations; const st = store(e), photo = JSON.stringify(e); le('2027-01-10T10:00:00');
+  const l = lignesPassees(st)[0]; assert.deepEqual([l.calendarYear, l.valide, l.placementById.pea, l.epargne], [2026, false, 11000, 5000]);
+  le('2027-03-10T10:00:00'); assert.equal(lignesPassees(st).length, 0); assert.equal(JSON.stringify(e), photo);
+  const enf = { dateNaissance: '2015-04-01', livrets: [{ montant: 300, taux: 3 }], placements: [plac('s', 'CTO', 1500, 1400, 50)] }; le('2027-01-10T10:00:00');
+  assert.deepEqual(lignesPasseesEnfant(enf).map(s => [s.calendarYear, s.placements, s.livrets, s.valide, s.age]), [[2026, 1500, 300, false, 11]]);
 });

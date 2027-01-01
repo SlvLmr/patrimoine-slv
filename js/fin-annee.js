@@ -1,6 +1,8 @@
 // Horizon — préremplir « fin d'année » avec les valeurs de Performance.
 // On ne rattache une ligne à un placement que si le lien est clair ; sinon le
 // champ reste vide et c'est dit. Calcul pur, testé dans tests/fin-annee.test.mjs.
+import { computeProjection } from './utils.js?v=20270101b';
+
 const sansAccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const nomNet = (t) => sansAccent(t).replace(/[^a-z0-9]+/g, ' ').trim();
 const isinDe = (x) => String(x.isin || x.ticker || '').trim().toUpperCase();
@@ -54,4 +56,25 @@ export function rattacher(placements, lignes) {
 export function autourDeLaFin(annee, maintenant = new Date()) {
   const a = maintenant.getFullYear(), m = maintenant.getMonth();
   return (annee === a && m === 11) || (annee === a - 1 && m <= 1);
+}
+
+/** Années à garder sous les yeux : celles validées, et celle qui vient de finir tant
+ *  qu'elle reste à valider (janvier et février). */
+export function anneesPassees(actualisations, maintenant = new Date()) {
+  const a = maintenant.getFullYear(), faites = Object.keys(actualisations || {}).map(Number).filter(y => y >= 2000 && y < a);
+  return [...new Set([...faites, ...(autourDeLaFin(a - 1, maintenant) ? [a - 1] : [])])].sort((x, y) => x - y);
+}
+export const le31Decembre = (annee) => new Date(annee, 11, 31, 12);
+
+/** Lignes « fin d'année » déjà vécues, telles que la projection les donnait au 31 décembre
+ *  avec les valeurs validées. Sans validation : les valeurs d'aujourd'hui, à valider. */
+export function lignesPassees(store, maintenant = new Date()) {
+  const etat = store.getAll(), params = etat.parametres || {}, actus = params.actualisations || {};
+  return anneesPassees(actus, maintenant).map(annee => {
+    const valide = !!actus[annee], valeur = (p) => Number(p.valeur) || Number(p.apport) || 0, l = etat.actifs?.placements || [];
+    const actu = valide ? actus[annee] : { placements: Object.fromEntries(l.map(p => [p.id, valeur(p)])), apports: Object.fromEntries(l.map(p => [p.id, Number(p.apport) || 0])), epargne: (etat.actifs?.epargne || []).reduce((s, e) => s + (Number(e.solde) || 0), 0) };
+    const vue = { ...etat, parametres: { ...params, actualisations: { ...actus, [annee]: actu } } };
+    const s = computeProjection({ getAll: () => vue, get: (k) => k.split('.').reduce((o, c) => o?.[c], vue) }, { maintenant: le31Decembre(annee), projectionYears: 1 })[0];
+    return { ...s, passe: true, valide, isActualise: valide };
+  });
 }
