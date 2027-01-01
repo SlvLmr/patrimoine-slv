@@ -6,9 +6,9 @@
 // Frais 1 €/ordre, actions entières, cash au taux BCE dépôt.
 // ============================================================
 
-import { deciderOrdres, executerJournee, thermostatMacro, adapterAuMontant, GARDE_FOUS_DEFAUT } from './moteur.js?v=20261231g';
-import { tauxMonetaireQuotidien } from './donnees.js?v=20261231g';
-import { creerFiscCTO, creerFiscCrypto, PFU_DEFAUT } from './fiscalite.js?v=20261231g';
+import { deciderOrdres, executerJournee, thermostatMacro, adapterAuMontant, GARDE_FOUS_DEFAUT } from './moteur.js?v=20270101a';
+import { tauxMonetaireQuotidien } from './donnees.js?v=20270101a';
+import { creerFiscCTO, creerFiscCrypto, PFU_DEFAUT } from './fiscalite.js?v=20270101a';
 
 function etatCashAvant(res) { return res.cash; } // la valeur de la veille sert d'assiette (pas quotidien : écart négligeable)
 

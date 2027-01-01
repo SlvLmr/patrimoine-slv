@@ -1,11 +1,11 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20261231g';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20261231g';
-import { figerSiBesoin } from '../plan.js?v=20261231g';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20261231g';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20261231g';
-import { moisComptable, investiVu, enregistrerMois, oublierMois, pourUnEnfant } from '../temps-gagne.js?v=20261231g';
-import { ouvrirFeuille } from './temps-gagne.js?v=20261231g';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20261231g';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20270101a';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20270101a';
+import { figerSiBesoin } from '../plan.js?v=20270101a';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20270101a';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20270101a';
+import { moisComptable, investiVu, enregistrerMois, oublierMois, pourUnEnfant } from '../temps-gagne.js?v=20270101a';
+import { ouvrirFeuille } from './temps-gagne.js?v=20270101a';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20270101a';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -811,6 +811,20 @@ const DCA_MENSUELS_TR = [];
 const REVENUS_MENSUELS_TR = [];
 
 
+// « Reste à prélever » : total des lignes non cochées, et le solde une fois qu'elles
+// seront toutes passées (solde omis là où l'argent est réparti en pockets)
+function ligneReste(lignes, cochees, solde = null) {
+  if (!lignes.length) return '';
+  const restantes = lignes.filter(d => !cochees.includes(d.id));
+  const reste = restantes.reduce((t, d) => t + (Number(d.montant) || 0), 0), ensuite = solde === null ? null : Math.round((solde - reste) * 100) / 100;
+  return `
+            <div class="flex items-center justify-between gap-2 px-3 py-0.5" style="background:rgba(185,160,92,.10)" data-reste>
+              ${restantes.length ? `
+              <span class="text-[11px] text-gray-400 min-w-0">Reste à prélever${ensuite === null ? '' : ` <span class="text-gray-500 whitespace-nowrap">· solde ensuite <b class="font-medium tabular-nums ${ensuite < 0 ? 'text-accent-red' : 'text-gray-400'}">${formatCurrencyCents(ensuite)}</b></span>`}</span>
+              <span class="flex items-center gap-2 flex-shrink-0"><span class="text-[11px] font-semibold text-gray-100 tabular-nums whitespace-nowrap">${formatCurrencyCents(reste)}</span><span class="btn-delete text-xs" style="visibility:hidden" aria-hidden="true">✕</span></span>` : '<span class="text-[11px] text-gray-400">Tout est prélevé ✓</span>'}
+            </div>`;
+}
+
 // Décomposition des soldes par banque, posée au render pour le modal d'audit
 let _auditSoldes = null;
 
@@ -1274,6 +1288,7 @@ export function render(store) {
                 <button id="btn-add-mensuel-cic" class="text-accent-amber hover:text-accent-amber/80 text-[11px] font-bold transition ml-2" title="Ajouter">+</button>
               </div>
             </div>
+            ${ligneReste(depMensuelles, cocheesThisMonth, soldeCIC)}
             <div class="divide-y divide-dark-400/10 ${secCollDep ? 'hidden' : ''}" data-section-body="depMensuelles">
               ${depMensuelles.map((d, idx) => {
                 const checked = cocheesThisMonth.includes(d.id);
@@ -1394,6 +1409,7 @@ export function render(store) {
                 <button id="btn-add-prelev-tr" class="text-orange-400 hover:text-orange-400/80 text-[11px] font-bold transition ml-2" title="Ajouter">+</button>
               </div>
             </div>
+            ${ligneReste(prelevTR, confirmedPrelevIds)}
             <div class="divide-y divide-dark-400/10 ${secCollPrelev ? 'hidden' : ''}" data-section-body="prelevTR">
               ${prelevTR.map(p => {
                 const confirmed = confirmedPrelevIds.includes(p.id);
@@ -1556,6 +1572,7 @@ export function render(store) {
                 <button data-add-mensuel-extra="${bank.id}" class="text-accent-amber hover:text-accent-amber/80 text-[11px] font-bold transition ml-2" title="Ajouter une dépense mensuelle récurrente">+</button>
               </div>
             </div>
+            ${ligneReste(bank.mensLignes, bank.mensCochees, bank.solde)}
             <div class="divide-y divide-dark-400/10">
               ${bank.mensLignes.map(d => {
                 const checked = bank.mensCochees.includes(d.id);
