@@ -1,7 +1,7 @@
-import { occupation } from '../memoire.js?v=20270101c';
+import { occupation } from '../memoire.js?v=20270101d';
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20270101c';
-import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20270101c';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20270101d';
+import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20270101d';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };

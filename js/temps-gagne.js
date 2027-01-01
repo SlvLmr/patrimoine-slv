@@ -4,7 +4,7 @@
 //     la bourse et les réglages n'y entrent jamais ;
 //   - la valeur d'un euro investi vient de la vraie projection (rendements, impôts,
 //     plafonds compris) : on la refait avec 1 000 € de plus et on mesure l'écart.
-import { computeProjection, getDcaForYear, resteAnnee } from './utils.js?v=20270101c';
+import { computeProjection, getDcaForYear, resteAnnee } from './utils.js?v=20270101d';
 
 export function depensesReelles(store) {
   // Dépenses récurrentes des Flux mensuels + mensualités de crédit

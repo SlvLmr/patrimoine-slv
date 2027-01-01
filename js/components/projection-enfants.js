@@ -1,10 +1,10 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101c';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101d';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101c';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101c';
-import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101c';
-import { lignesDuJour } from './performance-live.js?v=20270101c';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101c';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101d';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101d';
+import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101d';
+import { lignesDuJour } from './performance-live.js?v=20270101d';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101d';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -144,13 +144,22 @@ function getDonationsForChild(store, enfantId) {
   return donations;
 }
 
+// Lignes de Performance au nom de l'enfant. Un seul placement dans sa fiche = un montant
+// global : il porte toutes ses lignes, quelle que soit leur enveloppe.
+function suiviEnfant(enfant, store) {
+  const prenom = (enfant.prenom || '').trim(), l = enfant.placements || [];
+  if (!store || !prenom || !l.length) return {};
+  try {
+    const lignes = lignesDuJour(store, prenom), seul = l.length === 1 ? (x) => ({ ...x, enveloppe: 'CTO', regime: null, categorie: null }) : (x) => x;
+    return rattacher(l.map(seul), lignes.map(seul)).parPlacement;
+  } catch (e) { return {}; }
+}
+
 /** Versé sur chaque placement d'un enfant → (placement, année close ?) : montant.
  *  La fiche n'indique souvent que la valeur : ses achats datés sont dans Performance.
  *  Pour une année close, seuls comptent les achats faits jusqu'au 31 décembre. Rien n'est écrit. */
 export function versesEnfant(enfant, store) {
-  const prenom = (enfant.prenom || '').trim();
-  let suivi = {};
-  try { if (store && prenom) suivi = rattacher(enfant.placements || [], lignesDuJour(store, prenom)).parPlacement; } catch (e) { /* fiche seule */ }
+  const suivi = suiviEnfant(enfant, store);
   const perf = (p, annee) => (suivi[p.id]?.lignes || []).reduce((t, l) => {
     const dates = l.apports.filter(a => Number(a.montant) > 0);
     return t + (!annee || !dates.length ? Number(l.investi) || 0 : dates.filter(a => String(a.date || '') <= `${annee}-12-31`).reduce((s, a) => s + Number(a.montant), 0));
@@ -1013,27 +1022,35 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
   if (!snapshot) return;
 
   // Autour du 31 décembre : valeurs de Performance pour les lignes à son nom
-  const lien = autourDeLaFin(calendarYear) && (enf.prenom || '').trim() ? rattacher(placements, lignesDuJour(store, enf.prenom)) : { parPlacement: {}, seules: [] };
+  const saison = autourDeLaFin(calendarYear), suivi = saison ? suiviEnfant(enf, store) : {}, verse = versesEnfant(enf, store);
+  const nombre = (v) => formatCurrency(v).replace(/[^\d\s]/g, '').slice(0, -2).trim();
   const placementRows = placements.map(p => {
     const gk = getChildGroupKey(p);
     const projValue = snapshot.placementDetail?.[gk] || 0;
-    const repris = lien.parPlacement[p.id], prerempli = existingPlac[p.id] === undefined && repris?.valeur !== undefined;
+    const repris = suivi[p.id], prerempli = existingPlac[p.id] === undefined && repris?.valeur !== undefined;
     const realValue = existingPlac[p.id] !== undefined ? existingPlac[p.id] : prerempli ? repris.valeur.toFixed(2) : '';
+    const dejaVerse = verse(p, calendarYear), versement = existing.apports?.[p.id] ?? (saison && dejaVerse > 0 ? dejaVerse.toFixed(2) : '');
     return `
-      <div class="flex items-center gap-2 py-2 border-b border-dark-400/20">
-        <div class="flex-1 min-w-0">
-          <div class="text-sm text-gray-200 truncate">${p.nom || gk}</div>
-          <div class="text-[10px] text-gray-500">${gk} · Projeté : ${formatCurrency(projValue)}</div>
-          ${prerempli ? `<div class="text-[11px]" style="color:${repris.lien === 'proche' ? '#8A5A1C' : '#2F6B4F'}">Repris de Performance${repris.date ? `, cours du ${repris.date.slice(8)}/${repris.date.slice(5, 7)}` : ''}${repris.lien === 'proche' ? ' (nom proche, vérifie)' : ''}</div>` : ''}
+      <div class="py-2 border-b border-dark-400/20">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-sm text-gray-200 truncate">${p.nom || gk}</div>
+            <div class="text-[10px] text-gray-500">${gk} · Projeté : ${fmtPlein(projValue)}</div>
+            ${repris && !repris.manque ? `<div class="text-[11px]" style="color:${repris.lien === 'proche' ? '#8A5A1C' : '#2F6B4F'}">Performance : ${repris.lignes.map(l => l.nom).join(' + ')}${repris.date ? `, cours du ${repris.date.slice(8)}/${repris.date.slice(5, 7)}` : ''}${repris.lien === 'proche' ? ' (nom proche, vérifie)' : ''}</div>` : saison ? '<div class="text-[11px]" style="color:#8A5A1C">Pas trouvé dans Performance</div>' : ''}
+          </div>
+          <span data-enf-gain="${p.id}" class="text-[11px] font-bold tabular-nums whitespace-nowrap"></span>
         </div>
-        <input type="number" name="plac-${p.id}" value="${realValue}"
-          placeholder="${formatCurrency(projValue).replace(/[^\d\s]/g, '').trim()}"
-          class="input-field w-28 placeholder-gray-700" step="0.01">
+        <div class="flex gap-2 mt-1.5">
+          <div class="flex-1"><label class="block text-[9px] uppercase tracking-wider font-semibold text-gray-500 mb-0.5">Valeur au 31/12</label>
+            <input type="number" name="plac-${p.id}" value="${realValue}" placeholder="projeté ${nombre(projValue)}" class="input-field w-full placeholder-gray-700" step="0.01" inputmode="decimal"></div>
+          <div class="flex-1"><label class="block text-[9px] uppercase tracking-wider font-semibold text-gray-500 mb-0.5">Investi cumulé (versé)</label>
+            <input type="number" name="inv-${p.id}" value="${versement}" placeholder="ce que tu as versé" class="input-field w-full placeholder-gray-700" step="0.01" inputmode="decimal"></div>
+        </div>
       </div>`;
   }).join('');
 
   const body = `
-    <p class="text-xs text-gray-500 mb-4">Saisissez les valeurs réelles de fin ${calendarYear} pour ${enf.prenom || 'cet enfant'}. Les champs vides conservent la valeur projetée.</p>
+    <p class="text-xs text-gray-500 mb-4">Les chiffres réels de fin ${calendarYear} pour ${enf.prenom || 'cet enfant'} : la valeur de chaque placement, et ce qui a été versé dessus. Le gain se calcule tout seul. Une valeur laissée vide garde la projection.</p>
     <div class="mb-4">
       <h4 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Placements</h4>
       <div class="max-h-[40vh] overflow-y-auto pr-1">${placementRows}</div>
@@ -1042,7 +1059,7 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
       <h4 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Livrets</h4>
       <div class="flex items-center gap-2">
         <label class="text-sm text-gray-300 flex-1">Livrets d'épargne</label>
-        <input type="number" name="actu-livrets" value="${existing.livrets !== undefined ? existing.livrets : ''}"
+        <input type="number" name="actu-livrets" value="${existing.livrets !== undefined ? existing.livrets : saison && (enf.livrets || []).length ? enf.livrets.reduce((t, l) => t + (Number(l.montant) || 0), 0).toFixed(2) : ''}"
           placeholder="${formatCurrency(snapshot.livrets).replace(/[^\d\s]/g, '').trim()}"
           class="input-field w-28 placeholder-gray-700" step="0.01">
       </div>
@@ -1060,8 +1077,8 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
       const input = modalBody.querySelector(`[name="plac-${p.id}"]`);
       if (input && input.value !== '') { actu.placements[p.id] = Number(input.value); hasAny = true; }
     });
-    const verse = versesEnfant(enf, store);
-    actu.apports = Object.fromEntries(placements.filter(p => actu.placements[p.id] !== undefined && verse(p, calendarYear) > 0).map(p => [p.id, verse(p, calendarYear)]));
+    actu.apports = {};
+    placements.forEach(p => { const v = modalBody.querySelector(`[name="inv-${p.id}"]`)?.value; if (v !== undefined && v !== '') { actu.apports[p.id] = Number(v); } });
     const livInput = modalBody.querySelector('[name="actu-livrets"]');
     if (livInput && livInput.value !== '') { actu.livrets = Number(livInput.value); hasAny = true; }
 
@@ -1076,6 +1093,18 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
     saveEnfants(store, enfs);
     navigate('projection');
   });
+
+  if (saison) { const ok = modal.querySelector('#modal-confirm'); if (ok) ok.textContent = `Valider fin ${calendarYear}`; }
+  // Gain en direct : valeur − versé
+  const majGains = () => placements.forEach(p => {
+    const el = modal.querySelector(`[data-enf-gain="${p.id}"]`), v = modal.querySelector(`[name="plac-${p.id}"]`).value, i = modal.querySelector(`[name="inv-${p.id}"]`).value;
+    if (v === '' || i === '') { el.textContent = ''; return; }
+    const g = Number(v) - Number(i);
+    el.textContent = `${g >= 0 ? '▲ +' : '▼ −'}${fmtPlein(Math.abs(g))}`;
+    el.style.color = g >= 0 ? '#2F6B4F' : '#8F3A44';
+  });
+  modal.addEventListener('input', majGains);
+  majGains();
 
   modal.querySelector('#actu-clear')?.addEventListener('click', () => {
     const enfs = getEnfants(store);

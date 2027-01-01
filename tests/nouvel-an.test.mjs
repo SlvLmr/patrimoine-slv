@@ -87,5 +87,6 @@ test('enfant sans montant versé dans sa fiche : repris des achats datés de Per
   assert.equal(versesEnfant(enf, st(A27))(enf.placements[0]), 630); assert.equal(versesEnfant(enf, st(A27))(enf.placements[0], 2026), 580);
   le('2027-01-10T10:00:00');
   for (const ap of [A26, A27]) { const l = lignesPasseesEnfant(enf, st(ap))[0]; assert.deepEqual([l.placements, l.totalApports, l.totalGains], [596, 580, 16]); assert.equal(an(computeChildProjection(enf, 5, st(ap)), 2027).totalApports, 1180, 'achat de janvier pas compté deux fois'); }
+  const autre = { ...enf, placements: [{ ...enf.placements[0], nom: 'Investissement', enveloppe: 'PEA' }] }; assert.equal(versesEnfant(autre, st(A26))(autre.placements[0], 2026), 580, 'fiche à un seul montant global');
   enf.placements[0].apport = 400; assert.equal(versesEnfant(enf, st(A26))(enf.placements[0]), 400, 'la fiche passe devant'); assert.equal(versesEnfant({ ...enf, prenom: 'Bob' }, st(A26))(enf.placements[0]), 400);
 });
