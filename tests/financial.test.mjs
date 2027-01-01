@@ -315,7 +315,8 @@ test('transfert vers un PEA plein : l\'excédent suit la cascade, aucun euro per
 
 test('retraite : le PEE restant est débloqué selon la carte Recyclage, visible et sans perte', () => {
   const an = new Date().getFullYear();
-  const mk = (recyclagePEE) => { const st = storeRecyclage(recyclagePEE); st.getAll().parametres.ageRetraite = 46; return st; };
+  // Retraite dans 3 ans exactement, quelle que soit l'année où le test tourne
+  const mk = (recyclagePEE) => { const st = storeRecyclage(recyclagePEE), e = st.getAll(), ne = e.userInfo?.dateNaissance; e.parametres.ageRetraite = (ne ? an - new Date(ne).getFullYear() : Number(e.parametres.ageFinAnnee) || 43) + 3; return st; };
   const recy = { actif: true, repartition: [{ cible: 'PEA', pct: 60 }, { cible: 'Épargne', pct: 20 }], delai: 5, debutAnnee: an + 50, etalerStock: false };
   const snaps = computeProjection(mk(recy));
   const sR = snaps.find(x => x.calendarYear === an + 3);

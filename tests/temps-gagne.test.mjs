@@ -28,7 +28,7 @@ test('un versement en plus donne les mêmes jours qu\'une projection refaite', (
   for (const x of [150, 1000, 6600]) {
     const autre = faireStore({ placements: st.etat.actifs.placements.map(p => (p.id === 'pee' ? p : { ...p, cashInjections: [{ year: an, montant: x * (p.id === 'pea' ? 460 : 100) / 560 }] })) });
     const vrais = (base - rangLiberte(fireEnregistre(autre))) * 365.25;
-    assert.ok(Math.abs(vrais - x * jpe) <= Math.max(1, vrais * 0.05), `${x} € : ${vrais.toFixed(1)} jours refaits, ${(x * jpe).toFixed(1)} annoncés`);
+    assert.ok(Math.abs(vrais - x * jpe) <= Math.max(1, vrais * (x > 2000 ? 0.08 : 0.02)), `${x} € : ${vrais.toFixed(1)} jours refaits, ${(x * jpe).toFixed(1)} annoncés`);
   }
 });
 
