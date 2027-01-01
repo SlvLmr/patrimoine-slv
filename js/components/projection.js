@@ -1,13 +1,13 @@
-import { resteAnnee, promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20270101b';
+import { resteAnnee, promptModal, ageFinAnneeDepuis, formatCurrencyEuro as formatCurrency, formatPercent, computeProjection, computeMicroInvestMoyennes, findPlacementCible, pillulesScenario, nomAppareil, inputField, selectField, getFormData, getPlacementGroupKey, openModal, confirmModal, showToast } from '../utils.js?v=20270101c';
 import { createChart, COLORS, createVerticalGradient, ASSET_COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101b';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20270101b';
-import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101b';
-import { rattacher, autourDeLaFin, lignesPassees } from '../fin-annee.js?v=20270101b';
-import { lignesDuJour, actualiserCours } from './performance-live.js?v=20270101b';
-import * as PlanReel from './plan-reel.js?v=20270101b';
-import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20270101b';
-import * as ProjectionEnfants from './projection-enfants.js?v=20270101b';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101c';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20270101c';
+import { lirePref, ecrirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101c';
+import { rattacher, autourDeLaFin, lignesPassees } from '../fin-annee.js?v=20270101c';
+import { lignesDuJour, actualiserCours } from './performance-live.js?v=20270101c';
+import * as PlanReel from './plan-reel.js?v=20270101c';
+import { openAddPlacementModal, openEditPlacementModal } from './placement-form.js?v=20270101c';
+import * as ProjectionEnfants from './projection-enfants.js?v=20270101c';
 import { calculerFiscaliteDonation } from '../fiscal.js';
 
 // Coche « micro-investissements » : remonte les moyennes Saveback / Round-up des mois clôturés dans la projection
@@ -220,7 +220,7 @@ function openHeritageModal(store, navigate, editItem = null, targetPage = 'proje
     navigate(targetPage);
   });
 }
-import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20270101b';
+import { getEnfants, childAge, CHILD_COLORS } from './projection-enfants.js?v=20270101c';
 
 // ─── Unified tab bar (Moi + enfants + Comparatif) ─────────────────────────
 
@@ -1006,7 +1006,7 @@ export function render(store) {
           </table>
         </div>
         <div class="overflow-x-auto ${vueTable === 'complet' ? '' : 'hidden'}">
-          <table class="w-full text-sm table-fixed min-w-[1000px]">
+          <table class="hz-complet w-full text-sm table-fixed tabular-nums min-w-[1000px]" style="--larg:${236 + (groupKeys.length + 12) * 62}px">
             <thead class="bg-dark-800/50 text-gray-500 text-[10px] leading-tight">
               <tr>
               ${(() => {
@@ -1042,10 +1042,10 @@ export function render(store) {
                   thT('px-1 py-1.5 text-center font-semibold text-accent-green/70', 'Gain', 'Gains cumulés nets d\'impôts latents : Net imp. − Apports.'),
                   thT('px-1 py-1.5 text-center font-semibold border-r-2 border-dark-300/40', 'Net imp.', 'Ce qu\'il te resterait si tout était liquidé cette année-là : placements − impôts latents (PS ou PFU selon l\'enveloppe et son âge). Les sommes déjà taxées à la sortie (♻ recyclage, 🔓 retraite PEE) arrivent nettes dans leur cible et ne sont pas comptées deux fois.'),
                   thT('px-1 py-1.5 text-center', 'Épargne', 'Livrets et liquidités, intérêts compris. Reçoit aussi, en dernier recours, tout excédent qu\'aucune carte ne sait placer — rien ne se perd jamais en route.'),
-                  thT('px-1 py-1.5 text-center', 'Hérit.', 'Héritage reçu (carte Héritage) pas encore réinvesti via les Transferts.'),
+                  thT('w-[42px] px-0 py-1.5 text-center', 'Hérit.', 'Héritage reçu (carte Héritage) pas encore réinvesti via les Transferts.'),
                   thT('px-1 py-1.5 text-center border-r-2 border-dark-300/40', 'Immo.', 'Valeur projetée de l\'immobilier.'),
                   thT('px-1 py-1.5 text-center font-semibold', 'Liq.', 'Liquidités totales nettes : Net imp. + Épargne + Héritage + comptes courants. C\'est ce que tu pourrais mobiliser, impôts déjà déduits.'),
-                  thT('px-1 py-1.5 text-center text-pink-300/70', 'Mouv.', 'Mouvements de l\'année : ● transferts et rentrées, ★ donations, ♻ tranche PEE recyclée, 🔓 PEE débloqué intégralement à la retraite. Les montants du recyclage et du déblocage s\'affichent au survol de la cellule, pas dans la colonne.'),
+                  thT('w-[42px] px-0 py-1.5 text-center text-pink-300/70', 'Mouv.', 'Mouvements de l\'année : ● transferts et rentrées, ★ donations, ♻ tranche PEE recyclée, 🔓 PEE débloqué intégralement à la retraite. Les montants du recyclage et du déblocage s\'affichent au survol de la cellule, pas dans la colonne.'),
                   thT('px-1 py-1.5 text-center border-l-2 border-dark-300/40 text-purple-400/70', 'Salaire net', 'Ton salaire NET annuel, modifiable directement dans la cellule, année par année.'),
                   thT('px-1 py-1.5 text-center', '<span style="color:rgb(163,190,100)">Autre</span>', 'Autres revenus nets annuels (loyers, activités…), modifiables dans la cellule.'),
                   thT('px-1 py-1.5 text-center text-amber-400/70', 'Pension nette', 'Ta pension de retraite NETTE annuelle, modifiable dans la cellule.'),
@@ -2401,7 +2401,7 @@ export function mount(store, navigate) {
     btn.disabled = true;
     btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> PDF...';
     try {
-      const { exportProjectionPDF } = await import('../export-pdf.js?v=20270101b');
+      const { exportProjectionPDF } = await import('../export-pdf.js?v=20270101c');
       await exportProjectionPDF(store, computeProjection, formatCurrency, getPlacementGroupKey);
     } catch (err) {
       console.error('PDF export error:', err);

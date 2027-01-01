@@ -1,10 +1,10 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101b';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101c';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101b';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101b';
-import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101b';
-import { lignesDuJour } from './performance-live.js?v=20270101b';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101b';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101c';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101c';
+import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101c';
+import { lignesDuJour } from './performance-live.js?v=20270101c';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101c';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants
@@ -144,6 +144,24 @@ function getDonationsForChild(store, enfantId) {
   return donations;
 }
 
+/** Versé sur chaque placement d'un enfant → (placement, année close ?) : montant.
+ *  La fiche n'indique souvent que la valeur : ses achats datés sont dans Performance.
+ *  Pour une année close, seuls comptent les achats faits jusqu'au 31 décembre. Rien n'est écrit. */
+export function versesEnfant(enfant, store) {
+  const prenom = (enfant.prenom || '').trim();
+  let suivi = {};
+  try { if (store && prenom) suivi = rattacher(enfant.placements || [], lignesDuJour(store, prenom)).parPlacement; } catch (e) { /* fiche seule */ }
+  const perf = (p, annee) => (suivi[p.id]?.lignes || []).reduce((t, l) => {
+    const dates = l.apports.filter(a => Number(a.montant) > 0);
+    return t + (!annee || !dates.length ? Number(l.investi) || 0 : dates.filter(a => String(a.date || '') <= `${annee}-12-31`).reduce((s, a) => s + Number(a.montant), 0));
+  }, 0);
+  return (p, annee = null) => {
+    if (!annee) return Number(p.apport) || perf(p);
+    const valide = enfant.actualisations?.[annee]?.apports?.[p.id];
+    return valide !== undefined ? Number(valide) || 0 : perf(p, annee) || Number(p.apport) || 0;
+  };
+}
+
 export function computeChildProjection(enfant, horizonYears, store, maintenant = new Date()) {
   const livrets = enfant.livrets || [];
   const placements = enfant.placements || [];
@@ -183,17 +201,18 @@ export function computeChildProjection(enfant, horizonYears, store, maintenant =
   }
 
   // Init per-group tracking
-  const gVal = {}, gApp = {}, gGain = {};
+  const gVal = {}, gApp = {}, gGain = {}, verse = versesEnfant(enfant, store);
   for (const k of groupKeys) {
     gVal[k] = groups[k].reduce((s, p) => s + (Number(p.valeur) || Number(p.apport) || 0), 0);
-    gApp[k] = groups[k].reduce((s, p) => s + (Number(p.apport) || 0), 0);
+    gApp[k] = groups[k].reduce((s, p) => s + verse(p), 0);
     gGain[k] = gVal[k] - gApp[k];
   }
 
   // Valeurs réelles « fin d'année » saisies : elles remplacent la simulation, et la
   // suite en repart. Une année déjà passée sert de point de départ.
   const actus = enfant.actualisations || {};
-  const recaler = (actu) => {
+  const recaler = (annee) => {
+    const actu = actus[String(annee)];
     if (!actu) return false;
     for (const k of groupKeys) {
       if (!groups[k].some(p => actu.placements?.[p.id] !== undefined)) continue;
@@ -201,14 +220,14 @@ export function computeChildProjection(enfant, horizonYears, store, maintenant =
       const avant = groups[k].reduce((s, p) => s + valeur(p), 0), simule = gVal[k];
       gVal[k] = groups[k].reduce((s, p) => s + (actu.placements[p.id] !== undefined ? Number(actu.placements[p.id]) || 0
         : simule * (avant > 0 ? valeur(p) / avant : 1 / groups[k].length)), 0);
-      gApp[k] = groups[k].reduce((s, p) => s + (Number(p.apport) || 0), 0); // versé à ce jour, tel que saisi
+      gApp[k] = groups[k].reduce((s, p) => s + verse(p, annee), 0); // versé jusqu'à cette fin d'année
     }
     if (actu.livrets !== undefined) livretTotal = Number(actu.livrets) || 0;
     return true;
   };
   const passee = Object.keys(actus).map(Number).filter(a => a < currentYear).sort((a, b) => b - a)[0];
   // Base au 31 décembre dernier : l'année en cours compte alors 12 mois entiers
-  const ancre = passee === currentYear - 1 && recaler(actus[String(passee)]) ? actus[String(passee)] : null;
+  const ancre = passee === currentYear - 1 && recaler(passee) ? actus[String(passee)] : null;
   const ancres = new Set(ancre ? groupKeys.filter(k => groups[k].some(p => ancre.placements?.[p.id] !== undefined)) : []);
 
   const snapshots = [];
@@ -255,7 +274,7 @@ export function computeChildProjection(enfant, horizonYears, store, maintenant =
       gApp[k] += periodDca + cashInj;
     }
 
-    const isActualise = y === 0 && recaler(actus[String(calYear)]);
+    const isActualise = y === 0 && recaler(calYear);
 
     // Inject donations after growth
     const donation = donationsByYear[calYear] || 0;
@@ -620,7 +639,7 @@ function renderTable(snapshots, groupKeys, passees = []) {
         </table>
       </div>
       <div class="overflow-x-auto ${vue === 'complet' ? '' : 'hidden'}">
-        <table class="w-full text-sm table-fixed min-w-[900px]">
+        <table class="hz-complet w-full text-sm table-fixed tabular-nums min-w-[1000px]" style="--larg:${142 + (groupKeys.length + 6) * 74}px">
           <thead class="bg-dark-800/50 text-gray-500 text-[10px]">
             <tr>
               <th class="w-[72px] px-1 py-1.5 text-center">Année</th>
@@ -648,8 +667,8 @@ function renderTable(snapshots, groupKeys, passees = []) {
                 const rate = s.placementTaxRates?.[k] || 0;
                 const rateStr = rate > 0 ? ` <span class="text-gray-500">(${Math.round(rate * 100)}%)</span>` : '';
                 const tipAlign = idx <= 1 ? 'proj-tip-left' : '';
-                const tip = val > 0 ? `<div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${formatCurrency(ap)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Gains</span><span class="${ga >= 0 ? 'text-accent-green' : 'text-red-400'}">${ga >= 0 ? '+' : ''}${formatCurrency(ga)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts${rateStr}</span><span class="text-red-400">-${formatCurrency(tx)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${formatCurrency(val - tx)}</span></div></div>` : '';
-                return `<td class="px-1 py-0.5 text-center text-gray-200 ${bt} ${extra} ${val > 0 ? `proj-tip-wrap ${tipAlign}` : ''}">${val > 0 ? `${formatCurrency(val)}<div class="text-[9px] text-gray-500">${formatCurrency(ap)}</div>${tip}` : `<span class="text-gray-600">${formatCurrency(0)}</span>`}</td>`;
+                const tip = val > 0 ? `<div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${fmtPlein(ap)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Gains</span><span class="${ga >= 0 ? 'text-accent-green' : 'text-red-400'}">${ga >= 0 ? '+' : ''}${fmtPlein(ga)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts${rateStr}</span><span class="text-red-400">-${fmtPlein(tx)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${fmtPlein(val - tx)}</span></div></div>` : '';
+                return `<td class="px-1 py-0.5 text-center text-gray-200 ${bt} ${extra} ${val > 0 ? `proj-tip-wrap ${tipAlign}` : ''}">${val > 0 ? `${fmtPlein(val)}<div class="text-[9px] text-gray-500">${fmtPlein(ap)}</div>${tip}` : '<span class="text-gray-600">–</span>'}</td>`;
               };
               return `
             <tr class="hover:bg-dark-600/30 transition ${rowClass} text-[11px] group/row">
@@ -663,12 +682,12 @@ function renderTable(snapshots, groupKeys, passees = []) {
               <td class="px-0 py-1 text-center text-gray-500 ${bt}">${s.passe ? '–' : s.annee + 1}</td>
               <td class="px-0 py-1 text-center text-gray-400 border-r-2 border-dark-300/40 ${bt}">${s.age !== null ? s.age : '–'}</td>
               ${groupKeys.map((k, i) => placCell(k, i === groupKeys.length - 1 ? 'border-r-2 border-dark-300/40' : '', i)).join('')}
-              <td class="px-1 py-0.5 text-center text-gray-400 font-semibold ${bt}">${formatCurrency(s.totalApports)}</td>
-              <td class="px-1 py-0.5 text-center font-semibold ${bt} ${s.totalGains >= 0 ? 'text-accent-green/70' : 'text-red-400/70'}">${s.totalGains >= 0 ? '+' : ''}${formatCurrency(s.totalGains)}</td>
-              <td class="px-1 py-0.5 text-center font-semibold text-accent-cyan border-r-2 border-dark-300/40 ${bt} proj-tip-wrap">${formatCurrency(s.totalNetImpot)}<div class="text-[9px] text-gray-500">${formatCurrency(s.totalApports)}</div><div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Placements</span><span class="text-gray-200">${formatCurrency(s.placements)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${formatCurrency(s.totalApports)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts</span><span class="text-red-400">-${formatCurrency(s.totalTaxes)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${formatCurrency(s.totalNetImpot)}</span></div></div></td>
-              <td class="px-1 py-1 text-center text-gray-200 border-r-2 border-dark-300/40 ${bt}">${formatCurrency(s.livrets)}</td>
-              <td class="px-1 py-1 text-center text-[11px] text-pink-300/70 ${bt}">${s.donation > 0 ? formatCurrency(s.donation) : '<span class="text-gray-700">-</span>'}</td>
-              <td class="px-1 py-1 text-center font-semibold text-accent-green ${bt}">${formatCurrency(s.totalNet)}</td>
+              <td class="px-1 py-0.5 text-center text-gray-400 font-semibold ${bt}">${fmtPlein(s.totalApports)}</td>
+              <td class="px-1 py-0.5 text-center font-semibold ${bt} ${s.totalGains >= 0 ? 'text-accent-green/70' : 'text-red-400/70'}">${s.totalGains >= 0 ? '+' : ''}${fmtPlein(s.totalGains)}</td>
+              <td class="px-1 py-0.5 text-center font-semibold text-accent-cyan border-r-2 border-dark-300/40 ${bt} proj-tip-wrap">${fmtPlein(s.totalNetImpot)}<div class="text-[9px] text-gray-500">${fmtPlein(s.totalApports)}</div><div class="proj-tip"><div class="flex justify-between gap-3"><span class="text-gray-400">Placements</span><span class="text-gray-200">${fmtPlein(s.placements)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Apports</span><span class="text-gray-200">${fmtPlein(s.totalApports)}</span></div><div class="flex justify-between gap-3"><span class="text-gray-400">Impôts</span><span class="text-red-400">-${fmtPlein(s.totalTaxes)}</span></div><div class="border-t border-dark-400/40 mt-1 pt-1 flex justify-between gap-3"><span class="text-gray-300 font-medium">Net</span><span class="text-accent-cyan font-semibold">${fmtPlein(s.totalNetImpot)}</span></div></div></td>
+              <td class="px-1 py-1 text-center text-gray-200 border-r-2 border-dark-300/40 ${bt}">${fmtPlein(s.livrets)}</td>
+              <td class="px-1 py-1 text-center text-[11px] text-pink-300/70 ${bt}">${s.donation > 0 ? fmtPlein(s.donation) : '<span class="text-gray-700">-</span>'}</td>
+              <td class="px-1 py-1 text-center font-semibold text-accent-green ${bt}">${fmtPlein(s.totalNet)}</td>
             </tr>`;
             }).join('')}
           </tbody>
@@ -697,10 +716,10 @@ function renderComparatif(enfants, store) {
               ${[
                 { label: 'Livrets', fn: e => formatCurrency((e.livrets || []).reduce((s, l) => s + (Number(l.montant) || 0), 0)) },
                 { label: 'Investissements', fn: e => formatCurrency((e.placements || []).reduce((s, p) => s + (Number(p.valeur) || Number(p.apport) || 0), 0)) },
-                { label: 'Apports', fn: e => formatCurrency((e.placements || []).reduce((s, p) => s + (Number(p.apport) || 0), 0)) },
+                { label: 'Apports', fn: e => formatCurrency((e.placements || []).reduce((s, p) => s + versesEnfant(e, store)(p), 0)) },
                 { label: 'Gains', fn: e => {
                   const v = (e.placements || []).reduce((s, p) => s + (Number(p.valeur) || Number(p.apport) || 0), 0);
-                  const a = (e.placements || []).reduce((s, p) => s + (Number(p.apport) || 0), 0);
+                  const a = (e.placements || []).reduce((s, p) => s + versesEnfant(e, store)(p), 0);
                   const g = v - a;
                   return `<span class="${g >= 0 ? 'text-emerald-400' : 'text-red-400'}">${g >= 0 ? '+' : ''}${formatCurrency(g)}</span>`;
                 }},
@@ -1041,6 +1060,8 @@ function openChildActualisationModal(store, navigate, calendarYear, snapshots, c
       const input = modalBody.querySelector(`[name="plac-${p.id}"]`);
       if (input && input.value !== '') { actu.placements[p.id] = Number(input.value); hasAny = true; }
     });
+    const verse = versesEnfant(enf, store);
+    actu.apports = Object.fromEntries(placements.filter(p => actu.placements[p.id] !== undefined && verse(p, calendarYear) > 0).map(p => [p.id, verse(p, calendarYear)]));
     const livInput = modalBody.querySelector('[name="actu-livrets"]');
     if (livInput && livInput.value !== '') { actu.livrets = Number(livInput.value); hasAny = true; }
 

@@ -1,7 +1,7 @@
-import { occupation } from '../memoire.js?v=20270101b';
+import { occupation } from '../memoire.js?v=20270101c';
 import { getCurrentUser } from '../firebase-config.js';
-import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20270101b';
-import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20270101b';
+import { formatCurrency, confirmModal, showToast, nomAppareil, promptModal } from '../utils.js?v=20270101c';
+import { pointCouleurHtml, brancherCouleurs, majPoints } from '../pour-qui.js?v=20270101c';
 
 function getUserInfo(store) {
   return store.get('userInfo') || { prenom: '', nom: '', telephone: '', dateNaissance: '', photo: '' };
@@ -91,11 +91,11 @@ function renderChildCard(child, index, store) {
           ? `<p class="text-[11px] text-gray-600 italic py-1">Aucun livret</p>`
           : `<div class="space-y-2">
               ${livrets.map((l, li) => `
-                <div class="row-item flex items-center gap-3">
-                  <input type="text" value="${l.nom || ''}" placeholder="Nom du livret"
-                    class="livret-nom input-inline flex-1 min-w-0 uppercase font-semibold text-xs"
+                <div class="row-item flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5">
+                  <input type="text" value="${String(l.nom || '').replace(/"/g, '&quot;')}" placeholder="Nom du livret" title="${String(l.nom || '').replace(/"/g, '&quot;')}"
+                    class="livret-nom input-inline basis-full sm:basis-0 sm:flex-1 min-w-0 uppercase font-semibold text-xs"
                     data-child-idx="${index}" data-livret-idx="${li}"/>
-                  <div class="relative w-28 flex-shrink-0">
+                  <div class="relative flex-1 sm:flex-none sm:w-28 min-w-0">
                     <input type="number" step="100" min="0" value="${Number(l.montant) || 0}"
                       class="livret-montant input-field w-full pr-5"
                       data-child-idx="${index}" data-livret-idx="${li}"/>
@@ -328,11 +328,11 @@ export function render(store) {
             </h4>
             <div class="space-y-2">
               ${epargne.map(e => `
-              <div class="row-item flex items-center gap-3">
-                <input type="text" value="${e.nom}"
+              <div class="row-item flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5">
+                <input type="text" value="${String(e.nom || '').replace(/"/g, '&quot;')}"
                   data-epar-nom-id="${e.id}"
-                  class="epar-nom input-inline flex-1 min-w-0 truncate"/>
-                <div class="relative w-28">
+                  class="epar-nom input-inline basis-full sm:basis-0 sm:flex-1 min-w-0 truncate"/>
+                <div class="relative flex-1 sm:flex-none sm:w-28 min-w-0">
                   <input type="number" step="0.01" min="0" value="${Number(e.solde) || 0}"
                     data-epargne-id="${e.id}" data-field="solde"
                     class="asset-val input-field w-full pr-5"/>

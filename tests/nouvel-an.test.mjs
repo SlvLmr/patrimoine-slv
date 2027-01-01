@@ -8,7 +8,7 @@ const { computeProjection } = await import('../js/utils.js');
 const { calculerPlan } = await import('../js/plan.js');
 const { dateLiberte, versementPrevu } = await import('../js/temps-gagne.js');
 const { lignesPassees } = await import('../js/fin-annee.js');
-const { computeChildProjection, lignesPasseesEnfant } = await import('../js/components/projection-enfants.js');
+const { computeChildProjection, lignesPasseesEnfant, versesEnfant } = await import('../js/components/projection-enfants.js');
 
 const plac = (id, enveloppe, valeur, apport, dca) => ({ id, nom: id, enveloppe, categorie: 'ETF', valeur, apport, dcaMensuel: dca, dateOuverture: '2024-03-01' });
 const etat = () => ({
@@ -78,4 +78,14 @@ test('année finie mais pas validée : montrée telle quelle en janvier et févr
   le('2027-03-10T10:00:00'); assert.equal(lignesPassees(st).length, 0); assert.equal(JSON.stringify(e), photo);
   const enf = { dateNaissance: '2015-04-01', livrets: [{ montant: 300, taux: 3 }], placements: [plac('s', 'CTO', 1500, 1400, 50)] }; le('2027-01-10T10:00:00');
   assert.deepEqual(lignesPasseesEnfant(enf).map(s => [s.calendarYear, s.placements, s.livrets, s.valide, s.age]), [[2026, 1500, 300, false, 11]]);
+});
+
+test('enfant sans montant versé dans sa fiche : repris des achats datés de Performance', () => {
+  const ligne = (ap) => ({ id: 'l', nom: 'S&P 500', titulaire: 'Alice', enveloppe: 'CTO', regime: 'manuel', quantite: 10, vl: 62, apports: ap });
+  const st = (ap) => ({ get: (k) => (k === 'perfLive' ? { lignes: [ligne(ap)] } : undefined) }), A26 = [{ date: '2026-03-05', montant: 300 }, { date: '2026-12-05', montant: 280 }], A27 = [...A26, { date: '2027-01-05', montant: 50 }];
+  const enf = { prenom: 'Alice', livrets: [], placements: [{ id: 's', nom: 'S&P 500', enveloppe: 'CTO', categorie: 'ETF', valeur: 620, dcaMensuel: 50 }], rendementPlacements: { s: 0.08 }, actualisations: { 2026: { placements: { s: 596 } } } };
+  assert.equal(versesEnfant(enf, st(A27))(enf.placements[0]), 630); assert.equal(versesEnfant(enf, st(A27))(enf.placements[0], 2026), 580);
+  le('2027-01-10T10:00:00');
+  for (const ap of [A26, A27]) { const l = lignesPasseesEnfant(enf, st(ap))[0]; assert.deepEqual([l.placements, l.totalApports, l.totalGains], [596, 580, 16]); assert.equal(an(computeChildProjection(enf, 5, st(ap)), 2027).totalApports, 1180, 'achat de janvier pas compté deux fois'); }
+  enf.placements[0].apport = 400; assert.equal(versesEnfant(enf, st(A26))(enf.placements[0]), 400, 'la fiche passe devant'); assert.equal(versesEnfant({ ...enf, prenom: 'Bob' }, st(A26))(enf.placements[0]), 400);
 });

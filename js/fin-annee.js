@@ -1,7 +1,7 @@
 // Horizon — préremplir « fin d'année » avec les valeurs de Performance.
 // On ne rattache une ligne à un placement que si le lien est clair ; sinon le
 // champ reste vide et c'est dit. Calcul pur, testé dans tests/fin-annee.test.mjs.
-import { computeProjection } from './utils.js?v=20270101b';
+import { computeProjection } from './utils.js?v=20270101c';
 
 const sansAccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const nomNet = (t) => sansAccent(t).replace(/[^a-z0-9]+/g, ' ').trim();
