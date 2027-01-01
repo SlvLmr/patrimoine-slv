@@ -1,9 +1,9 @@
 // Performance live — valorisation des placements au cours du jour (par ISIN)
 // Sources : relais Vercel perso (justETF, EUR, sans cle) + CoinGecko pour les cryptos.
 // Regle d'or : purement informatif, aucune valorisation saisie n'est modifiee.
-import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20270101d';
+import { formatCurrency, openModal, closeModal, getFormData, confirmModal, promptModal, showToast, showModalError, inputField, selectField } from '../utils.js?v=20270101e';
 import { createChart, createVerticalGradient } from '../charts/chart-config.js';
-import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20270101d';
+import { fmtAxeEuro, etiquettesFin, INFOBULLE } from '../charts/eventail.js?v=20270101e';
 import { MONDE_VIEWBOX, MONDE_PAYS } from '../lib/carte-monde.js';
 
 const RELAIS = 'https://horizon-cours-slvlmrs-projects.vercel.app';
@@ -733,6 +733,14 @@ export async function actualiserCours(store) {
   });
   ecrireCache(CACHE_COURS, frais);
   return change;
+}
+
+/** Dernier prix connu d'une ligne : { prix, date } — null pour un fonds euros ou sans cours. */
+export function prixConnu(l) {
+  if (!l || l.regime === 'annuel') return null;
+  if (l.regime === 'manuel') return Number(l.vl) > 0 ? { prix: Number(l.vl), date: String(l.vlDate || '').slice(0, 10) || null } : null;
+  const q = lireCache(CACHE_COURS)[cleCours(l)];
+  return q && Number(q.prix) > 0 ? { prix: Number(q.prix), date: q.date || null } : null;
 }
 
 // Mes lignes telles qu'affichées dans Performance (valeur, investi, date du cours)
@@ -1908,7 +1916,7 @@ function ouvrirModalLigne(store, ligne) {
       coinId: d.regime === 'crypto' ? String(d.coinId).trim().toLowerCase() : '',
       quantite: Number(d.quantite) || 0,
       investi: Number(d.investi) || 0,
-      apports, dca: null,
+      apports, dca: null, achatsDca: l.achatsDca || [],
       vl: d.regime === 'manuel' ? (Number(d.vl) || 0) : (l.vl || 0),
       vlDate: d.regime === 'manuel' && Number(d.vl) !== Number(l.vl) ? new Date().toISOString() : (l.vlDate || (d.regime === 'manuel' ? new Date().toISOString() : '')),
       valeurActuelle: d.regime === 'annuel' ? (Number(d.valeurActuelle) || 0) : (l.valeurActuelle || 0),

@@ -1,10 +1,10 @@
-import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101d';
+import { formatCurrency, openModal, inputField, selectField, getFormData, confirmModal, pillulesScenario } from '../utils.js?v=20270101e';
 import { createChart, createVerticalGradient, COLORS } from '../charts/chart-config.js';
-import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101d';
-import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101d';
-import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101d';
-import { lignesDuJour } from './performance-live.js?v=20270101d';
-import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101d';
+import { couleurEnveloppe } from '../charts/enveloppes.js?v=20270101e';
+import { dessinerEventail, fmtAxeEuro, fmtCourt, fmtPlein } from '../charts/eventail.js?v=20270101e';
+import { rattacher, autourDeLaFin, anneesPassees, le31Decembre } from '../fin-annee.js?v=20270101e';
+import { lignesDuJour } from './performance-live.js?v=20270101e';
+import { lirePref, NOMS_SCN, bascule, thT, legendeEventail, zoneEventail, elementsLecture, barreFourchette } from './projection-commun.js?v=20270101e';
 
 // ============================================================================
 // PROJECTION ENFANTS — Miroir de la page Projection, dédié aux enfants

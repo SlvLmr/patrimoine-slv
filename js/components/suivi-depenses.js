@@ -1,11 +1,12 @@
-import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20270101d';
-import { placementsAvecValoLive } from './portefeuille-live.js?v=20270101d';
-import { figerSiBesoin } from '../plan.js?v=20270101d';
-import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20270101d';
-import { ouvrirBilanAnnee } from './bilan-annee.js?v=20270101d';
-import { moisComptable, investiVu, enregistrerMois, oublierMois, pourUnEnfant } from '../temps-gagne.js?v=20270101d';
-import { ouvrirFeuille } from './temps-gagne.js?v=20270101d';
-import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20270101d';
+import { formatCurrencyCents, formatDate, openModal, inputField, selectField, getFormData, confirmModal, promptModal, showToast, showModalError } from '../utils.js?v=20270101e';
+import { placementsAvecValoLive } from './portefeuille-live.js?v=20270101e';
+import { figerSiBesoin } from '../plan.js?v=20270101e';
+import { bilanBucketsArchive, anneesAvecBilan, reglesClassement } from '../bilan.js?v=20270101e';
+import { ouvrirBilanAnnee } from './bilan-annee.js?v=20270101e';
+import { moisComptable, investiVu, enregistrerMois, oublierMois, pourUnEnfant } from '../temps-gagne.js?v=20270101e';
+import { ouvrirFeuille } from './temps-gagne.js?v=20270101e';
+import { pastilleAchat, champLien, lireLien, ouvrirAchat, proposerRetrait } from './achat-dca.js?v=20270101e';
+import { champPourQui, appliquerPourQui, affectationPourQui, brancherPourQui, pastillePourQui } from '../pour-qui.js?v=20270101e';
 
 const DEFAULT_CATEGORIES = [
   'Alimentation', 'Achats divers', 'Santé', 'Vêtements',
@@ -1462,8 +1463,8 @@ export function render(store) {
                 <div class="flex items-center gap-2 min-w-0">
                   <svg class="w-3 h-4 text-gray-600 flex-shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/><circle cx="15" cy="18" r="2"/></svg>
                   <input type="checkbox" data-tr-dca-recurring="${d.id}" ${confirmed ? 'checked' : ''} ${monthIsClosed ? 'disabled' : ''} class="w-3.5 h-3.5 rounded border-dark-400 bg-dark-900 text-blue-500 focus:ring-blue-500/40 cursor-pointer">
-                  <span class="text-[11px] ${confirmed ? 'text-gray-200' : 'text-gray-500 line-through'} cursor-pointer" data-tr-dca-edit="${d.id}">${d.nom}</span>${badgeProchain(d)}
-                  ${dcaPocketLabel ? `<span class="text-[9px] text-gray-600">${dcaPocketLabel}</span>` : ''}
+                  <span class="text-[11px] ${confirmed ? 'text-gray-200' : 'text-gray-500 line-through'} cursor-pointer truncate min-w-0" data-tr-dca-edit="${d.id}">${d.nom}</span>${badgeProchain(d)}
+                  ${(() => { const pastille = pastilleAchat(store, d, monthKey, confirmed); return `${dcaPocketLabel ? `<span class="text-[9px] text-gray-600 whitespace-nowrap flex-shrink-0 ${/<button/.test(pastille) ? 'hidden sm:inline' : ''}">${dcaPocketLabel}</span>` : ''}${pastille}`; })()}
                 </div>
                 <div class="flex items-center gap-2 flex-shrink-0">
                   <span class="text-[11px] font-medium ${confirmed ? 'text-gray-100' : 'text-gray-600 line-through'} cursor-pointer" data-tr-dca-edit="${d.id}">-${formatCurrencyCents(d.montant)}</span>
@@ -3328,8 +3329,15 @@ export function mount(store, navigate) {
       all[monthKey] = month;
       store.set('trRecurringConfirmed', all);
       navigate('suivi-depenses');
+      // L'achat suit dans Performance, après validation (une seule saisie)
+      const revoir = () => navigate('suivi-depenses');
+      if (cb.checked) ouvrirAchat(store, dcaItem, monthKey, revoir); else proposerRetrait(store, dcaItem, monthKey, revoir);
     });
   });
+  document.querySelectorAll('[data-dca-perf]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ouvrirAchat(store, (store.get('dcaMensuelsTR') || []).find(d => d.id === b.dataset.dcaPerf), getCurrentMonthKey(), () => navigate('suivi-depenses'));
+  }));
 
   // --- TR Recurring Revenue toggle (unchecked=pending/barré, checked=confirmed/credited) ---
   document.querySelectorAll('[data-tr-rev-recurring]').forEach(cb => {
@@ -3366,6 +3374,7 @@ export function mount(store, navigate) {
         ${inputField('montant', 'Montant (€)', item.montant, 'number', '0.01')}
         ${paiementFieldHtml(item.paiement || 'investissement')}
         ${pocketSelectHtml(pockets, item.pocket || 'aucun')}
+        ${champLien(store, item)}
         ${prochainFieldHtml(item)}
       `;
       openModal('Modifier le DCA', body, () => {
@@ -3388,6 +3397,7 @@ export function mount(store, navigate) {
           allConf[mk] = conf;
           store.set('trRecurringConfirmed', allConf);
         }
+        lireLien(item);
         lireProchainDepuisModal(item);
         store.set('dcaMensuelsTR', list);
         navigate('suivi-depenses');

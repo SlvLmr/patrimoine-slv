@@ -1,7 +1,7 @@
 // Horizon — préremplir « fin d'année » avec les valeurs de Performance.
 // On ne rattache une ligne à un placement que si le lien est clair ; sinon le
 // champ reste vide et c'est dit. Calcul pur, testé dans tests/fin-annee.test.mjs.
-import { computeProjection } from './utils.js?v=20270101d';
+import { computeProjection } from './utils.js?v=20270101e';
 
 const sansAccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const nomNet = (t) => sansAccent(t).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -21,7 +21,7 @@ export function enveloppeDe(x) {
 // Mots qui désignent vraiment le support ; ceux qu'on retrouve partout sont ignorés
 const VIDES = new Set('etf pea cto av pee per amundi ishares lyxor bnp vanguard spdr xtrackers invesco ucits acc dist cap eur usd msci fonds actions action de des du la le les the tr trade republic bourso boursobank boursorama cic ii iii plan compte ligne'.split(' '));
 const PAREILS = { emergents: 'emergent', emerging: 'emergent', em: 'emergent', world: 'monde', mondial: 'monde', btc: 'bitcoin', euros: 'euro', usa: 'us', markets: '', market: '', marches: '', marche: '' };
-function mots(t) {
+export function motsUtiles(t) {
   const s = sansAccent(t).replace(/s\s*&\s*p/g, 'sp').split(/[^a-z0-9]+/).map(m => PAREILS[m] ?? m);
   return new Set(s.filter(m => m && m.length > 1 && !VIDES.has(m)));
 }
@@ -39,7 +39,7 @@ export function rattacher(placements, lignes) {
   for (const l of [...libres]) { const p = seul(l, () => true); if (p) lier(p, l, 'enveloppe'); }
   // Nom proche : seulement si le rapprochement est unique dans les deux sens
   const vides = placements.filter(p => !liens.get(p.id).lignes.length), proches = [];
-  for (const l of libres) for (const p of vides) if (memeEnv(p, l) && !(isinDe(p) && isinDe(l))) { const a = mots(p.nom), b = mots(l.nom), n = [...a].filter(m => b.has(m)).length; if (n) proches.push([l, p]); }
+  for (const l of libres) for (const p of vides) if (memeEnv(p, l) && !(isinDe(p) && isinDe(l))) { const a = motsUtiles(p.nom), b = motsUtiles(l.nom), n = [...a].filter(m => b.has(m)).length; if (n) proches.push([l, p]); }
   for (const [l, p] of proches) if (proches.filter(x => x[0] === l).length === 1 && proches.filter(x => x[1] === p).length === 1) lier(p, l, 'proche');
 
   const r2 = (v) => Math.round(v * 100) / 100, parPlacement = {};

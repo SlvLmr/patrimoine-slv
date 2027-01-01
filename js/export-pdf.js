@@ -3,7 +3,7 @@
  * Uses jsPDF + jsPDF-AutoTable loaded from CDN
  */
 
-import { resteAnnee } from './utils.js?v=20270101d';
+import { resteAnnee } from './utils.js?v=20270101e';
 
 const CDN_JSPDF = './js/lib/jspdf.umd.min.js';
 const CDN_AUTOTABLE = './js/lib/jspdf.plugin.autotable.min.js';

@@ -2,8 +2,8 @@
 // Le plan est une projection FIGÉE : il ne bouge plus quand les réglages
 // changent. Le réel vient des photos prises à chaque clôture mensuelle
 // (histoPatrimoine). Les deux sont comparés hors immobilier, en valeur brute.
-import { computeProjection } from './utils.js?v=20270101d';
-import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20270101d';
+import { computeProjection } from './utils.js?v=20270101e';
+import { versementPrevu, dateLiberte } from './temps-gagne.js?v=20270101e';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const cleMois = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
